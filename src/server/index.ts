@@ -1,18 +1,18 @@
 import { resolve } from 'node:path';
 import { createApp } from './app.js';
 import { DEFAULT_RATES_URL } from './rate-feed.js';
+import { ProfileRegistry } from './profiles.js';
 import { RateUpdater } from './rate-updater.js';
-import { VaultStore } from './vault-store.js';
 
 const port = Number(process.env.PORT ?? 4310);
-const vaultPath = resolve(process.env.KINFOLIO_VAULT ?? 'data/vault.kinfolio.json');
+// Everything lives in one folder inside the install: data/profiles.json plus one vault per profile.
+const dataDir = resolve(process.env.KINFOLIO_DATA_DIR ?? 'data');
 const fixedToday = process.env.KINFOLIO_TODAY;
+const maxProfiles = process.env.KINFOLIO_MAX_PROFILES ? Number(process.env.KINFOLIO_MAX_PROFILES) : undefined;
 
-const store = new VaultStore(vaultPath);
-if (!store.exists()) {
-  console.error(`No vault at ${vaultPath}.\nRun "npm run vault:new" to create yours, or "npm run vault:demo" for sample data.`);
-  process.exit(1);
-}
+const profiles = new ProfileRegistry(dataDir, { maxProfiles });
+// No profiles yet is fine: the launch screen then offers to create the first one.
+const names = profiles.list().map((p) => p.name);
 
 const today = () => fixedToday ?? new Date().toISOString().slice(0, 10);
 
@@ -26,17 +26,23 @@ if (ratesUrl && !/^https?:\/\//.test(ratesUrl)) {
 }
 const ratesTimeoutMs = Number(process.env.KINFOLIO_RATES_TIMEOUT_MS ?? 5_000);
 
-const rateUpdater = new RateUpdater({
-  url: ratesUrl,
-  timeoutMs: ratesTimeoutMs,
+const app = createApp({
+  profiles,
+  publicDir: resolve('public'),
   today,
-  getRates: () => store.read().rates,
-  saveRates: (rates) => store.update((d) => void (d.rates = rates)),
+  rateUpdaterFor: (store) =>
+    new RateUpdater({
+      url: ratesUrl,
+      timeoutMs: ratesTimeoutMs,
+      today,
+      getRates: () => store.read().rates,
+      saveRates: (rates) => store.update((d) => void (d.rates = rates)),
+    }),
 });
-
-const app = createApp({ store, publicDir: resolve('public'), today, rateUpdater });
 
 // Bind to localhost only: this is a personal tool, not something to expose to a network.
 app.listen(port, '127.0.0.1', () => {
-  console.log(`Kinfolio running at http://localhost:${port} (vault: ${vaultPath})`);
+  console.log(`Kinfolio running at http://localhost:${port}`);
+  console.log(`Data folder: ${dataDir}`);
+  console.log(names.length ? `Profiles: ${names.join(', ')}` : 'No profiles yet: open the page to create one.');
 });

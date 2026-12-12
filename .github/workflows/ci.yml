@@ -34,12 +34,9 @@ jobs:
       - name: Unit tests
         run: npm run test:unit
 
-      - name: No vault files are committed
-        run: |
-          if git ls-files | grep -E '\.kinfolio\.json$|^data/'; then
-            echo "::error::A vault file is committed. Remove it and rotate your passphrases."
-            exit 1
-          fi
+      # Only demo data may enter the repo. Fails on any vault or profile list, by name or by content.
+      - name: No vault or profile files are committed
+        run: npm run check:vaults
 
       - name: Scan for secrets
         uses: gitleaks/gitleaks-action@v2

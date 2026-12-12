@@ -4,11 +4,20 @@ export const BASE_URL = `http://localhost:${PORT}`;
 /** The test server's clock is frozen on this date so date-based rules are predictable. */
 export const TEST_TODAY = '2026-12-01';
 
+/** The profile scripts/vault-demo.ts creates. Its data is the fictional "Alex Morgan" demo. */
+export const DEMO_PROFILE = { id: 'demo', name: 'Demo' } as const;
+
+/** The test server's data folder. Emptied and re-seeded with the demo profile at the start of every run. */
+export const TEST_DATA_DIR = '.tmp/test-data';
+
 /** Fictional demo passphrases — the same ones scripts/vault-demo.ts uses. */
 export const PASSPHRASES = {
   owner: 'demo-owner-passphrase',
   family: 'demo-family-passphrase',
 } as const;
+
+/** A browser or API context with no cookies, i.e. signed out. */
+export const NO_SESSION = { cookies: [], origins: [] };
 
 export const STORAGE_STATE = {
   owner: '.auth/owner.json',

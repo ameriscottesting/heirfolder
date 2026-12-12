@@ -1,5 +1,5 @@
 import { test, expect } from './api-fixtures';
-import { BASE_URL, PASSPHRASES } from '../support/constants';
+import { BASE_URL, DEMO_PROFILE, PASSPHRASES } from '../support/constants';
 import { request } from '@playwright/test';
 
 test.describe('Signing in and out', () => {
@@ -30,13 +30,13 @@ test.describe('Signing in and out', () => {
   }
 
   test('a wrong passphrase is rejected and sets no cookie', async ({ anonymous }) => {
-    const res = await anonymous.post('/api/session', { data: { passphrase: 'not-the-right-one' } });
+    const res = await anonymous.post('/api/session', { data: { profileId: DEMO_PROFILE.id, passphrase: 'not-the-right-one' } });
     expect(res.status()).toBe(401);
     expect(res.headers()['set-cookie']).toBeUndefined();
   });
 
   test('an empty passphrase is a bad request', async ({ anonymous }) => {
-    const res = await anonymous.post('/api/session', { data: { passphrase: '' } });
+    const res = await anonymous.post('/api/session', { data: { profileId: DEMO_PROFILE.id, passphrase: '' } });
     expect(res.status()).toBe(400);
   });
 
@@ -45,14 +45,14 @@ test.describe('Signing in and out', () => {
       [PASSPHRASES.owner, 'owner'],
       [PASSPHRASES.family, 'nextOfKin'],
     ] as const) {
-      const res = await anonymous.post('/api/session', { data: { passphrase } });
+      const res = await anonymous.post('/api/session', { data: { profileId: DEMO_PROFILE.id, passphrase } });
       expect(res.status()).toBe(200);
       expect(await res.json()).toMatchObject({ role, ownerName: 'Alex Morgan' });
     }
   });
 
   test('the session cookie is HttpOnly and SameSite=Strict', async ({ anonymous }) => {
-    const res = await anonymous.post('/api/session', { data: { passphrase: PASSPHRASES.family } });
+    const res = await anonymous.post('/api/session', { data: { profileId: DEMO_PROFILE.id, passphrase: PASSPHRASES.family } });
     const cookie = res.headers()['set-cookie'];
     expect(cookie).toContain('HttpOnly');
     expect(cookie).toContain('SameSite=Strict');
@@ -62,8 +62,8 @@ test.describe('Signing in and out', () => {
     // Use two fresh sessions so the shared test sessions are never signed out.
     const a = await request.newContext({ baseURL: BASE_URL });
     const b = await request.newContext({ baseURL: BASE_URL });
-    await a.post('/api/session', { data: { passphrase: PASSPHRASES.family } });
-    await b.post('/api/session', { data: { passphrase: PASSPHRASES.family } });
+    await a.post('/api/session', { data: { profileId: DEMO_PROFILE.id, passphrase: PASSPHRASES.family } });
+    await b.post('/api/session', { data: { profileId: DEMO_PROFILE.id, passphrase: PASSPHRASES.family } });
 
     expect((await a.delete('/api/session')).status()).toBe(204);
     expect((await a.get('/api/vault')).status()).toBe(401);

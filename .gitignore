@@ -4,9 +4,13 @@ test-results/
 playwright-report/
 blob-report/
 .auth/
-# Your real vault never goes into Git — even though it's encrypted.
+# Your profiles and vaults never go into Git, even though they're encrypted.
+# Everything lives in data/ (profiles.json plus one vault per profile); the other lines
+# catch a vault or profile list copied anywhere else by mistake. CI checks this too.
 /data/
 *.kinfolio.json
 *.kinfolio.json.tmp
+profiles.json
+profiles.json.tmp
 .env
 .tmp/

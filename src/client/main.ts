@@ -1,9 +1,10 @@
 import { api, ApiError, type SessionInfo } from './api.js';
-import { buildForm, h, mount, showErrors } from './dom.js';
+import { h, mount } from './dom.js';
 import { renderOverview } from './views/overview.js';
 import { renderAssetDetail, renderAssetForm, renderAssetList } from './views/assets.js';
 import { renderContactForm, renderContacts, renderDocumentForm, renderDocuments } from './views/records.js';
 import { renderGuide, renderStepForm } from './views/guide.js';
+import { renderLaunch } from './views/launch.js';
 import { renderSettings } from './views/settings.js';
 import type { NetWorthSummary, VaultData } from '../shared/types.js';
 
@@ -27,45 +28,10 @@ function go(hash: string, flash = ''): void {
 }
 
 function renderLogin(): void {
-  document.title = 'Unlock · Kinfolio';
-  const form = buildForm(
-    'login',
-    [{ name: 'passphrase', label: 'Passphrase', type: 'text', required: true }],
-    {},
-    'Unlock',
-    async (data, el) => {
-      const button = el.querySelector('button[type="submit"]') as HTMLButtonElement;
-      button.disabled = true;
-      button.textContent = 'Unlocking…';
-      try {
-        session = await api.signIn(String(data.get('passphrase') ?? ''));
-        go(session.role === 'owner' ? '#/overview' : '#/guide');
-      } catch (err) {
-        showErrors(el, err instanceof ApiError ? err.message : 'Could not reach Kinfolio', {
-          passphrase: 'Check the passphrase and try again',
-        });
-        button.disabled = false;
-        button.textContent = 'Unlock';
-      }
-    },
-  );
-  const input = form.querySelector('input')!;
-  input.type = 'password';
-  input.autocomplete = 'current-password';
-  mount(
-    app,
-    h(
-      'main',
-      { className: 'login', id: 'main' },
-      h('div', { className: 'login-card' },
-        h('p', { className: 'brand-mark', 'aria-hidden': 'true' }, 'K'),
-        h('h1', {}, 'Kinfolio'),
-        h('p', { className: 'muted' }, 'An encrypted record of everything you own, and what to do with it.'),
-        form,
-      ),
-    ),
-  );
-  input.focus();
+  void renderLaunch(app, (signedIn) => {
+    session = signedIn;
+    go(signedIn.role === 'owner' ? '#/overview' : '#/guide');
+  });
 }
 
 const NAV: { hash: string; label: string; ownerOnly?: boolean }[] = [
@@ -101,6 +67,7 @@ function layout(ctx: Ctx, content: Node): Node {
       h(
         'div',
         { className: 'who' },
+        h('span', { className: 'profile-label', 'data-testid': 'profile-name' }, ctx.session.profile.name),
         h('span', { className: `role-badge role-${ctx.session.role}`, 'data-testid': 'role-badge' },
           ctx.isOwner ? 'Owner' : 'Family · read only'),
         h('button', {

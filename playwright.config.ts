@@ -1,5 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
-import { BASE_URL, FAKE_RATES_ORIGIN, FAKE_RATES_PORT, FAKE_RATES_URL, PORT, STORAGE_STATE, TEST_TODAY } from './tests/support/constants';
+import { BASE_URL, FAKE_RATES_ORIGIN, FAKE_RATES_PORT, FAKE_RATES_URL, PORT, STORAGE_STATE, TEST_DATA_DIR, TEST_TODAY } from './tests/support/constants';
 
 /**
  * Test projects run in this order:
@@ -15,8 +15,6 @@ import { BASE_URL, FAKE_RATES_ORIGIN, FAKE_RATES_PORT, FAKE_RATES_URL, PORT, STO
  *                 "teardown" of baseline, which Playwright runs only after every project that
  *                 depends on baseline has finished.
  */
-
-const VAULT = '.tmp/test-vault.kinfolio.json';
 
 const authed = (role: keyof typeof STORAGE_STATE) => STORAGE_STATE[role];
 const browserTests = { testDir: './tests/e2e', dependencies: ['baseline'], testIgnore: /baseline|global-state/ };
@@ -76,15 +74,17 @@ export default defineConfig({
       env: { FAKE_RATES_PORT: String(FAKE_RATES_PORT) },
     },
     {
-      // A fresh vault of fictional demo data for every run.
-      command: `npx tsx scripts/vault-demo.ts ${VAULT} && npx tsx src/server/index.ts`,
+      // A fresh data folder with only the fictional demo profile, for every run.
+      command: `npx tsx scripts/vault-demo.ts --data-dir ${TEST_DATA_DIR} --fresh && npx tsx src/server/index.ts`,
       url: `${BASE_URL}/api/health`,
       // Set PW_REUSE_SERVER=1 to run against a server you started yourself (handy for debugging).
       reuseExistingServer: !!process.env.PW_REUSE_SERVER,
       timeout: 60_000,
       env: {
         PORT: String(PORT),
-        KINFOLIO_VAULT: VAULT,
+        KINFOLIO_DATA_DIR: TEST_DATA_DIR,
+        // Tests add profiles with unique names in parallel; the folder is emptied before each run.
+        KINFOLIO_MAX_PROFILES: '500',
         KINFOLIO_TODAY: TEST_TODAY,
         KINFOLIO_RATES_URL: FAKE_RATES_URL,
         KINFOLIO_RATES_TIMEOUT_MS: '2000',

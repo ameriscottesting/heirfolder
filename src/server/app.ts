@@ -3,8 +3,10 @@ import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { extname, join, normalize, resolve } from 'node:path';
 import { WrongPassphraseError } from './crypto.js';
+import { buildEmptyVault } from './empty-vault.js';
+import { ProfileRegistry, ProfileValidationError, TooManyProfilesError } from './profiles.js';
 import type { RateUpdater } from './rate-updater.js';
-import { VaultStore } from './vault-store.js';
+import type { VaultStore } from './vault-store.js';
 import { parseRate } from '../shared/money.js';
 import { summarise } from '../shared/summary.js';
 import {
@@ -17,12 +19,16 @@ import {
 import { CURRENCIES, type Role, type VaultData } from '../shared/types.js';
 
 export interface AppOptions {
-  store: VaultStore;
+  /** Every profile's vault. Each signed-in session belongs to exactly one profile. */
+  profiles: ProfileRegistry;
   publicDir: string;
   /** Returns today's date as YYYY-MM-DD. Injectable so tests can control the clock. */
   today: () => string;
-  /** Fetches exchange rates when the owner signs in. Optional, so the app also runs without it. */
-  rateUpdater?: RateUpdater;
+  /**
+   * Makes the exchange rate updater for one profile's vault (called once per profile). Optional,
+   * so the app also runs without automatic rates.
+   */
+  rateUpdaterFor?: (store: VaultStore) => RateUpdater;
 }
 
 class HttpError extends Error {
@@ -186,9 +192,23 @@ function buildSpecs(today: () => string): Record<string, CollectionSpec> {
   };
 }
 
-export function createApp({ store, publicDir, today, rateUpdater }: AppOptions): Server {
+/** Only answer requests addressed to this computer. Blocks DNS-rebinding tricks from web pages. */
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+function isLocalHost(req: IncomingMessage): boolean {
+  const host = (req.headers.host ?? '').toLowerCase().replace(/:\d+$/, '');
+  return LOCAL_HOSTS.has(host);
+}
+
+export function createApp({ profiles, publicDir, today, rateUpdaterFor }: AppOptions): Server {
   const specs = buildSpecs(today);
   const root = resolve(publicDir);
+  const rateUpdaters = new WeakMap<VaultStore, RateUpdater>();
+  const rateUpdaterOf = (store: VaultStore): RateUpdater | undefined => {
+    if (!rateUpdaterFor) return undefined;
+    let updater = rateUpdaters.get(store);
+    if (!updater) rateUpdaters.set(store, (updater = rateUpdaterFor(store)));
+    return updater;
+  };
 
   async function serveStatic(req: IncomingMessage, res: ServerResponse, pathname: string): Promise<void> {
     const relative = pathname === '/' ? 'index.html' : normalize(decodeURIComponent(pathname)).replace(/^[/\\]+/, '');
@@ -206,11 +226,22 @@ export function createApp({ store, publicDir, today, rateUpdater }: AppOptions):
     }
   }
 
-  function requireRole(req: IncomingMessage, needed?: Role): Role {
-    const role = store.touch(readCookie(req, COOKIE));
-    if (!role) throw new HttpError(401, 'Please sign in');
-    if (needed && role !== needed) throw new HttpError(403, 'Only the owner can make changes');
-    return role;
+  interface SignedIn {
+    role: Role;
+    store: VaultStore;
+    profileId: string;
+  }
+
+  function requireRole(req: IncomingMessage, needed?: Role): SignedIn {
+    const session = profiles.findSession(readCookie(req, COOKIE));
+    if (!session) throw new HttpError(401, 'Please sign in');
+    if (needed && session.role !== needed) throw new HttpError(403, 'Only the owner can make changes');
+    return session;
+  }
+
+  function sessionBody({ role, store, profileId }: SignedIn) {
+    const profile = profiles.get(profileId) ?? { id: profileId, name: store.read().settings.ownerName };
+    return { role, ownerName: store.read().settings.ownerName, today: today(), profile };
   }
 
   async function handleApi(req: IncomingMessage, res: ServerResponse, path: string): Promise<void> {
@@ -219,58 +250,91 @@ export function createApp({ store, publicDir, today, rateUpdater }: AppOptions):
 
     if (path === '/api/health' && method === 'GET') return sendJson(res, 200, { ok: true, today: today() });
 
+    if (path === '/api/profiles') {
+      // Public on purpose: the launch screen shows a tile per profile before anyone signs in.
+      if (method === 'GET') return sendJson(res, 200, profiles.list());
+      if (method === 'POST') {
+        const body = await readJson(req);
+        const input = {
+          name: typeof body.name === 'string' ? body.name : '',
+          ownerPassphrase: typeof body.ownerPassphrase === 'string' ? body.ownerPassphrase : '',
+          familyPassphrase: typeof body.familyPassphrase === 'string' ? body.familyPassphrase : '',
+        };
+        try {
+          return sendJson(res, 201, profiles.create(input, buildEmptyVault(input.name.trim())));
+        } catch (err) {
+          if (err instanceof ProfileValidationError) throw new HttpError(422, err.message, err.fields);
+          if (err instanceof TooManyProfilesError) throw new HttpError(409, err.message);
+          throw err;
+        }
+      }
+    }
+
     if (path === '/api/session') {
       if (method === 'POST') {
-        const { passphrase } = await readJson(req);
+        const { passphrase, profileId } = await readJson(req);
         if (typeof passphrase !== 'string' || passphrase === '') throw new HttpError(400, 'Passphrase is required');
+        let id: string;
+        if (typeof profileId === 'string' && profileId !== '') id = profileId;
+        else {
+          // Older clients sent only a passphrase. That still works while there's just one profile.
+          const all = profiles.list();
+          if (all.length !== 1) throw new HttpError(400, 'Choose a profile');
+          id = all[0].id;
+        }
+        const store = profiles.store(id);
+        if (!store) throw new HttpError(404, 'That profile does not exist');
         try {
           const { token, role } = store.signIn(passphrase);
+          // One session per browser: signing in to a profile ends any session this browser had before,
+          // so a vault isn't left open in memory after switching profiles.
+          profiles.signOut(readCookie(req, COOKIE));
           // Refresh exchange rates before the owner's first screen loads. This waits at most the
           // configured timeout and never fails the sign-in: on any problem the saved rates are kept.
+          const rateUpdater = rateUpdaterOf(store);
           if (role === 'owner' && rateUpdater) await rateUpdater.update();
           res.setHeader('Set-Cookie', `${COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/`);
-          return sendJson(res, 200, { role, ownerName: store.read().settings.ownerName, today: today() });
+          return sendJson(res, 200, sessionBody({ role, store, profileId: id }));
         } catch (err) {
           if (err instanceof WrongPassphraseError) throw new HttpError(401, 'That passphrase is not correct');
           throw err;
         }
       }
       if (method === 'GET') {
-        const role = requireRole(req);
-        return sendJson(res, 200, { role, ownerName: store.read().settings.ownerName, today: today() });
+        return sendJson(res, 200, sessionBody(requireRole(req)));
       }
       if (method === 'DELETE') {
-        const token = readCookie(req, COOKIE);
-        if (token) store.signOut(token);
+        profiles.signOut(readCookie(req, COOKIE));
         res.setHeader('Set-Cookie', `${COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0`);
         return sendJson(res, 204, undefined);
       }
     }
 
     if (path === '/api/vault' && method === 'GET') {
-      requireRole(req);
+      const { store } = requireRole(req);
       return sendJson(res, 200, store.read());
     }
 
     if (path === '/api/summary' && method === 'GET') {
-      requireRole(req);
+      const { store } = requireRole(req);
       return sendJson(res, 200, summarise(store.read(), today()));
     }
 
     if (path === '/api/rates/status' && method === 'GET') {
-      requireRole(req, 'owner');
-      return sendJson(res, 200, rateUpdater?.status() ?? null);
+      const { store } = requireRole(req, 'owner');
+      return sendJson(res, 200, rateUpdaterOf(store)?.status() ?? null);
     }
 
     if (path === '/api/rates/refresh' && method === 'POST') {
-      requireRole(req, 'owner');
+      const { store } = requireRole(req, 'owner');
+      const rateUpdater = rateUpdaterOf(store);
       if (!rateUpdater) throw new HttpError(404, 'Automatic exchange rates are not available');
       const status = await rateUpdater.update();
       return sendJson(res, 200, { status, rates: store.read().rates });
     }
 
     if (path === '/api/rates' && method === 'PUT') {
-      requireRole(req, 'owner');
+      const { store } = requireRole(req, 'owner');
       const body = await readJson(req);
       const errors: FieldErrors = {};
       const usdTo = (body.usdTo ?? {}) as Record<string, unknown>;
@@ -291,7 +355,7 @@ export function createApp({ store, publicDir, today, rateUpdater }: AppOptions):
     }
 
     if (path === '/api/settings' && method === 'PUT') {
-      requireRole(req, 'owner');
+      const { store } = requireRole(req, 'owner');
       const body = await readJson(req);
       const current = store.read().settings;
       const next = { ...current, ...pick(body, current) };
@@ -312,17 +376,15 @@ export function createApp({ store, publicDir, today, rateUpdater }: AppOptions):
     const spec = specs[segments[0] ?? ''];
     if (spec && segments.length <= 2) {
       const id = segments[1] ?? null;
+      const { store } = requireRole(req, method === 'GET' ? undefined : 'owner');
       const list = () => store.read()[spec.key] as { id: string }[];
 
       if (method === 'GET') {
-        requireRole(req);
         if (!id) return sendJson(res, 200, list());
         const item = list().find((x) => x.id === id);
         if (!item) throw new HttpError(404, 'Not found');
         return sendJson(res, 200, item);
       }
-
-      requireRole(req, 'owner');
 
       if (method === 'POST' && !id) {
         const input = pick(await readJson(req), spec.template) as Record<string, unknown>;
@@ -363,6 +425,7 @@ export function createApp({ store, publicDir, today, rateUpdater }: AppOptions):
 
   return createServer((req, res) => {
     securityHeaders(res);
+    if (!isLocalHost(req)) return sendJson(res, 421, { error: 'Kinfolio only answers on localhost' });
     const { pathname } = new URL(req.url ?? '/', 'http://localhost');
     const handler = pathname.startsWith('/api/') || pathname === '/api'
       ? handleApi(req, res, pathname)

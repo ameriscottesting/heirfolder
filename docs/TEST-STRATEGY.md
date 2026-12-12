@@ -6,9 +6,9 @@ The goal is to be confident that **the numbers are right, the data stays private
 
 | Layer | Tool | What it proves | Count | Speed |
 |---|---|---|---|---|
-| Unit | `node:test` via `tsx` | Money maths, rounding, currency conversion, net-worth rules, date boundaries, encryption, validation | 89 | < 1 s |
-| API | Playwright `request` | Auth, role permissions, every validation rule, referential integrity, security headers, malformed input | 73 | seconds |
-| End to end | Playwright + page objects | Real user journeys in real browsers, as owner and as family, on desktop and mobile | 29 per desktop browser, 12 on mobile, plus 9 setup/baseline/settings tests | ~30 s for the Chromium run |
+| Unit | `node:test` via `tsx` | Money maths, rounding, currency conversion, net-worth rules, date boundaries, encryption, validation, profiles, the no-vault check | 186 | < 1 s |
+| API | Playwright `request` | Auth, profiles, role permissions, every validation rule, referential integrity, security headers, malformed input | 105 | seconds |
+| End to end | Playwright + page objects | Real user journeys in real browsers, as owner and as family, on desktop and mobile | 39 per desktop browser, 12 on mobile, plus 9 setup/baseline/settings tests | ~30 s for the Chromium run |
 
 The pyramid is deliberate. Exact arithmetic (for example, "COP 650,000,000 at 4,000 is exactly $162,500.00") is tested where it's cheap and precise, in unit tests. The UI tests check that journeys work and that the right numbers reach the screen. They don't re-test every rounding rule through a browser.
 
@@ -46,8 +46,9 @@ The biggest risk in a parallel suite is tests interfering with each other. The r
 3. **Set-up goes through the API, not the UI.** The `ownerApi` / `seed` fixtures create what a test needs in milliseconds and **delete it automatically** after the test, even if the test fails.
 4. **Shared settings are isolated** in the `global-state` project (see above).
 5. **No test touches the internet.** The server fetches exchange rates from an offline fake of the rate service (`tests/support/fake-rates-server.ts`), started by Playwright next to the app. By default it serves rates older than the demo vault's, so sign-ins never move the baseline figures. Tests that need another answer (newer rates, HTTP 503, a 10-second delay, missing COP) set it through the fake's `/__scenario` endpoint, in the serial `global-state` project.
-6. **The clock is frozen.** The server runs with `KINFOLIO_TODAY=2026-12-01`, so "needs review" and "stale rates" behave the same every day of the year.
-7. **Where exact values can't be pinned down** (the live summary while other tests add items), tests check invariants instead. For example, net worth must always equal assets minus debts, and per-country totals must add up to the overall totals.
+6. **Profiles can't be deleted, so tests never share one.** Each test that needs a profile creates its own with a unique name. The test data folder (`.tmp/test-data`) is emptied and re-seeded with only the Demo profile at the start of every run.
+7. **The clock is frozen.** The server runs with `KINFOLIO_TODAY=2026-12-01`, so "needs review" and "stale rates" behave the same every day of the year.
+8. **Where exact values can't be pinned down** (the live summary while other tests add items), tests check invariants instead. For example, net worth must always equal assets minus debts, and per-country totals must add up to the overall totals.
 
 ## What's covered, by risk
 
@@ -63,7 +64,9 @@ The biggest risk in a parallel suite is tests interfering with each other. The r
 - Session cookie flags, forged cookies, sign-out isolation, idle expiry.
 - Encryption: no plaintext on disk, tamper detection, key-slot swapping can't escalate family to owner, Unicode passphrase normalisation.
 - Mass assignment and `__proto__` injection are ignored. Path traversal can't read source files. User text can't inject HTML (XSS test).
-- CI fails if a vault file is ever committed, and gitleaks scans every commit.
+- Profiles: one profile's passphrases never open another, a session only sees its own profile's data, changes don't leak across profiles, signing in to a second profile ends the first session in that browser, and unknown or path-like profile ids are refused.
+- Requests addressed to any host other than localhost are refused (a guard against DNS rebinding, since creating a profile needs no sign-in).
+- CI fails if a vault or profile list is ever committed, by file name or by content (`npm run check:vaults`, unit tested in `vault-guard.test.ts`), and gitleaks scans every commit.
 
 **Family can't use it**
 - Family lands on the guide, sees steps in order, phone and email links work, and there are no edit controls anywhere (checked on every page).
