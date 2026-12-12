@@ -126,7 +126,7 @@ test.describe('Finding things', () => {
     const closed = await ownerApi.createAsset(buildAsset({ status: 'closed', name: `Old account ${uid()}` }));
     await assetList.goto();
     await assetList.search.fill(closed.name);
-    await expect(assetList.rows).toHaveText(['Nothing matches these filters.']);
+    await expect(assetList.rows).toHaveText([/^Nothing matches these filters\..*tick "Show closed"/]);
     await assetList.showClosed.check();
     await expect(assetList.row(closed.name)).toContainText('Closed');
     await expect(assetList.resultCount).toHaveText('1 item');

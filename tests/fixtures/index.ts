@@ -1,9 +1,27 @@
-import { test as base, request as playwrightRequest } from '@playwright/test';
+import { expect, test as base, request as playwrightRequest } from '@playwright/test';
+import { buildProfile } from '../data/factories';
 import { KinfolioApi } from '../support/api-client';
 import { BASE_URL, STORAGE_STATE } from '../support/constants';
-import { AppShell, AssetDetailPage, AssetFormPage, AssetListPage, GuidePage, ImportPage, LoginPage, NewProfilePage, OverviewPage, SettingsPage } from '../pages';
+import { AppShell, GettingStartedPanel, AssetDetailPage, AssetFormPage, AssetListPage, GuidePage, ImportPage, LoginPage, NewProfilePage, OverviewPage, SettingsPage } from '../pages';
+
+/** A brand-new, empty profile, created for one test. */
+export interface FreshProfile {
+  id: string;
+  name: string;
+  ownerPassphrase: string;
+  familyPassphrase: string;
+  /** Sign this browser in to the profile (replacing any other session in it). */
+  signIn: (role: 'owner' | 'family') => Promise<void>;
+}
 
 interface Fixtures {
+  /**
+   * A new empty profile, for tests about what a first-time user sees. The test must start
+   * signed out (`test.use({ storageState: NO_SESSION })`): signing this browser in to another
+   * profile ends the session it had, and the saved owner session is shared by every test.
+   */
+  freshProfile: FreshProfile;
+  checklist: GettingStartedPanel;
   /** Owner-level API client for fast test setup. Anything it creates is deleted after the test. */
   ownerApi: KinfolioApi;
   shell: AppShell;
@@ -26,6 +44,20 @@ export const test = base.extend<Fixtures>({
     await api.cleanup();
     await context.dispose();
   },
+  freshProfile: async ({ page }, use) => {
+    const input = buildProfile();
+    const res = await page.request.post('/api/profiles', { data: input });
+    expect(res.status(), await res.text()).toBe(201);
+    const { id } = (await res.json()) as { id: string };
+    // page.request shares the browser's cookies, so this signs the page in too.
+    const signIn = async (role: 'owner' | 'family') => {
+      const passphrase = role === 'owner' ? input.ownerPassphrase : input.familyPassphrase;
+      const session = await page.request.post('/api/session', { data: { profileId: id, passphrase } });
+      expect(session.status(), await session.text()).toBe(200);
+    };
+    await use({ ...input, id, signIn });
+  },
+  checklist: async ({ page }, use) => use(new GettingStartedPanel(page)),
   shell: async ({ page }, use) => use(new AppShell(page)),
   loginPage: async ({ page }, use) => use(new LoginPage(page)),
   newProfile: async ({ page }, use) => use(new NewProfilePage(page)),

@@ -6,9 +6,9 @@ The goal is to be confident that **the numbers are right, the data stays private
 
 | Layer | Tool | What it proves | Count | Speed |
 |---|---|---|---|---|
-| Unit | `node:test` via `tsx` | Money maths, rounding, currency conversion, net-worth rules, date boundaries, encryption, validation, profiles, the no-vault check, CSV parsing and import rules | 321 | < 1 s |
+| Unit | `node:test` via `tsx` | Money maths, rounding, currency conversion, net-worth rules, date boundaries, encryption, validation, profiles, the no-vault check, CSV parsing and import rules, the getting-started checklist | 332 | < 1 s |
 | API | Playwright `request` | Auth, profiles, role permissions, every validation rule, referential integrity, security headers, malformed input, spreadsheet import | 134 | seconds |
-| End to end | Playwright + page objects | Real user journeys in real browsers, as owner and as family, on desktop and mobile | 50 per desktop browser, 12 on mobile, plus 9 setup/baseline/settings tests | ~30 s for the Chromium run |
+| End to end | Playwright + page objects | Real user journeys in real browsers, as owner and as family, on desktop and mobile | 67 per desktop browser, 12 on mobile, plus 15 setup/baseline/settings tests | ~30 s for the Chromium run |
 
 The pyramid is deliberate. Exact arithmetic (for example, "COP 650,000,000 at 4,000 is exactly $162,500.00") is tested where it's cheap and precise, in unit tests. The UI tests check that journeys work and that the right numbers reach the screen. They don't re-test every rounding rule through a browser.
 
@@ -46,7 +46,7 @@ The biggest risk in a parallel suite is tests interfering with each other. The r
 3. **Set-up goes through the API, not the UI.** The `ownerApi` / `seed` fixtures create what a test needs in milliseconds and **delete it automatically** after the test, even if the test fails.
 4. **Shared settings are isolated** in the `global-state` project (see above).
 5. **No test touches the internet.** The server fetches exchange rates from an offline fake of the rate service (`tests/support/fake-rates-server.ts`), started by Playwright next to the app. By default it serves rates older than the demo vault's, so sign-ins never move the baseline figures. Tests that need another answer (newer rates, HTTP 503, a 10-second delay, missing COP) set it through the fake's `/__scenario` endpoint, in the serial `global-state` project.
-6. **Profiles can't be deleted, so tests never share one.** Each test that needs a profile creates its own with a unique name. The test data folder (`.tmp/test-data`) is emptied and re-seeded with only the Demo profile at the start of every run.
+6. **Profiles can't be deleted, so tests never share one.** Each test that needs a profile creates its own with a unique name. The `freshProfile` fixture does this for tests about what a first-time user sees: it creates an empty profile through the API and signs the test's own browser in to it (those tests start signed out, because signing a browser in to another profile ends the session it had). The test data folder (`.tmp/test-data`) is emptied and re-seeded with only the Demo profile at the start of every run.
 7. **The clock is frozen.** The server runs with `KINFOLIO_TODAY=2026-12-01`, so "needs review" and "stale rates" behave the same every day of the year.
 8. **Where exact values can't be pinned down** (the live summary while other tests add items), tests check invariants instead. For example, net worth must always equal assets minus debts, and per-country totals must add up to the overall totals.
 
@@ -74,6 +74,11 @@ The biggest risk in a parallel suite is tests interfering with each other. The r
 - Contacts and documents have their own data-driven tables: spellings that must be accepted ("Solicitor", "Notario", "Passport", "Sí"), and rows that must be refused. Every template is checked to import nothing as downloaded and to be valid once its `#` examples are uncommented. Assets that name contacts or documents link to exactly one each, or say why not.
 - API tests prove preview never writes, commit is all-or-nothing, the same file can't be imported twice, and an item added between preview and import is caught. Imported items are cleaned up after each test, debts before what they're secured on.
 - End to end: download the template, preview, fix and re-choose a file, import, and see a mortgage linked to its property. Import contacts, then an asset that names one. Import documents after fixing a row. Family can't reach any import page.
+
+**A first-time user gets lost**
+- The getting-started checklist is unit tested table-first (what counts as "how to claim" written: blank, only spaces, only on a closed item) and end to end: it starts at 0 of 5, ticks off things added through the API (not only through its own links), links straight to the first item still missing instructions, stays hidden after a reload once hidden, comes back from Settings, and never shows for family or for the complete demo profile.
+- Every empty list (assets, contacts, documents, the guide) shows what goes there, with working Add and Import links for the owner, and no links at all for family.
+- Info icons: every overview total has one, its explanation is the button's accessible description (so a screen reader reads it on focus), hover shows it, a tap toggles it, Escape closes it, and it's reachable with the keyboard from the field it explains. A test also checks the icon doesn't change the field's label, so `getByLabel` still finds exactly one control.
 
 **Family can't use it**
 - Family lands on the guide, sees steps in order, phone and email links work, and there are no edit controls anywhere (checked on every page).
