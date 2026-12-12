@@ -11,7 +11,7 @@ import {
   previewImport,
   type ImportVault,
 } from '../../src/shared/import';
-import { buildContactRow, buildDocumentRow, buildImportCsv, buildImportRow, type ImportRowValues } from '../data/factories';
+import { buildContactRow, buildDocumentRow, buildImportCsv, buildImportRow, buildStepRow, type ImportRowValues } from '../data/factories';
 
 const TODAY = '2026-12-01';
 const fixture = (name: string) => readFileSync(new URL(`../data/import/${name}`, import.meta.url), 'utf8');
@@ -484,3 +484,99 @@ describe('every template', () => {
   });
 });
 
+
+describe('importing only the rows that are ready', () => {
+  const mixed = () => previewRows([
+    buildImportRow({ name: 'Good one' }),
+    buildImportRow({ name: 'Bad one', value: '-5' }),
+    buildImportRow({ name: 'Good two' }),
+  ]);
+
+  test('all or nothing is still the default', () => {
+    assert.throws(() => planImport(mixed(), () => 'id'), /no problems/);
+  });
+
+  test('skipInvalid plans the ready rows, in file order, and leaves the rest out', () => {
+    let n = 0;
+    const planned = planImport(mixed(), () => `id-${++n}`, { skipInvalid: true });
+    assert.deepEqual(planned.map((p) => [p.id, p.name]), [['id-1', 'Good one'], ['id-2', 'Good two']]);
+  });
+
+  test('skipInvalid still needs at least one ready row, and a readable file', () => {
+    const allBad = previewRows([buildImportRow({ value: '-1' }), buildImportRow({ country: 'FR' })]);
+    assert.throws(() => planImport(allBad, () => 'id', { skipInvalid: true }), /ready rows/);
+    const notKinfolio = previewImport('assets', 'Date,Amount\n2026-01-01,3\n', EMPTY, TODAY);
+    assert.throws(() => planImport(notKinfolio, () => 'id', { skipInvalid: true }), /ready rows/);
+  });
+
+  test('a debt secured on a row with problems is held back too, with the reason', () => {
+    const preview = previewRows([
+      buildImportRow({ name: 'Broken house', category: 'Property', country: 'UK', value: 'lots' }),
+      buildImportRow({ name: 'House mortgage', category: 'Mortgage', country: 'UK', securedAgainst: 'Broken house' }),
+      buildImportRow({ name: 'Fine account' }),
+    ]);
+    assert.equal(preview.errorCount, 2);
+    assert.deepEqual(preview.rows[1].errors, [{
+      column: 'Secured against',
+      message: 'Row 2, which this is secured against, needs fixing first. Both rows are imported together.',
+    }]);
+    assert.deepEqual(planImport(preview, () => 'id', { skipInvalid: true }).map((p) => p.name), ['Fine account']);
+  });
+
+  test('a debt secured on a ready row is linked to that row\'s new id', () => {
+    const preview = previewRows([
+      buildImportRow({ name: 'Bad', value: '-1' }),
+      buildImportRow({ name: 'New house', category: 'Property', country: 'UK' }),
+      buildImportRow({ name: 'New house mortgage', category: 'Mortgage', country: 'UK', securedAgainst: 'New house' }),
+    ]);
+    let n = 0;
+    const [house, mortgage] = planImport(preview, () => `id-${++n}`, { skipInvalid: true }) as { id: string; securedAgainstId?: string | null }[];
+    assert.equal(mortgage.securedAgainstId, house.id);
+  });
+});
+
+describe('importing family guide steps', () => {
+  const STEPS_VAULT: ImportVault = {
+    ...VAULT,
+    guideSteps: [{ id: 's1', title: 'Get the death certificate', order: 1 }, { id: 's2', title: 'Call the bank', order: 4 }],
+  };
+  const previewSteps = (rows: ImportRowValues[], vault = STEPS_VAULT) =>
+    previewImport('steps', buildImportCsv(rows, { kind: 'steps' }), vault, TODAY);
+
+  test('reads a step, linking its contact by name', () => {
+    const [row] = previewSteps([buildStepRow({ title: 'Call the UK solicitor', order: '2', detail: 'Ask for Priya.', contact: 'priya shah' })]).rows;
+    assert.deepEqual(row.errors, []);
+    assert.deepEqual(row.item, { title: 'Call the UK solicitor', detail: 'Ask for Priya.', order: 2, contactId: 'contact-priya' });
+  });
+
+  test('blank orders go after the steps already in Kinfolio, and after any number earlier in the file', () => {
+    const preview = previewSteps([buildStepRow(), buildStepRow({ order: '9' }), buildStepRow(), buildStepRow({ order: '2' }), buildStepRow()]);
+    assert.deepEqual(preview.rows.map((r) => (r.item as { order: number }).order), [5, 9, 10, 2, 11]);
+  });
+
+  test('with no steps yet, blank orders start at 1', () => {
+    const preview = previewSteps([buildStepRow(), buildStepRow()], { ...EMPTY, guideSteps: [] });
+    assert.deepEqual(preview.rows.map((r) => (r.item as { order: number }).order), [1, 2]);
+  });
+
+  const bad: { name: string; row: ImportRowValues; column: string; message: RegExp }[] = [
+    { name: 'no step', row: buildStepRow({ title: '' }), column: 'Step', message: /required/ },
+    { name: 'a step already in Kinfolio', row: buildStepRow({ title: 'call the BANK' }), column: 'Step', message: /already in Kinfolio/ },
+    { name: 'an order that is not a whole number', row: buildStepRow({ order: '2.5' }), column: 'Order', message: /whole number/ },
+    { name: 'order 0', row: buildStepRow({ order: '0' }), column: 'Order', message: /1 or more/ },
+    { name: 'a contact Kinfolio does not know', row: buildStepRow({ contact: 'Nobody' }), column: 'Contact', message: /No contact called "Nobody"/ },
+    { name: 'two contacts', row: buildStepRow({ contact: 'Priya Shah; Andrés Restrepo' }), column: 'Contact', message: /one contact/ },
+    { name: 'a contact name two contacts share', row: buildStepRow({ contact: 'Sam Lee' }), column: 'Contact', message: /More than one contact/ },
+  ];
+  for (const { name, row, column, message } of bad) {
+    test(`refuses ${name}`, () => {
+      const [result] = previewSteps([row]).rows;
+      assert.deepEqual(result.errors.map((e) => e.column), [column]);
+      assert.match(result.errors[0].message, message);
+    });
+  }
+
+  test('a step can be written without details', () => {
+    assert.deepEqual(previewSteps([buildStepRow({ detail: '' })]).rows[0].errors, []);
+  });
+});

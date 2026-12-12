@@ -16,14 +16,15 @@ export function renderGuide(ctx: Ctx): HTMLElement {
     pageHeader('Family guide',
       `What to do, and who to call, if something happens to ${vault.settings.ownerName}.`,
       h('button', { type: 'button', className: 'button', onclick: () => window.print() }, 'Print this guide'),
-      ...(ctx.isOwner ? [linkButton('#/guide/new', 'Add step', true)] : [])),
+      ...(ctx.isOwner ? [linkButton('#/guide/import', 'Import steps'), linkButton('#/guide/new', 'Add step', true)] : [])),
     h('div', { className: 'panel highlight' },
       h('h2', {}, 'First steps'),
       steps.length === 0
         ? ctx.isOwner
           ? emptyState('steps-empty', 'No steps written yet',
             'These are the first things your family should do, in order: for example, get copies of the death certificate, then call your lawyer.',
-            linkButton('#/guide/new', 'Write the first step', true))
+            linkButton('#/guide/new', 'Write the first step', true),
+            linkButton('#/guide/import', 'Import steps from a spreadsheet'))
           : emptyState('steps-empty', 'No steps written yet',
             'Look below for each item and who to call, or contact the people listed under Contacts.')
         : h('ol', { className: 'steps', 'aria-label': 'First steps' }, steps.map((s) => {

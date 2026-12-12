@@ -249,3 +249,8 @@ input[type="file"] { font: inherit; }
 .danger-zone { margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
 .danger-zone h3 { color: var(--danger); }
 .danger-zone-confirm { margin-top: 0.75rem; }
+
+/* Import: the choice between fixing and skipping, and the recommended order */
+.import-choice ul { margin: 0 0 0.75rem; padding-left: 1.1rem; display: grid; gap: 0.35rem; }
+.import-order ol { margin: 0 0 0.5rem; padding-left: 1.4rem; display: grid; gap: 0.25rem; }
+.import-result .panel .error-list { margin-bottom: 1rem; }

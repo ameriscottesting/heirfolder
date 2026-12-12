@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { test, expect } from '../fixtures';
-import { buildAsset, buildContact, buildContactRow, buildDocumentRow, buildImportCsv, buildImportRow, uid } from '../data/factories';
+import { buildAsset, buildContact, buildContactRow, buildDocumentRow, buildImportCsv, buildImportRow, buildStepRow, uid } from '../data/factories';
 import { IMPORT_COLUMNS, parseCsv } from '../../src/shared/import';
 import type { KinfolioApi } from '../support/api-client';
 import { STORAGE_STATE } from '../support/constants';
@@ -54,7 +54,8 @@ test.describe('Importing from a spreadsheet', () => {
     await importPage.goto();
     await importPage.choose(buildImportCsv([good, overdraft, buildImportRow({ valuedOn: '11/15/2026' })]));
 
-    await expect(importPage.summary).toContainText('2 of 3 rows need fixing. Nothing is imported until every row is right');
+    await expect(importPage.summary).toHaveText('2 of 3 rows need fixing.');
+    await expect(importPage.choice).toContainText('Fix and choose again (recommended)');
     await expect(importPage.row(good.name!)).toContainText('Ready');
     await expect(importPage.row(overdraft.name!)).toContainText('Value: Enter debts as a positive amount owed, without a minus sign');
     await expect(importPage.preview.locator('tbody tr').nth(2)).toContainText('Value checked on: Use the date format YYYY-MM-DD');
@@ -151,8 +152,93 @@ test.describe('Importing contacts and documents', () => {
   });
 });
 
+test.describe('Importing the rows that are ready, and skipping the rest', () => {
+  test('skip the bad row, download it, fix it and import it on its own @smoke', async ({ importPage, ownerApi, shell, page }) => {
+    const good = [buildImportRow(), buildImportRow()];
+    const bad = buildImportRow({ name: `Bad row ${uid()}`, valuedOn: '15/11/2026' });
+    await importPage.goto();
+    await importPage.choose(buildImportCsv([good[0], bad, good[1]]));
+    await expect(importPage.summary).toHaveText('1 of 3 rows need fixing.');
+    await expect(importPage.importButton).toHaveCount(0);
+    await expect(importPage.skipButton).toHaveText('Import the 2 items that are ready, skip 1 row');
+
+    await importPage.skipButton.click();
+    await expect(importPage.done).toHaveText('Imported 2 items. Skipped 1 row with problems.');
+    await cleanUpImported(ownerApi, good.map((g) => g.name!));
+    await expect(importPage.skippedPanel).toContainText(`Row 3 (${bad.name}): Value checked on: Use the date format YYYY-MM-DD`);
+
+    // The download holds only the skipped row, with the template's headings and the problem beside it.
+    const [download] = await Promise.all([page.waitForEvent('download'), importPage.downloadSkipped.click()]);
+    expect(download.suggestedFilename()).toBe('kinfolio-assets-skipped-rows.csv');
+    const records = parseCsv(await readFile(await download.path(), 'utf8'));
+    expect(records[0].cells).toEqual([...IMPORT_COLUMNS.assets.map((c) => c.header), 'Problems']);
+    expect(records).toHaveLength(2);
+    expect(records[1].cells).toContain(bad.name);
+    expect(records[1].cells.at(-1)).toMatch(/^Value checked on: Use the date format/);
+
+    // Fixed and chosen again: the extra "Problems" column is ignored, and nothing clashes with the rows already in.
+    const fixed = (await readFile(await download.path(), 'utf8')).replace('15/11/2026', '2026-11-15');
+    await importPage.choose(fixed, 'kinfolio-assets-skipped-rows.csv');
+    await expect(importPage.ignoredColumns).toHaveText('Ignored column: Problems.');
+    await expect(importPage.summary).toHaveText('1 row is ready to import.');
+    await importPage.importButton.click();
+    await expect(shell.flash).toHaveText('Imported 1 item.');
+    await cleanUpImported(ownerApi, [bad.name!]);
+  });
+
+  test('the choice only appears when some rows are ready', async ({ importPage }) => {
+    await importPage.goto();
+    await importPage.choose(buildImportCsv([buildImportRow({ value: '' }), buildImportRow({ country: 'FR' })]));
+    await expect(importPage.summary).toHaveText('2 of 2 rows need fixing.');
+    await expect(importPage.choice).toHaveCount(0);
+    await importPage.choose(buildImportCsv([buildImportRow()]));
+    await expect(importPage.choice).toHaveCount(0);
+    await expect(importPage.importButton).toBeVisible();
+  });
+});
+
+test.describe('Importing family guide steps', () => {
+  test('steps from a spreadsheet, in order, naming a contact @smoke', async ({ guide, importPage, ownerApi, shell }) => {
+    const first = buildStepRow({ title: `Call Priya ${uid()}`, order: '90', contact: 'Priya Shah' });
+    const second = buildStepRow({ title: `Then the bank ${uid()}` });
+    await guide.goto();
+    await guide.page.getByRole('link', { name: 'Import steps' }).click();
+    await expect(importPage.heading).toHaveText('Import family guide steps');
+
+    await importPage.choose(buildImportCsv([first, second], { kind: 'steps' }), 'steps.csv');
+    await expect(importPage.row(first.title!)).toContainText('90');
+    await expect(importPage.row(second.title!)).toContainText('91');
+    await importPage.importButton.click();
+    await expect(shell.flash).toHaveText('Imported 2 steps.');
+
+    const { guideSteps } = await ownerApi.vault();
+    for (const title of [first.title, second.title]) ownerApi.track('/api/guide-steps', guideSteps.find((s) => s.title === title)!.id);
+    const titles = await guide.stepTitles();
+    expect(titles.indexOf(second.title!)).toBe(titles.indexOf(first.title!) + 1);
+    await expect(guide.steps.filter({ hasText: first.title! })).toContainText('+44 20 7946 0000');
+  });
+
+  test('each import page shows the order to import everything in', async ({ importPage, page }) => {
+    await importPage.goto('contacts');
+    await expect(importPage.orderGuide.getByRole('listitem')).toHaveText([
+      /^Contacts \(this page\)/, /^Documents/, /^Assets & debts/, /^Family guide steps/,
+    ]);
+    await importPage.orderGuide.getByRole('link', { name: 'Family guide steps' }).click();
+    await expect(page).toHaveURL(/#\/guide\/import$/);
+    await expect(importPage.orderGuide.locator('[aria-current="page"]')).toHaveText('Family guide steps (this page)');
+  });
+});
+
 test.describe('Importing as family', () => {
   test.use({ storageState: STORAGE_STATE.family });
+
+  test('family members cannot import guide steps', async ({ page }) => {
+    await page.goto('/#/guide');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.getByRole('link', { name: /^Import/ })).toHaveCount(0);
+    await page.goto('/#/guide/import');
+    await expect(page.getByText('Only the owner can make changes.')).toBeVisible();
+  });
 
   for (const kind of ['assets', 'contacts', 'documents']) {
     test(`family members cannot import ${kind}`, async ({ page }) => {

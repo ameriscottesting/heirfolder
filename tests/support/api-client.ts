@@ -1,6 +1,15 @@
 import { expect, type APIRequestContext } from '@playwright/test';
 import type { Asset, AssetInput, Contact, ContactInput, DocumentInput, DocumentRecord, VaultData } from '../../src/shared/types';
 
+/** Where each kind of imported record is deleted from. */
+const RECORD_PATH = { contacts: '/api/contacts', documents: '/api/documents', steps: '/api/guide-steps' } as const;
+
+export interface ImportResult {
+  imported: number;
+  ids: string[];
+  skipped: { row: number; values: Record<string, string>; errors: { column: string; message: string }[] }[];
+}
+
 /**
  * A thin typed wrapper over the REST API, used to set up test data quickly
  * instead of clicking through the UI. Every created item is remembered so
@@ -36,11 +45,24 @@ export class KinfolioApi {
     return this.trackAssets(await this.importIds('assets', csv));
   }
 
-  /** Import contacts or documents through the API and delete them after the test. Returns their ids in file order. */
-  async importRecords(kind: 'contacts' | 'documents', csv: string): Promise<string[]> {
+  /** Import contacts, documents or guide steps through the API and delete them after the test. Returns their ids in file order. */
+  async importRecords(kind: 'contacts' | 'documents' | 'steps', csv: string): Promise<string[]> {
     const ids = await this.importIds(kind, csv);
-    for (const id of ids) this.track(`/api/${kind}`, id);
+    for (const id of ids) this.track(RECORD_PATH[kind], id);
     return ids;
+  }
+
+  /**
+   * Import only the ready rows of a file (skipInvalid), expect it to succeed, and clean up what was
+   * created. Returns the response: what was imported and which rows were skipped.
+   */
+  async importReady(kind: 'assets' | 'contacts' | 'documents' | 'steps', csv: string): Promise<ImportResult> {
+    const res = await this.request.post(`/api/import/${kind}`, { data: { csv, skipInvalid: true } });
+    expect(res.status(), `POST /api/import/${kind} (skipInvalid): ${await res.text()}`).toBe(201);
+    const body = (await res.json()) as ImportResult;
+    if (kind === 'assets') await this.trackAssets(body.ids);
+    else for (const id of body.ids) this.track(RECORD_PATH[kind], id);
+    return body;
   }
 
   private async importIds(kind: string, csv: string): Promise<string[]> {

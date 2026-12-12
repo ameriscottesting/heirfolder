@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { test, expect } from './api-fixtures';
-import { buildAsset, buildContactRow, buildDocumentRow, buildImportCsv, buildImportRow, SEED, uid } from '../data/factories';
+import { buildAsset, buildContactRow, buildDocumentRow, buildImportCsv, buildImportRow, buildStepRow, SEED, uid } from '../data/factories';
 import { IMPORT_COLUMNS, IMPORT_KINDS, parseCsv, type ImportPreview } from '../../src/shared/import';
 import type { VaultData } from '../../src/shared/types';
 import { TEST_TODAY } from '../support/constants';
@@ -175,5 +175,90 @@ test.describe('Spreadsheet import API', () => {
     expect((await res.json()).preview.rows[1].errors).toEqual([{ column: 'Where the original is', message: 'Say where the original is kept' }]);
     const vault = (await (await owner.get('/api/vault')).json()) as VaultData;
     expect(vault.documents.some((d) => d.title === good.title)).toBe(false);
+  });
+
+  test.describe('importing only the rows that are ready', () => {
+    test('saves the ready rows and reports each skipped one with its problems @smoke', async ({ owner, seed }) => {
+      const good = [buildImportRow(), buildImportRow()];
+      const bad = buildImportRow({ value: '-5' });
+      const csv = buildImportCsv([good[0], bad, good[1]]);
+      const result = await seed.importReady('assets', csv);
+
+      expect(result.imported).toBe(2);
+      expect(result.skipped).toEqual([{
+        row: 3,
+        values: expect.objectContaining({ name: bad.name, value: '-5' }),
+        errors: [{ column: 'Value', message: 'Enter debts as a positive amount owed, without a minus sign' }],
+      }]);
+      const vault = (await (await owner.get('/api/vault')).json()) as VaultData;
+      const names = vault.assets.map((a) => a.name);
+      expect(names).toEqual(expect.arrayContaining([good[0].name, good[1].name]));
+      expect(names).not.toContain(bad.name);
+    });
+
+    test('the skipped rows, once fixed, import on their own without clashing with the rest', async ({ seed }) => {
+      const good = buildImportRow();
+      const bad = buildImportRow({ country: 'France' });
+      await seed.importReady('assets', buildImportCsv([good, bad]));
+      const [fixed] = await seed.importCsv(buildImportCsv([{ ...bad, country: 'US' }]));
+      expect(fixed.name).toBe(bad.name);
+    });
+
+    test('a debt secured on a skipped row is skipped too, and says why', async ({ seed }) => {
+      const house = buildImportRow({ name: `House ${uid()}`, category: 'Property', country: 'UK', value: 'a lot' });
+      const mortgage = buildImportRow({ name: `Mortgage ${uid()}`, category: 'Mortgage', country: 'UK', securedAgainst: house.name });
+      const result = await seed.importReady('assets', buildImportCsv([buildImportRow(), house, mortgage]));
+      expect(result.imported).toBe(1);
+      expect(result.skipped.map((r) => [r.row, r.errors.map((e) => e.column)])).toEqual([[3, ['Value']], [4, ['Secured against']]]);
+    });
+
+    test('with no ready rows, nothing is imported', async ({ owner }) => {
+      const bad = buildImportRow({ value: '' });
+      const res = await owner.post('/api/import/assets', { data: { csv: buildImportCsv([bad]), skipInvalid: true } });
+      expect(res.status()).toBe(422);
+      expect((await res.json()).error).toBe('Nothing was imported: no row is ready. Fix the rows with problems and try again.');
+      const vault = (await (await owner.get('/api/vault')).json()) as VaultData;
+      expect(vault.assets.some((a) => a.name === bad.name)).toBe(false);
+    });
+
+    test('a file that cannot be read is still refused as a whole', async ({ owner }) => {
+      const res = await owner.post('/api/import/assets', { data: { csv: 'Date,Amount\n2026-01-01,3\n', skipInvalid: true } });
+      expect(res.status()).toBe(422);
+      expect((await res.json()).preview.fileErrors[0]).toMatch(/missing the columns/);
+    });
+
+    test('skipInvalid must be true or false', async ({ owner }) => {
+      const res = await owner.post('/api/import/assets', { data: { csv: buildImportCsv([buildImportRow()]), skipInvalid: 'yes' } });
+      expect(res.status()).toBe(400);
+      expect((await res.json()).error).toBe('"skipInvalid" must be true or false');
+    });
+
+    test('works the same for contacts', async ({ seed }) => {
+      const result = await seed.importReady('contacts', buildImportCsv([buildContactRow(), buildContactRow({ role: 'Astronaut' })], { kind: 'contacts' }));
+      expect(result.imported).toBe(1);
+      expect(result.skipped[0].errors[0].column).toBe('Role');
+    });
+  });
+
+  test.describe('family guide steps', () => {
+    test('import in order, naming a contact already in Kinfolio @smoke', async ({ owner, seed }) => {
+      const first = buildStepRow({ order: '50', contact: 'Priya Shah' });
+      const second = buildStepRow();
+      const ids = await seed.importRecords('steps', buildImportCsv([first, second], { kind: 'steps' }));
+      const vault = (await (await owner.get('/api/vault')).json()) as VaultData;
+      const [a, b] = ids.map((id) => vault.guideSteps.find((s) => s.id === id)!);
+      expect(a).toMatchObject({ title: first.title, order: 50, contactId: SEED.ukLawyer, detail: 'Do this first.' });
+      expect(b.title).toBe(second.title);
+      expect(b.order).toBe(51);
+    });
+
+    test('a step with a problem means no steps are imported, unless the rest are imported on their own', async ({ owner, seed }) => {
+      const good = buildStepRow();
+      const csv = buildImportCsv([good, buildStepRow({ contact: `Nobody ${uid()}` })], { kind: 'steps' });
+      expect((await owner.post('/api/import/steps', { data: { csv } })).status()).toBe(422);
+      const result = await seed.importReady('steps', csv);
+      expect(result.imported).toBe(1);
+      expect(result.skipped[0].errors[0].message).toMatch(/Import or add contacts first/);
+    });
   });
 });

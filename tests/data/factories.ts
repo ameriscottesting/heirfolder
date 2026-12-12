@@ -128,3 +128,8 @@ export function buildImportCsv(
   const headers = keys.map((key) => all.find((c) => c.key === key)!.header);
   return toCsv([headers, ...rows.map((row) => keys.map((key) => row[key] ?? ''))]);
 }
+
+/** A valid family guide step row, unless overridden. Order is left blank (numbered after the rest). */
+export function buildStepRow(overrides: ImportRowValues = {}): ImportRowValues {
+  return { title: `Imported step ${uid()}`, detail: 'Do this first.', ...overrides };
+}
