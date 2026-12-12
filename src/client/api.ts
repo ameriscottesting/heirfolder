@@ -15,12 +15,15 @@ import type {
   VaultData,
 } from '../shared/types.js';
 import type { NewProfileInput, ProfileInfo } from '../shared/profiles.js';
+import type { ImportPreview } from '../shared/asset-import.js';
 
 export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
     readonly fields: Record<string, string> = {},
+    /** The whole JSON body of the failed response. */
+    readonly body: unknown = undefined,
   ) {
     super(message);
   }
@@ -35,7 +38,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   });
   if (res.status === 204) return undefined as T;
   const json = (await res.json().catch(() => ({}))) as { error?: string; fields?: Record<string, string> };
-  if (!res.ok) throw new ApiError(res.status, json.error ?? `Request failed (${res.status})`, json.fields);
+  if (!res.ok) throw new ApiError(res.status, json.error ?? `Request failed (${res.status})`, json.fields, json);
   return json as T;
 }
 
@@ -74,4 +77,8 @@ export const api = {
   rateStatus: () => call<RateUpdateStatus | null>('GET', '/api/rates/status'),
   refreshRates: () => call<{ status: RateUpdateStatus; rates: ExchangeRates }>('POST', '/api/rates/refresh'),
   saveSettings: (settings: Partial<Settings>) => call<Settings>('PUT', '/api/settings', settings),
+  previewImport: (csv: string) => call<ImportPreview>('POST', '/api/import/assets/preview', { csv }),
+  importAssets: (csv: string) => call<{ imported: number; ids: string[] }>('POST', '/api/import/assets', { csv }),
 };
+
+export const IMPORT_TEMPLATE_URL = '/api/import/assets/template';

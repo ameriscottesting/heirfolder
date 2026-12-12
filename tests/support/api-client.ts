@@ -31,6 +31,26 @@ export class KinfolioApi {
     return this.create<DocumentRecord>('/api/documents', input);
   }
 
+  /** Import a CSV through the API, expect it to succeed, and delete the new items after the test. */
+  async importCsv(csv: string): Promise<Asset[]> {
+    const res = await this.request.post('/api/import/assets', { data: { csv } });
+    expect(res.status(), `POST /api/import/assets: ${await res.text()}`).toBe(201);
+    const { ids } = (await res.json()) as { ids: string[] };
+    return this.trackAssets(ids);
+  }
+
+  /**
+   * Register assets made some other way (e.g. an import through the UI) for cleanup, and return them.
+   * Debts are deleted before what they're secured on, whatever order they were created in.
+   */
+  async trackAssets(ids: string[]): Promise<Asset[]> {
+    const { assets } = await this.vault();
+    const found = ids.map((id) => assets.find((a) => a.id === id)!);
+    const isDebt = (a: Asset) => a.securedAgainstId !== null;
+    for (const a of [...found.filter((a) => !isDebt(a)), ...found.filter(isDebt)]) this.track('/api/assets', a.id);
+    return found;
+  }
+
   /** Register something created through the UI so it gets cleaned up too. */
   track(path: string, id: string): void {
     this.created.push({ path, id });

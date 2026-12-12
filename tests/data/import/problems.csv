@@ -1,0 +1,12 @@
+Name,Type,Country,Currency,Value,Value checked on,Ownership,Your share %,Co-owners,Reference,Secured against,Status
+Good row,Bank account,US,USD,100,2026-11-01,,,,,,
+,Bank account,US,USD,100,2026-11-01,,,,,,
+Boat,Yacht,US,USD,100,2026-11-01,,,,,,
+Paris flat,Property,FR,EUR,100,2026-11-01,,,,,,
+Overdraft,Loan,UK,GBP,-250,2026-11-01,,,,,,
+Excel date,Savings,UK,GBP,100,11/15/2026,,,,,,
+Future,Savings,UK,GBP,100,2026-12-25,,,,,,
+Shared,Savings,UK,GBP,100,2026-11-01,Joint,,,,,
+Card,Credit card,US,USD,100,2026-11-01,,,,4111 1111 1111 1111,,
+Car loan,Loan,US,USD,100,2026-11-01,,,,,Nowhere,
+Good row,Savings,US,USD,100,2026-11-01,,,,,,Sold

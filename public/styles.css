@@ -200,3 +200,14 @@ select[multiple] { min-height: 6.5rem; }
   main { padding: 0; max-width: none; }
   a { color: inherit; text-decoration: none; }
 }
+
+/* Spreadsheet import */
+.tag.ok { background: var(--accent-soft); color: var(--accent); margin-left: 0; }
+.table.compact th, .table.compact td { padding-top: 0.35rem; padding-bottom: 0.35rem; font-size: 0.9rem; }
+details summary { cursor: pointer; color: var(--accent); font-weight: 500; margin: 0.5rem 0; }
+.import-result > * { margin-bottom: 1rem; }
+.import-result > .error { color: var(--danger); font-weight: 500; }
+.error-list { margin: 0; padding-left: 1.1rem; color: var(--danger); }
+.notice .error-list, .import-result > .error-list { background: var(--danger-soft); border-radius: 8px; padding: 0.75rem 1rem 0.75rem 2rem; }
+.table tr.has-errors { background: var(--danger-soft); }
+input[type="file"] { font: inherit; }
