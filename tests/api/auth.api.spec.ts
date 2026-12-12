@@ -22,6 +22,8 @@ test.describe('Signing in and out', () => {
     ['GET', '/api/import/assets/template'],
     ['POST', '/api/import/assets/preview'],
     ['POST', '/api/import/assets'],
+    ['POST', '/api/import/contacts/preview'],
+    ['GET', '/api/import/documents/template'],
   ] as const;
 
   for (const [method, path] of protectedEndpoints) {

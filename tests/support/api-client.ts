@@ -31,12 +31,22 @@ export class KinfolioApi {
     return this.create<DocumentRecord>('/api/documents', input);
   }
 
-  /** Import a CSV through the API, expect it to succeed, and delete the new items after the test. */
+  /** Import a CSV of assets through the API, expect it to succeed, and delete the new items after the test. */
   async importCsv(csv: string): Promise<Asset[]> {
-    const res = await this.request.post('/api/import/assets', { data: { csv } });
-    expect(res.status(), `POST /api/import/assets: ${await res.text()}`).toBe(201);
-    const { ids } = (await res.json()) as { ids: string[] };
-    return this.trackAssets(ids);
+    return this.trackAssets(await this.importIds('assets', csv));
+  }
+
+  /** Import contacts or documents through the API and delete them after the test. Returns their ids in file order. */
+  async importRecords(kind: 'contacts' | 'documents', csv: string): Promise<string[]> {
+    const ids = await this.importIds(kind, csv);
+    for (const id of ids) this.track(`/api/${kind}`, id);
+    return ids;
+  }
+
+  private async importIds(kind: string, csv: string): Promise<string[]> {
+    const res = await this.request.post(`/api/import/${kind}`, { data: { csv } });
+    expect(res.status(), `POST /api/import/${kind}: ${await res.text()}`).toBe(201);
+    return ((await res.json()) as { ids: string[] }).ids;
   }
 
   /**

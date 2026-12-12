@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
-/** Assets & debts → Import from a spreadsheet. */
+/** Import from spreadsheet, on the Assets & debts, Contacts or Documents page. */
 export class ImportPage {
   readonly heading: Locator;
   readonly templateLink: Locator;
@@ -14,7 +14,7 @@ export class ImportPage {
   readonly problem: Locator;
 
   constructor(readonly page: Page) {
-    this.heading = page.getByRole('heading', { level: 1, name: 'Import from a spreadsheet' });
+    this.heading = page.getByRole('heading', { level: 1, name: /^Import / });
     this.templateLink = page.getByRole('link', { name: 'Download the template (CSV)' });
     this.columnHelp = page.getByText('What goes in each column');
     this.fileInput = page.getByLabel('Spreadsheet file (CSV)');
@@ -22,12 +22,12 @@ export class ImportPage {
     this.fileErrors = page.getByTestId('import-file-errors');
     this.ignoredColumns = page.getByTestId('import-ignored');
     this.preview = page.getByRole('table', { name: 'Rows to import' });
-    this.importButton = page.getByRole('button', { name: /^Import \d+ items?$/ });
+    this.importButton = page.getByRole('button', { name: /^Import \d+ (items?|contacts?|documents?)$/ });
     this.problem = page.locator('.import-result').getByRole('alert');
   }
 
-  async goto(): Promise<void> {
-    await this.page.goto('/#/assets/import');
+  async goto(kind: 'assets' | 'contacts' | 'documents' = 'assets'): Promise<void> {
+    await this.page.goto(`/#/${kind}/import`);
     await expect(this.heading).toBeVisible();
   }
 
