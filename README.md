@@ -5,7 +5,7 @@
 
 **An encrypted record of everything you own across the US, the UK and Colombia, with a plain-language guide for your family if something happens to you.**
 
-Kinfolio is also a showcase for a **Playwright + TypeScript test suite**: 273 unit tests, 123 API tests and cross-browser and mobile end-to-end tests, run in GitHub Actions on every push. The latest HTML report is published to GitHub Pages.
+Kinfolio is also a showcase for a **Playwright + TypeScript test suite**: 321 unit tests, 134 API tests and cross-browser and mobile end-to-end tests, run in GitHub Actions on every push. The latest HTML report is published to GitHub Pages.
 
 > Every name, number and institution in this repository is fictional demo data.
 
@@ -41,7 +41,7 @@ See **[docs/TEST-STRATEGY.md](docs/TEST-STRATEGY.md)** for the full strategy. Hi
 - **CI:** type-check, unit tests and a secret scan, then Chromium, Firefox and WebKit in parallel jobs. Reports are merged into one HTML report and published to GitHub Pages, with traces, screenshots and video on failure.
 
 ```bash
-npm run test:unit      # 273 unit tests, about 2 seconds
+npm run test:unit      # 321 unit tests, about 2 seconds
 npm run test:api       # API tests
 npm run test:e2e       # Chromium end-to-end tests
 npm run test:smoke     # @smoke-tagged tests only
@@ -87,7 +87,9 @@ data/
 
 ## Importing from a spreadsheet
 
-Already keep a list of accounts in a spreadsheet? **Assets & debts → Import from spreadsheet** adds them all at once.
+Already keep a list in a spreadsheet? **Import from spreadsheet** is on the Assets & debts, Contacts and Documents pages, each with its own template.
+
+Import in this order: **contacts and documents first, then assets & debts**, because an asset names its contacts and documents.
 
 1. **Download the template** (a CSV file) and open it in Excel, Google Sheets or Numbers. Add one row per item, then save it as CSV.
 2. **Choose the file.** Kinfolio checks every row with the same rules as the Add item form and shows what it found, row by row. Nothing is saved yet.
@@ -95,13 +97,15 @@ Already keep a list of accounts in a spreadsheet? **Assets & debts → Import fr
 
 ![Import preview](docs/images/import.png)
 
-- Only **Name, Type, Country and Value** are needed. A blank currency means the country's own, blank dates mean today, and blank ownership means sole.
+- For assets, only **Name, Type, Country and Value** are needed. A blank currency means the country's own, blank dates mean today, and blank ownership means sole.
+- For contacts: **Name, Role, Country**, and a phone number or an email. "Solicitor" and "Notary" count as Lawyer.
+- For documents: **Title, Type, Country and Where the original is**. "Needs apostille" is Yes or No.
 - It's **all or nothing**: one bad row means nothing is imported, so you never end up with half a spreadsheet in Kinfolio.
-- **Names must be unique.** Importing the same file twice is refused rather than doubling everything.
+- **Names must be unique** (titles, for documents). Importing the same file twice is refused rather than doubling everything, and it's how assets can name contacts and documents unambiguously.
 - A mortgage or loan can name what it's **secured against**: something already in Kinfolio, or another row of the same file.
 - **Dates must be YYYY-MM-DD.** Excel sometimes rewrites dates in your computer's format when it saves a CSV. Kinfolio refuses those rather than guess whether 03/04 is March or April, and says so on the row.
 - Amounts are read like the form reads them (`1,234.56`, `£1,234`, `COP 4,500,000`). Debts are positive amounts owed.
-- Contacts and documents aren't in the template. Link them to items afterwards.
+- An asset's **Contacts** and **Documents** columns list names already in Kinfolio, separated by `;` (e.g. `Priya Shah; Andrés Restrepo`). A name Kinfolio doesn't know is flagged on that row.
 - Rows whose name starts with `#` are skipped, which is how the template's examples stay out of your data.
 
 ## Exchange rates

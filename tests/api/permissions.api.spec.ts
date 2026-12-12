@@ -24,6 +24,8 @@ test.describe('Family (read-only) access', () => {
     ['PUT', '/api/settings', () => ({ ownerName: 'Someone else' })],
     ['POST', '/api/rates/refresh', () => ({})],
     ['POST', '/api/import/assets', () => ({ csv: 'Name,Type,Country,Value\nSneaky,Savings,US,1\n' })],
+    ['POST', '/api/import/contacts', () => ({ csv: 'Name,Role,Country,Phone\nSneaky,Lawyer,US,+1 555\n' })],
+    ['POST', '/api/import/documents', () => ({ csv: 'Title,Type,Country,Location\nSneaky,Will,US,Drawer\n' })],
   ];
 
   for (const [method, path, body] of writes) {

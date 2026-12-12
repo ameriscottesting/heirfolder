@@ -6,9 +6,9 @@ The goal is to be confident that **the numbers are right, the data stays private
 
 | Layer | Tool | What it proves | Count | Speed |
 |---|---|---|---|---|
-| Unit | `node:test` via `tsx` | Money maths, rounding, currency conversion, net-worth rules, date boundaries, encryption, validation, profiles, the no-vault check, CSV parsing and import rules | 273 | < 1 s |
-| API | Playwright `request` | Auth, profiles, role permissions, every validation rule, referential integrity, security headers, malformed input, spreadsheet import | 123 | seconds |
-| End to end | Playwright + page objects | Real user journeys in real browsers, as owner and as family, on desktop and mobile | 45 per desktop browser, 12 on mobile, plus 9 setup/baseline/settings tests | ~30 s for the Chromium run |
+| Unit | `node:test` via `tsx` | Money maths, rounding, currency conversion, net-worth rules, date boundaries, encryption, validation, profiles, the no-vault check, CSV parsing and import rules | 321 | < 1 s |
+| API | Playwright `request` | Auth, profiles, role permissions, every validation rule, referential integrity, security headers, malformed input, spreadsheet import | 134 | seconds |
+| End to end | Playwright + page objects | Real user journeys in real browsers, as owner and as family, on desktop and mobile | 50 per desktop browser, 12 on mobile, plus 9 setup/baseline/settings tests | ~30 s for the Chromium run |
 
 The pyramid is deliberate. Exact arithmetic (for example, "COP 650,000,000 at 4,000 is exactly $162,500.00") is tested where it's cheap and precise, in unit tests. The UI tests check that journeys work and that the right numbers reach the screen. They don't re-test every rounding rule through a browser.
 
@@ -71,8 +71,9 @@ The biggest risk in a parallel suite is tests interfering with each other. The r
 **Bad data from a spreadsheet**
 - The import is tested table-first in `asset-import.test.ts`: 11 CSV shapes (quotes, line breaks inside values, byte-order mark, semicolons, tabs, CRLF), 16 ways of writing the same value that must be accepted, and 26 broken rows that must each be refused with one error on the right column.
 - Three fixture files in `tests/data/import/` stand in for what real apps save: Excel in Colombia (semicolons, a byte-order mark, accents), Google Sheets (lower-case headings, a multi-line cell, a blank row, an extra column) and a file with a different problem on nearly every row. All of them are fictional.
+- Contacts and documents have their own data-driven tables: spellings that must be accepted ("Solicitor", "Notario", "Passport", "Sí"), and rows that must be refused. Every template is checked to import nothing as downloaded and to be valid once its `#` examples are uncommented. Assets that name contacts or documents link to exactly one each, or say why not.
 - API tests prove preview never writes, commit is all-or-nothing, the same file can't be imported twice, and an item added between preview and import is caught. Imported items are cleaned up after each test, debts before what they're secured on.
-- End to end: download the template, preview, fix and re-choose a file, import, and see a mortgage linked to its property. Family can't reach the import page.
+- End to end: download the template, preview, fix and re-choose a file, import, and see a mortgage linked to its property. Import contacts, then an asset that names one. Import documents after fixing a row. Family can't reach any import page.
 
 **Family can't use it**
 - Family lands on the guide, sees steps in order, phone and email links work, and there are no edit controls anywhere (checked on every page).

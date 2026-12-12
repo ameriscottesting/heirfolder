@@ -15,7 +15,7 @@ import type {
   VaultData,
 } from '../shared/types.js';
 import type { NewProfileInput, ProfileInfo } from '../shared/profiles.js';
-import type { ImportPreview } from '../shared/asset-import.js';
+import type { ImportKind, ImportPreview } from '../shared/import.js';
 
 export class ApiError extends Error {
   constructor(
@@ -77,8 +77,9 @@ export const api = {
   rateStatus: () => call<RateUpdateStatus | null>('GET', '/api/rates/status'),
   refreshRates: () => call<{ status: RateUpdateStatus; rates: ExchangeRates }>('POST', '/api/rates/refresh'),
   saveSettings: (settings: Partial<Settings>) => call<Settings>('PUT', '/api/settings', settings),
-  previewImport: (csv: string) => call<ImportPreview>('POST', '/api/import/assets/preview', { csv }),
-  importAssets: (csv: string) => call<{ imported: number; ids: string[] }>('POST', '/api/import/assets', { csv }),
+  previewImport: (kind: ImportKind, csv: string) => call<ImportPreview>('POST', `/api/import/${kind}/preview`, { csv }),
+  importRecords: (kind: ImportKind, csv: string) =>
+    call<{ imported: number; ids: string[] }>('POST', `/api/import/${kind}`, { csv }),
 };
 
-export const IMPORT_TEMPLATE_URL = '/api/import/assets/template';
+export const importTemplateUrl = (kind: ImportKind) => `/api/import/${kind}/template`;

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { IMPORT_COLUMNS, toCsv, type ImportColumnKey } from '../../src/shared/asset-import';
+import { IMPORT_COLUMNS, toCsv, type ImportKind } from '../../src/shared/import';
 import type { AssetInput, ContactInput, DocumentInput } from '../../src/shared/types';
 import { TEST_TODAY } from '../support/constants';
 
@@ -82,9 +82,10 @@ export function buildProfile(overrides: Partial<{ name: string; ownerPassphrase:
   };
 }
 
-/** One spreadsheet row for the import, by column, valid unless overridden. Blank columns are left out. */
-export type ImportRowValues = Partial<Record<ImportColumnKey, string>>;
+/** One spreadsheet row for the import, by column key. Blank columns are left out. */
+export type ImportRowValues = Record<string, string>;
 
+/** A valid asset row, unless overridden. */
 export function buildImportRow(overrides: ImportRowValues = {}): ImportRowValues {
   return {
     name: `Imported account ${uid()}`,
@@ -98,8 +99,32 @@ export function buildImportRow(overrides: ImportRowValues = {}): ImportRowValues
   };
 }
 
-/** A CSV file with the template's headings and the given rows, as a spreadsheet app would save it. */
-export function buildImportCsv(rows: ImportRowValues[], columns: readonly ImportColumnKey[] = IMPORT_COLUMNS.map((c) => c.key)): string {
-  const headers = columns.map((key) => IMPORT_COLUMNS.find((c) => c.key === key)!.header);
-  return toCsv([headers, ...rows.map((row) => columns.map((key) => row[key] ?? ''))]);
+/** A valid contact row, unless overridden. */
+export function buildContactRow(overrides: ImportRowValues = {}): ImportRowValues {
+  return {
+    name: `Imported Contact ${uid()}`,
+    role: 'Lawyer',
+    organisation: 'Test & Co',
+    country: 'UK',
+    phone: '+44 20 0000 0000',
+    email: 'test@example.com',
+    languages: 'English',
+    ...overrides,
+  };
+}
+
+/** A valid document row, unless overridden. */
+export function buildDocumentRow(overrides: ImportRowValues = {}): ImportRowValues {
+  return { title: `Imported document ${uid()}`, type: 'Deed', country: 'US', location: 'Test drawer', needsApostille: 'No', ...overrides };
+}
+
+/** A CSV file with the template's headings for that kind and the given rows, as a spreadsheet app would save it. */
+export function buildImportCsv(
+  rows: ImportRowValues[],
+  { kind = 'assets', columns }: { kind?: ImportKind; columns?: readonly string[] } = {},
+): string {
+  const all = IMPORT_COLUMNS[kind];
+  const keys = columns ?? all.map((c) => c.key);
+  const headers = keys.map((key) => all.find((c) => c.key === key)!.header);
+  return toCsv([headers, ...rows.map((row) => keys.map((key) => row[key] ?? ''))]);
 }

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { test, expect } from './api-fixtures';
-import { buildAsset, buildImportCsv, buildImportRow, SEED, uid } from '../data/factories';
-import { IMPORT_COLUMNS, parseCsv, type ImportPreview } from '../../src/shared/asset-import';
+import { buildAsset, buildContactRow, buildDocumentRow, buildImportCsv, buildImportRow, SEED, uid } from '../data/factories';
+import { IMPORT_COLUMNS, IMPORT_KINDS, parseCsv, type ImportPreview } from '../../src/shared/import';
 import type { VaultData } from '../../src/shared/types';
 import { TEST_TODAY } from '../support/constants';
 
@@ -12,15 +12,24 @@ const withUniqueNames = (csv: string, names: string[], suffix = uid()) =>
   names.reduce((text, name) => text.split(name).join(`${name} ${suffix}`), csv);
 
 test.describe('Spreadsheet import API', () => {
-  test('the template downloads as a UTF-8 CSV with every column @smoke', async ({ owner }) => {
-    const res = await owner.get('/api/import/assets/template');
-    expect(res.status()).toBe(200);
-    expect(res.headers()['content-type']).toBe('text/csv; charset=utf-8');
-    expect(res.headers()['content-disposition']).toBe('attachment; filename="kinfolio-assets-template.csv"');
-    expect(res.headers()['cache-control']).toBe('no-store');
-    const body = (await res.body()).toString('utf8');
-    expect(body.startsWith('﻿'), 'starts with a byte-order mark so Excel reads UTF-8').toBe(true);
-    expect(parseCsv(body)[0].cells).toEqual(IMPORT_COLUMNS.map((c) => c.header));
+  for (const kind of IMPORT_KINDS) {
+    test(`the ${kind} template downloads as a UTF-8 CSV with every column @smoke`, async ({ owner }) => {
+      const res = await owner.get(`/api/import/${kind}/template`);
+      expect(res.status()).toBe(200);
+      expect(res.headers()['content-type']).toBe('text/csv; charset=utf-8');
+      expect(res.headers()['content-disposition']).toBe(`attachment; filename="kinfolio-${kind}-template.csv"`);
+      expect(res.headers()['cache-control']).toBe('no-store');
+      const body = (await res.body()).toString('utf8');
+      expect(body.startsWith('\uFEFF'), 'starts with a byte-order mark so Excel reads UTF-8').toBe(true);
+      expect(parseCsv(body)[0].cells).toEqual(IMPORT_COLUMNS[kind].map((c) => c.header));
+    });
+  }
+
+  test('an unknown kind of import is not found, and the wrong method is refused', async ({ owner }) => {
+    expect((await owner.get('/api/import/boats/template')).status()).toBe(404);
+    expect((await owner.post('/api/import/boats', { data: { csv: 'x' } })).status()).toBe(404);
+    expect((await owner.get('/api/import/contacts')).status()).toBe(405);
+    expect((await owner.post('/api/import/contacts/template', { data: {} })).status()).toBe(405);
   });
 
   test('preview checks every row and changes nothing', async ({ owner }) => {
@@ -122,5 +131,49 @@ test.describe('Spreadsheet import API', () => {
     const [asset] = await seed.importCsv(buildImportCsv([buildImportRow({ name, notes: '=HYPERLINK("http://example.com")' })]));
     expect(asset.name).toBe(name);
     expect(asset.notes).toBe('=HYPERLINK("http://example.com")');
+  });
+
+  test('contacts and documents import, then assets in another file link to them by name @smoke', async ({ owner, seed }) => {
+    const contact = buildContactRow({ role: 'Notary', country: 'CO', phone: '+57 604 000 0000', email: '' });
+    const document = buildDocumentRow({ type: 'Escritura', country: 'CO', needsApostille: 'Sí' });
+    const [contactId] = await seed.importRecords('contacts', buildImportCsv([contact], { kind: 'contacts' }));
+    const [documentId] = await seed.importRecords('documents', buildImportCsv([document], { kind: 'documents' }));
+
+    const vault = (await (await owner.get('/api/vault')).json()) as VaultData;
+    expect(vault.contacts.find((c) => c.id === contactId)).toMatchObject({ name: contact.name, role: 'lawyer', country: 'CO', email: '' });
+    expect(vault.documents.find((d) => d.id === documentId)).toMatchObject({ title: document.title, type: 'deed', needsApostille: true });
+
+    const [asset] = await seed.importCsv(buildImportCsv([
+      buildImportRow({ country: 'CO', contacts: `${contact.name}; Priya Shah`, documents: document.title!.toUpperCase() }),
+    ]));
+    expect(asset.contactIds).toEqual([contactId, SEED.ukLawyer]);
+    expect(asset.documentIds).toEqual([documentId]);
+
+    // The links are real: the contact can't be deleted while the asset names it.
+    expect((await owner.delete(`/api/contacts/${contactId}`)).status()).toBe(409);
+  });
+
+  test('an asset naming a contact that is not in Kinfolio is refused with a hint to import contacts first', async ({ owner }) => {
+    const csv = buildImportCsv([buildImportRow({ contacts: `Nobody ${uid()}` })]);
+    const preview = (await (await owner.post('/api/import/assets/preview', { data: { csv } })).json()) as ImportPreview;
+    expect(preview.rows[0].errors).toEqual([{ column: 'Contacts', message: expect.stringMatching(/Import or add contacts first/) }]);
+  });
+
+  test('importing the same contacts twice is refused the second time', async ({ owner, seed }) => {
+    const csv = buildImportCsv([buildContactRow(), buildContactRow()], { kind: 'contacts' });
+    await seed.importRecords('contacts', csv);
+    const again = await owner.post('/api/import/contacts', { data: { csv } });
+    expect(again.status()).toBe(422);
+    expect((await again.json()).preview.errorCount).toBe(2);
+  });
+
+  test('a document with a problem means no documents are imported', async ({ owner }) => {
+    const good = buildDocumentRow();
+    const csv = buildImportCsv([good, buildDocumentRow({ location: '' })], { kind: 'documents' });
+    const res = await owner.post('/api/import/documents', { data: { csv } });
+    expect(res.status()).toBe(422);
+    expect((await res.json()).preview.rows[1].errors).toEqual([{ column: 'Where the original is', message: 'Say where the original is kept' }]);
+    const vault = (await (await owner.get('/api/vault')).json()) as VaultData;
+    expect(vault.documents.some((d) => d.title === good.title)).toBe(false);
   });
 });

@@ -1,31 +1,43 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
+import { CsvError, detectDelimiter, parseCsv } from '../../src/shared/csv';
 import {
   buildTemplateCsv,
-  CsvError,
-  detectDelimiter,
   IMPORT_COLUMNS,
+  IMPORT_KINDS,
   IMPORT_MAX_ROWS,
-  parseCsv,
   planImport,
   previewImport,
-  type ImportColumnKey,
-} from '../../src/shared/asset-import';
-import { buildImportCsv, buildImportRow, type ImportRowValues } from '../data/factories';
+  type ImportVault,
+} from '../../src/shared/import';
+import { buildContactRow, buildDocumentRow, buildImportCsv, buildImportRow, type ImportRowValues } from '../data/factories';
 
 const TODAY = '2026-12-01';
 const fixture = (name: string) => readFileSync(new URL(`../data/import/${name}`, import.meta.url), 'utf8');
 
-/** Items already in the vault, for duplicate and "secured against" checks. */
-const EXISTING = [
-  { id: 'existing-flat', name: 'Manchester flat', category: 'property' as const },
-  { id: 'existing-mortgage', name: 'Manchester flat mortgage', category: 'mortgage' as const },
-  { id: 'twin-1', name: 'Twin', category: 'property' as const },
-  { id: 'twin-2', name: 'twin', category: 'vehicle' as const },
-];
+/** What's already in the vault, for duplicate, "secured against", contact and document checks. */
+const VAULT: ImportVault = {
+  assets: [
+    { id: 'existing-flat', name: 'Manchester flat', category: 'property' },
+    { id: 'existing-mortgage', name: 'Manchester flat mortgage', category: 'mortgage' },
+    { id: 'twin-1', name: 'Twin', category: 'property' },
+    { id: 'twin-2', name: 'twin', category: 'vehicle' },
+  ],
+  contacts: [
+    { id: 'contact-priya', name: 'Priya Shah' },
+    { id: 'contact-andres', name: 'Andrés Restrepo' },
+    { id: 'contact-sam-1', name: 'Sam Lee' },
+    { id: 'contact-sam-2', name: 'SAM LEE' },
+  ],
+  documents: [
+    { id: 'doc-will', title: 'Will (England)' },
+    { id: 'doc-deed', title: 'Medellín deed' },
+  ],
+};
+const EMPTY: ImportVault = { assets: [], contacts: [], documents: [] };
 
-const previewRows = (rows: ImportRowValues[], existing = EXISTING) => previewImport(buildImportCsv(rows), existing, TODAY);
+const previewRows = (rows: ImportRowValues[], vault = VAULT) => previewImport('assets', buildImportCsv(rows), vault, TODAY);
 const onlyRow = (values: ImportRowValues) => {
   const preview = previewRows([values]);
   assert.deepEqual(preview.fileErrors, []);
@@ -67,21 +79,21 @@ describe('parseCsv', () => {
   });
 });
 
-describe('template', () => {
-  const template = buildTemplateCsv();
+describe('asset template', () => {
+  const template = buildTemplateCsv('assets');
 
   test('has every column, in order, under its template heading', () => {
-    assert.deepEqual(parseCsv(template)[0].cells, IMPORT_COLUMNS.map((c) => c.header));
+    assert.deepEqual(parseCsv(template)[0].cells, IMPORT_COLUMNS.assets.map((c) => c.header));
   });
 
   test('imports nothing as downloaded: every example row is skipped', () => {
-    const preview = previewImport(template, [], TODAY);
+    const preview = previewImport('assets', template, EMPTY, TODAY);
     assert.deepEqual(preview.fileErrors, ['There are no rows to import. Add one row per item under the headings.']);
   });
 
   test('its examples are valid once the "#" is removed, including the mortgage linked to the home', () => {
     const uncommented = template.replace(/# Example: /g, '').split('\r\n').filter((l) => !l.startsWith('"# Rows')).join('\r\n');
-    const preview = previewImport(uncommented, [], TODAY);
+    const preview = previewImport('assets', uncommented, EMPTY, TODAY);
     assert.equal(preview.errorCount, 0, JSON.stringify(preview.rows.map((r) => r.errors)));
     assert.deepEqual(preview.rows.map((r) => r.item?.name), ['Everyday checking', 'Family home', 'Family home mortgage']);
     const [, home, mortgage] = preview.rows;
@@ -115,7 +127,7 @@ describe('previewImport: reading a row', () => {
   });
 
   /** Ways people (or spreadsheet apps) write the same thing. Each must read as the expected value. */
-  const accepted: { column: ImportColumnKey; input: string; field: string; expected: unknown }[] = [
+  const accepted: { column: string; input: string; field: string; expected: unknown }[] = [
     { column: 'category', input: 'bank_account', field: 'category', expected: 'bank_account' },
     { column: 'category', input: 'BANK ACCOUNT', field: 'category', expected: 'bank_account' },
     { column: 'category', input: 'Life insurance', field: 'category', expected: 'insurance' },
@@ -185,8 +197,8 @@ describe('previewImport: reading a row', () => {
   });
 
   test('a row with more values than headings is flagged', () => {
-    const csv = buildImportCsv([buildImportRow()], ['name', 'category', 'country', 'value']).replace(/\r\n$/, ',surprise\r\n');
-    const [row] = previewImport(csv, [], TODAY).rows;
+    const csv = buildImportCsv([buildImportRow()], { columns: ['name', 'category', 'country', 'value'] }).replace(/\r\n$/, ',surprise\r\n');
+    const [row] = previewImport('assets', csv, EMPTY, TODAY).rows;
     assert.match(row.errors[0].message, /more values than there are headings/);
   });
 });
@@ -244,7 +256,7 @@ describe('previewImport: the file as a whole', () => {
   ];
   for (const { name, csv, message } of fileCases) {
     test(`refuses ${name}`, () => {
-      const preview = previewImport(csv, [], TODAY);
+      const preview = previewImport('assets', csv, EMPTY, TODAY);
       assert.equal(preview.fileErrors.length, 1);
       assert.match(preview.fileErrors[0], message);
       assert.deepEqual(preview.rows, []);
@@ -253,13 +265,13 @@ describe('previewImport: the file as a whole', () => {
 
   test(`accepts ${IMPORT_MAX_ROWS} rows and refuses ${IMPORT_MAX_ROWS + 1}`, () => {
     const rows = (n: number) => Array.from({ length: n }, (_, i) => buildImportRow({ name: `Row ${i}` }));
-    assert.equal(previewRows(rows(IMPORT_MAX_ROWS), []).validCount, IMPORT_MAX_ROWS);
-    assert.match(previewRows(rows(IMPORT_MAX_ROWS + 1), []).fileErrors[0], /at most 500/);
+    assert.equal(previewRows(rows(IMPORT_MAX_ROWS), EMPTY).validCount, IMPORT_MAX_ROWS);
+    assert.match(previewRows(rows(IMPORT_MAX_ROWS + 1), EMPTY).fileErrors[0], /at most 500/);
   });
 
   test('unknown columns are listed and ignored', () => {
     const csv = 'Name,Type,Country,Value,Colour\nRed car,Vehicle,US,100,red\n';
-    const preview = previewImport(csv, [], TODAY);
+    const preview = previewImport('assets', csv, EMPTY, TODAY);
     assert.deepEqual(preview.ignoredColumns, ['Colour']);
     assert.equal(preview.validCount, 1);
   });
@@ -267,7 +279,7 @@ describe('previewImport: the file as a whole', () => {
 
 describe('previewImport: files saved by spreadsheet apps', () => {
   test('Excel in Colombia: semicolons, a byte-order mark, accents and Windows line endings', () => {
-    const preview = previewImport(fixture('excel-semicolons.csv'), [], TODAY);
+    const preview = previewImport('assets', fixture('excel-semicolons.csv'), EMPTY, TODAY);
     assert.deepEqual([preview.fileErrors, preview.errorCount], [[], 0]);
     assert.deepEqual(preview.rows.map((r) => [r.row, r.item!.name, r.item!.currency, r.item!.valueMinor]), [
       [2, 'Cuenta corriente Bogotá', 'COP', 450_000_000],
@@ -279,7 +291,7 @@ describe('previewImport: files saved by spreadsheet apps', () => {
   });
 
   test('Google Sheets: lower-case headings, a multi-line cell, a blank row and an extra column', () => {
-    const preview = previewImport(fixture('google-sheets.csv'), [], TODAY);
+    const preview = previewImport('assets', fixture('google-sheets.csv'), EMPTY, TODAY);
     assert.deepEqual(preview.ignoredColumns, ['Account owner']);
     assert.equal(preview.errorCount, 0);
     assert.deepEqual(preview.rows.map((r) => r.row), [2, 3, 5]);
@@ -288,7 +300,7 @@ describe('previewImport: files saved by spreadsheet apps', () => {
   });
 
   test('a file with a problem in nearly every row: each row says what is wrong', () => {
-    const preview = previewImport(fixture('problems.csv'), [], TODAY);
+    const preview = previewImport('assets', fixture('problems.csv'), EMPTY, TODAY);
     const byName = Object.fromEntries(preview.rows.map((r) => [`${r.row} ${r.values.name}`, r.errors.map((e) => e.column)]));
     assert.deepEqual(byName, {
       '2 Good row': [],
@@ -309,7 +321,7 @@ describe('previewImport: files saved by spreadsheet apps', () => {
 
 describe('planImport', () => {
   test('gives every row a new id and links debts to rows by their new ids', () => {
-    const preview = previewImport(fixture('excel-semicolons.csv'), [], TODAY);
+    const preview = previewImport('assets', fixture('excel-semicolons.csv'), EMPTY, TODAY);
     let n = 0;
     const planned = planImport(preview, () => `new-${++n}`);
     assert.deepEqual(planned.map((a) => [a.id, a.securedAgainstId]), [['new-1', null], ['new-2', null], ['new-3', 'new-2']]);
@@ -325,3 +337,150 @@ describe('planImport', () => {
     assert.throws(() => planImport(preview, () => 'x'), /no problems/);
   });
 });
+
+describe('assets: linking contacts and documents by name', () => {
+  test('names in the Contacts and Documents columns become links, whatever their case', () => {
+    const row = onlyRow(buildImportRow({ contacts: 'priya shah; Andrés Restrepo', documents: 'WILL (ENGLAND)' }));
+    assert.deepEqual(row.errors, []);
+    assert.deepEqual([row.item!.contactIds, row.item!.documentIds], [['contact-priya', 'contact-andres'], ['doc-will']]);
+  });
+
+  test('a line break separates names too, and a name given twice links once', () => {
+    const row = onlyRow(buildImportRow({ contacts: 'Priya Shah\nPriya Shah;' }));
+    assert.deepEqual(row.item!.contactIds, ['contact-priya']);
+  });
+
+  const badLinks: { name: string; change: ImportRowValues; column: string; message: RegExp }[] = [
+    { name: 'a contact that is not in Kinfolio', change: { contacts: 'Priya Shah; Nobody' }, column: 'Contacts', message: /^No contact called "Nobody" in Kinfolio\. Import or add contacts first/ },
+    { name: 'two missing contacts', change: { contacts: 'Nobody; No one' }, column: 'Contacts', message: /No contacts called "Nobody", "No one"/ },
+    { name: 'a contact name two contacts share', change: { contacts: 'Sam Lee' }, column: 'Contacts', message: /More than one contact is called "Sam Lee"/ },
+    { name: 'a document that is not in Kinfolio', change: { documents: 'Lost deed' }, column: 'Documents', message: /No document called "Lost deed".*Import or add documents first/ },
+  ];
+  for (const { name, change, column, message } of badLinks) {
+    test(`refuses ${name}`, () => {
+      const row = onlyRow(buildImportRow(change));
+      assert.deepEqual(row.errors.map((e) => e.column), [column]);
+      assert.match(row.errors[0].message, message);
+    });
+  }
+});
+
+describe('contacts', () => {
+  const contactRow = (values: ImportRowValues, vault = VAULT) => {
+    const preview = previewImport('contacts', buildImportCsv([values], { kind: 'contacts' }), vault, TODAY);
+    assert.deepEqual(preview.fileErrors, []);
+    return preview.rows[0];
+  };
+
+  test('a complete row becomes the same contact the form would make', () => {
+    const row = contactRow({
+      name: 'Lucía Gómez', role: 'Accountant', organisation: 'Gómez Contadores', country: 'Colombia',
+      phone: '+57 604 000 0000', email: 'lucia@example.co', languages: 'Spanish', notes: 'Fictional',
+    });
+    assert.deepEqual(row.item, {
+      name: 'Lucía Gómez', role: 'accountant', organisation: 'Gómez Contadores', country: 'CO',
+      phone: '+57 604 000 0000', email: 'lucia@example.co', languages: 'Spanish', notes: 'Fictional',
+    });
+  });
+
+  const roles: [string, string][] = [
+    ['lawyer', 'lawyer'], ['Financial adviser', 'financial_adviser'], ['financial advisor', 'financial_adviser'],
+    ['Solicitor', 'lawyer'], ['Notary', 'lawyer'], ['notario', 'lawyer'], ['pension_provider', 'pension_provider'],
+    ['Property manager', 'property_manager'], ['CPA', 'accountant'],
+  ];
+  for (const [input, expected] of roles) {
+    test(`reads the role "${input}" as ${expected}`, () => {
+      assert.equal(contactRow(buildContactRow({ role: input })).item?.role, expected);
+    });
+  }
+
+  const rejected: { name: string; change: ImportRowValues; column: string; message: RegExp }[] = [
+    { name: 'blank name', change: { name: '' }, column: 'Name', message: /required/ },
+    { name: 'name too long', change: { name: 'x'.repeat(121) }, column: 'Name', message: /120 characters/ },
+    { name: 'blank role', change: { role: '' }, column: 'Role', message: /^Role is required$/ },
+    { name: 'unknown role', change: { role: 'Butler' }, column: 'Role', message: /"Butler" isn't a role Kinfolio knows/ },
+    { name: 'unsupported country', change: { country: 'Spain' }, column: 'Country', message: /Use US, UK or CO/ },
+    { name: 'neither phone nor email', change: { phone: '', email: '' }, column: 'Phone', message: /phone number or email/ },
+    { name: 'invalid email', change: { email: 'lucia@' }, column: 'Email', message: /valid email/ },
+    { name: 'a name already in Kinfolio', change: { name: 'PRIYA SHAH' }, column: 'Name', message: /"PRIYA SHAH" is already in Kinfolio.*same contact/ },
+  ];
+  for (const { name, change, column, message } of rejected) {
+    test(`rejects ${name}`, () => {
+      const row = contactRow(buildContactRow(change));
+      assert.deepEqual(row.errors.map((e) => e.column), [column]);
+      assert.match(row.errors[0].message, message);
+    });
+  }
+
+  test('"Organization" and "Telephone" are understood as headings', () => {
+    const preview = previewImport('contacts', 'Name,Role,Country,Organization,Telephone\nAna,Bank,CO,Banco Ficticio,+57 1\n', EMPTY, TODAY);
+    assert.deepEqual(preview.ignoredColumns, []);
+    assert.deepEqual([preview.rows[0].item?.organisation, preview.rows[0].item?.phone], ['Banco Ficticio', '+57 1']);
+  });
+});
+
+describe('documents', () => {
+  const documentRow = (values: ImportRowValues) =>
+    previewImport('documents', buildImportCsv([values], { kind: 'documents' }), VAULT, TODAY).rows[0];
+
+  test('a complete row becomes the same document the form would make', () => {
+    const row = documentRow({ title: 'Marriage certificate', type: 'marriage certificate', country: 'UK', location: 'Fireproof box', needsApostille: 'Yes', notes: 'Fictional' });
+    assert.deepEqual(row.item, { title: 'Marriage certificate', type: 'marriage_certificate', country: 'UK', location: 'Fireproof box', needsApostille: true, notes: 'Fictional' });
+  });
+
+  const apostille: [string, boolean][] = [['Yes', true], ['y', true], ['TRUE', true], ['Sí', true], ['No', false], ['n', false], ['', false]];
+  for (const [input, expected] of apostille) {
+    test(`reads "Needs apostille" of "${input}" as ${expected}`, () => {
+      assert.equal(documentRow(buildDocumentRow({ needsApostille: input })).item?.needsApostille, expected);
+    });
+  }
+
+  const types: [string, string][] = [['Passport', 'identity'], ['Title deed', 'deed'], ['Escritura', 'deed'], ['Lasting power of attorney', 'power_of_attorney'], ['tax_return', 'tax_return']];
+  for (const [input, expected] of types) {
+    test(`reads the type "${input}" as ${expected}`, () => {
+      assert.equal(documentRow(buildDocumentRow({ type: input })).item?.type, expected);
+    });
+  }
+
+  const rejected: { name: string; change: ImportRowValues; column: string; message: RegExp }[] = [
+    { name: 'blank title', change: { title: '' }, column: 'Title', message: /required/ },
+    { name: 'unknown type', change: { type: 'Treasure map' }, column: 'Type', message: /isn't a type Kinfolio knows/ },
+    { name: 'blank location', change: { location: '' }, column: 'Where the original is', message: /where the original is kept/ },
+    { name: 'apostille as "maybe"', change: { needsApostille: 'maybe' }, column: 'Needs apostille', message: /Yes or No/ },
+    { name: 'a title already in Kinfolio', change: { title: 'medellín deed' }, column: 'Title', message: /already in Kinfolio.*same document/ },
+  ];
+  for (const { name, change, column, message } of rejected) {
+    test(`rejects ${name}`, () => {
+      const row = documentRow(buildDocumentRow(change));
+      assert.deepEqual(row.errors.map((e) => e.column), [column]);
+      assert.match(row.errors[0].message, message);
+    });
+  }
+
+  test('"Name" works as the heading for the title', () => {
+    const preview = previewImport('documents', 'Name,Type,Country,Location\nWill,Will,US,Safe\n', EMPTY, TODAY);
+    assert.equal(preview.rows[0].item?.title, 'Will');
+  });
+});
+
+describe('every template', () => {
+  for (const kind of IMPORT_KINDS) {
+    test(`${kind}: imports nothing as downloaded, and its examples are valid once the "#" is removed`, () => {
+      const template = buildTemplateCsv(kind);
+      assert.deepEqual(parseCsv(template)[0].cells, IMPORT_COLUMNS[kind].map((c) => c.header));
+      assert.match(previewImport(kind, template, EMPTY, TODAY).fileErrors[0], /no rows to import/);
+      const uncommented = template.replace(/# Example: /g, '').split('\r\n').filter((l) => !l.startsWith('"# Rows')).join('\r\n');
+      const preview = previewImport(kind, uncommented, EMPTY, TODAY);
+      assert.equal(preview.errorCount, 0, JSON.stringify(preview.rows.map((r) => r.errors)));
+      assert.ok(preview.validCount >= 2);
+    });
+  }
+
+  test('planImport gives contacts and documents new ids and nothing else changes', () => {
+    const preview = previewImport('contacts', buildImportCsv([buildContactRow()], { kind: 'contacts' }), EMPTY, TODAY);
+    const [planned] = planImport(preview, () => 'new-id');
+    assert.deepEqual(planned, { id: 'new-id', ...preview.rows[0].item! });
+    assert.equal('securedAgainstId' in planned, false);
+  });
+});
+

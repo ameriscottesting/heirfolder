@@ -22,7 +22,7 @@ export function renderContacts(ctx: Ctx): HTMLElement {
   const { vault } = ctx;
   return h('section', {},
     pageHeader('Contacts', 'Lawyers, accountants, banks and anyone else your family should call.',
-      ...(ctx.isOwner ? [linkButton('#/contacts/new', 'Add contact', true)] : [])),
+      ...(ctx.isOwner ? [linkButton('#/contacts/import', 'Import from spreadsheet'), linkButton('#/contacts/new', 'Add contact', true)] : [])),
     vault.contacts.length === 0 ? h('p', { className: 'muted' }, 'No contacts yet.') : null,
     COUNTRIES.map((country) => {
       const list = vault.contacts.filter((c) => c.country === country);
@@ -94,7 +94,7 @@ export function renderDocuments(ctx: Ctx): HTMLElement {
   const { vault } = ctx;
   return h('section', {},
     pageHeader('Documents', 'Where the originals of important papers are kept.',
-      ...(ctx.isOwner ? [linkButton('#/documents/new', 'Add document', true)] : [])),
+      ...(ctx.isOwner ? [linkButton('#/documents/import', 'Import from spreadsheet'), linkButton('#/documents/new', 'Add document', true)] : [])),
     vault.documents.length === 0 ? h('p', { className: 'muted' }, 'No documents yet.') : null,
     vault.documents.length
       ? h('div', { className: 'table-wrap' },

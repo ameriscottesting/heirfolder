@@ -119,18 +119,20 @@ async function render(): Promise<void> {
     case 'overview': view = renderOverview(ctx); break;
     case 'assets':
       if (id === 'new') view = ownerOnly(renderAssetForm(ctx));
-      else if (id === 'import') view = ownerOnly(renderImport(ctx));
+      else if (id === 'import') view = ownerOnly(renderImport(ctx, 'assets'));
       else if (id && action === 'edit') view = ownerOnly(renderAssetForm(ctx, id));
       else if (id) view = renderAssetDetail(ctx, id);
       else view = renderAssetList(ctx);
       break;
     case 'contacts':
       if (id === 'new') view = ownerOnly(renderContactForm(ctx));
+      else if (id === 'import') view = ownerOnly(renderImport(ctx, 'contacts'));
       else if (id && action === 'edit') view = ownerOnly(renderContactForm(ctx, id));
       else view = renderContacts(ctx);
       break;
     case 'documents':
       if (id === 'new') view = ownerOnly(renderDocumentForm(ctx));
+      else if (id === 'import') view = ownerOnly(renderImport(ctx, 'documents'));
       else if (id && action === 'edit') view = ownerOnly(renderDocumentForm(ctx, id));
       else view = renderDocuments(ctx);
       break;

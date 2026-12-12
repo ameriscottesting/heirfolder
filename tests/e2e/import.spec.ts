@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { test, expect } from '../fixtures';
-import { buildAsset, buildImportCsv, buildImportRow, uid } from '../data/factories';
-import { IMPORT_COLUMNS, parseCsv } from '../../src/shared/asset-import';
+import { buildAsset, buildContact, buildContactRow, buildDocumentRow, buildImportCsv, buildImportRow, uid } from '../data/factories';
+import { IMPORT_COLUMNS, parseCsv } from '../../src/shared/import';
 import type { KinfolioApi } from '../support/api-client';
 import { STORAGE_STATE } from '../support/constants';
 
@@ -17,7 +17,7 @@ test.describe('Importing from a spreadsheet', () => {
     const [download] = await Promise.all([importPage.page.waitForEvent('download'), importPage.templateLink.click()]);
     expect(download.suggestedFilename()).toBe('kinfolio-assets-template.csv');
     const text = await readFile(await download.path(), 'utf8');
-    expect(parseCsv(text)[0].cells).toEqual(IMPORT_COLUMNS.map((c) => c.header));
+    expect(parseCsv(text)[0].cells).toEqual(IMPORT_COLUMNS.assets.map((c) => c.header));
 
     await importPage.columnHelp.click();
     await expect(importPage.page.getByRole('table', { name: 'Template columns' })).toContainText('Last 4 digits only');
@@ -96,13 +96,71 @@ test.describe('Importing from a spreadsheet', () => {
   });
 });
 
+test.describe('Importing contacts and documents', () => {
+  test('contacts from a spreadsheet, then an asset that names one of them', async ({ page, importPage, assetDetail, assetList, ownerApi, shell }) => {
+    const notary = buildContactRow({ name: `Notaría Ficticia ${uid()}`, role: 'Notary', country: 'CO', phone: '+57 604 000 0000', email: '' });
+    const adviser = buildContactRow({ role: 'Financial advisor' });
+    await page.goto('/#/contacts');
+    await page.getByRole('link', { name: 'Import from spreadsheet' }).click();
+    await expect(importPage.heading).toHaveText('Import contacts');
+
+    await importPage.choose(buildImportCsv([notary, adviser], { kind: 'contacts' }));
+    await expect(importPage.summary).toHaveText('2 rows are ready to import.');
+    await expect(importPage.row(notary.name)).toContainText('Lawyer');
+    await expect(importPage.row(adviser.name)).toContainText('Financial adviser');
+    await importPage.importButton.click();
+    await expect(shell.flash).toHaveText('Imported 2 contacts.');
+    const { contacts } = await ownerApi.vault();
+    for (const c of contacts.filter((c) => [notary.name, adviser.name].includes(c.name))) ownerApi.track('/api/contacts', c.id);
+    await expect(page.getByRole('list', { name: 'Contacts in 🇨🇴 Colombia' })).toContainText(notary.name);
+
+    // An asset in a second file names the new contact.
+    const flat = buildImportRow({ name: `Cartagena flat ${uid()}`, category: 'Property', country: 'CO', value: '300,000,000', contacts: notary.name });
+    await importPage.goto('assets');
+    await importPage.choose(buildImportCsv([flat]));
+    await importPage.importButton.click();
+    await expect(shell.flash).toHaveText('Imported 1 item.');
+    await cleanUpImported(ownerApi, [flat.name]);
+    await assetList.open(flat.name);
+    await expect(assetDetail.contacts).toContainText(notary.name);
+  });
+
+  test('an asset naming a contact that is not in Kinfolio explains what to do', async ({ importPage, ownerApi }) => {
+    const contact = await ownerApi.createContact(buildContact());
+    const row = buildImportRow({ contacts: `${contact.name}; Someone Else` });
+    await importPage.goto('assets');
+    await importPage.choose(buildImportCsv([row]));
+    await expect(importPage.row(row.name)).toContainText('Contacts: No contact called "Someone Else" in Kinfolio. Import or add contacts first, then this file.');
+  });
+
+  test('documents from a spreadsheet, with problems fixed first', async ({ page, importPage, shell, ownerApi }) => {
+    const will = buildDocumentRow({ type: 'Will', country: 'UK', needsApostille: 'Yes' });
+    const passport = buildDocumentRow({ type: 'Passport', location: '' });
+    await importPage.goto('documents');
+    await importPage.choose(buildImportCsv([will, passport], { kind: 'documents' }));
+    await expect(importPage.row(passport.title)).toContainText('Where the original is: Say where the original is kept');
+    await expect(importPage.importButton).toHaveCount(0);
+
+    await importPage.choose(buildImportCsv([will, { ...passport, location: 'Desk drawer' }], { kind: 'documents' }));
+    await expect(importPage.row(passport.title)).toContainText('Identity');
+    await importPage.importButton.click();
+    await expect(shell.flash).toHaveText('Imported 2 documents.');
+    const { documents } = await ownerApi.vault();
+    for (const d of documents.filter((d) => [will.title, passport.title].includes(d.title))) ownerApi.track('/api/documents', d.id);
+    await expect(page.getByText(will.title)).toBeVisible();
+  });
+});
+
 test.describe('Importing as family', () => {
   test.use({ storageState: STORAGE_STATE.family });
 
-  test('family members cannot import', async ({ assetList, page }) => {
-    await assetList.goto();
-    await expect(page.getByRole('link', { name: 'Import from spreadsheet' })).toHaveCount(0);
-    await page.goto('/#/assets/import');
-    await expect(page.getByText('Only the owner can make changes.')).toBeVisible();
-  });
+  for (const kind of ['assets', 'contacts', 'documents']) {
+    test(`family members cannot import ${kind}`, async ({ page }) => {
+      await page.goto(`/#/${kind}`);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      await expect(page.getByRole('link', { name: 'Import from spreadsheet' })).toHaveCount(0);
+      await page.goto(`/#/${kind}/import`);
+      await expect(page.getByText('Only the owner can make changes.')).toBeVisible();
+    });
+  }
 });
