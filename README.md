@@ -1,7 +1,7 @@
 # Kinfolio
 
-[![CI](https://github.com/YOUR-USERNAME/kinfolio/actions/workflows/ci.yml/badge.svg)](https://github.com/YOUR-USERNAME/kinfolio/actions/workflows/ci.yml)
-[![Test report](https://img.shields.io/badge/Playwright-latest%20report-2EAD33?logo=playwright)](https://YOUR-USERNAME.github.io/kinfolio/)
+[![CI](https://github.com/ameriscottesting/kinfolio/actions/workflows/ci.yml/badge.svg)](https://github.com/ameriscottesting/kinfolio/actions/workflows/ci.yml)
+[![Test report](https://img.shields.io/badge/Playwright-latest%20report-2EAD33?logo=playwright)](https://ameriscottesting.github.io/kinfolio/)
 
 **An encrypted record of everything you own across the US, the UK and Colombia, with a plain-language guide for your family if something happens to you.**
 
