@@ -7,3 +7,4 @@ export * from './login.page';
 export * from './new-profile.page';
 export * from './overview.page';
 export * from './settings.page';
+export * from './import.page';

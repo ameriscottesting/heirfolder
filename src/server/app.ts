@@ -7,6 +7,7 @@ import { buildEmptyVault } from './empty-vault.js';
 import { ProfileRegistry, ProfileValidationError, TooManyProfilesError } from './profiles.js';
 import type { RateUpdater } from './rate-updater.js';
 import type { VaultStore } from './vault-store.js';
+import { buildTemplateCsv, planImport, previewImport, TEMPLATE_FILE_NAME } from '../shared/asset-import.js';
 import { parseRate } from '../shared/money.js';
 import { summarise } from '../shared/summary.js';
 import {
@@ -371,6 +372,32 @@ export function createApp({ profiles, publicDir, today, rateUpdaterFor }: AppOpt
       assertValid(errors);
       store.update((d) => void (d.settings = next));
       return sendJson(res, 200, next);
+    }
+
+    if (path === '/api/import/assets/template' && method === 'GET') {
+      requireRole(req, 'owner');
+      res.writeHead(200, {
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': `attachment; filename="${TEMPLATE_FILE_NAME}"`,
+        'Cache-Control': 'no-store',
+      });
+      // A byte-order mark so Excel reads the file as UTF-8 (names like "Medellín" stay intact).
+      return void res.end(`\uFEFF${buildTemplateCsv()}`);
+    }
+
+    if ((path === '/api/import/assets/preview' || path === '/api/import/assets') && method === 'POST') {
+      const { store } = requireRole(req, 'owner');
+      const { csv } = await readJson(req);
+      if (typeof csv !== 'string') throw new HttpError(400, 'Send the file\'s text as "csv"');
+      const preview = previewImport(csv, store.read().assets, today());
+      if (path === '/api/import/assets/preview') return sendJson(res, 200, preview);
+      // Commit: checked again against the vault as it is now, and all-or-nothing.
+      if (preview.fileErrors.length || preview.errorCount) {
+        return sendJson(res, 422, { error: 'Nothing was imported. Fix the rows with problems and try again.', preview });
+      }
+      const created = planImport(preview, randomUUID);
+      store.update((d) => void d.assets.push(...created));
+      return sendJson(res, 201, { imported: created.length, ids: created.map((a) => a.id) });
     }
 
     const spec = specs[segments[0] ?? ''];

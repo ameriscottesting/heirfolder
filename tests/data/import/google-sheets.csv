@@ -1,0 +1,6 @@
+name,type,country,value,valued on,institution,how to claim,Account owner,last reviewed
+Brokerage account,Investment,United States,"$25,400.10",2026-11-01,Example Brokerage,"1. Call the broker.
+2. Send the death certificate.",Me,2026-11-01
+ISA,savings,gb,"£8,000",2026-11-02,Example Building Society,,Me,
+
+Car,Vehicle,US,"12,500",2026-09-30,,"Title is in the filing cabinet, top drawer",Me,2026-09-30

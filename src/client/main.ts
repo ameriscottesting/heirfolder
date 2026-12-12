@@ -4,6 +4,7 @@ import { renderOverview } from './views/overview.js';
 import { renderAssetDetail, renderAssetForm, renderAssetList } from './views/assets.js';
 import { renderContactForm, renderContacts, renderDocumentForm, renderDocuments } from './views/records.js';
 import { renderGuide, renderStepForm } from './views/guide.js';
+import { renderImport } from './views/import.js';
 import { renderLaunch } from './views/launch.js';
 import { renderSettings } from './views/settings.js';
 import type { NetWorthSummary, VaultData } from '../shared/types.js';
@@ -118,6 +119,7 @@ async function render(): Promise<void> {
     case 'overview': view = renderOverview(ctx); break;
     case 'assets':
       if (id === 'new') view = ownerOnly(renderAssetForm(ctx));
+      else if (id === 'import') view = ownerOnly(renderImport(ctx));
       else if (id && action === 'edit') view = ownerOnly(renderAssetForm(ctx, id));
       else if (id) view = renderAssetDetail(ctx, id);
       else view = renderAssetList(ctx);

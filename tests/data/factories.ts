@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { IMPORT_COLUMNS, toCsv, type ImportColumnKey } from '../../src/shared/asset-import';
 import type { AssetInput, ContactInput, DocumentInput } from '../../src/shared/types';
 import { TEST_TODAY } from '../support/constants';
 
@@ -79,4 +80,26 @@ export function buildProfile(overrides: Partial<{ name: string; ownerPassphrase:
     familyPassphrase: `family-passphrase-${id}`,
     ...overrides,
   };
+}
+
+/** One spreadsheet row for the import, by column, valid unless overridden. Blank columns are left out. */
+export type ImportRowValues = Partial<Record<ImportColumnKey, string>>;
+
+export function buildImportRow(overrides: ImportRowValues = {}): ImportRowValues {
+  return {
+    name: `Imported account ${uid()}`,
+    category: 'Bank account',
+    country: 'US',
+    value: '1,000.00',
+    valuedOn: TEST_TODAY,
+    institution: 'Test Bank',
+    reference: 'ending 1234',
+    ...overrides,
+  };
+}
+
+/** A CSV file with the template's headings and the given rows, as a spreadsheet app would save it. */
+export function buildImportCsv(rows: ImportRowValues[], columns: readonly ImportColumnKey[] = IMPORT_COLUMNS.map((c) => c.key)): string {
+  const headers = columns.map((key) => IMPORT_COLUMNS.find((c) => c.key === key)!.header);
+  return toCsv([headers, ...rows.map((row) => columns.map((key) => row[key] ?? ''))]);
 }

@@ -6,9 +6,9 @@ The goal is to be confident that **the numbers are right, the data stays private
 
 | Layer | Tool | What it proves | Count | Speed |
 |---|---|---|---|---|
-| Unit | `node:test` via `tsx` | Money maths, rounding, currency conversion, net-worth rules, date boundaries, encryption, validation, profiles, the no-vault check | 186 | < 1 s |
-| API | Playwright `request` | Auth, profiles, role permissions, every validation rule, referential integrity, security headers, malformed input | 105 | seconds |
-| End to end | Playwright + page objects | Real user journeys in real browsers, as owner and as family, on desktop and mobile | 39 per desktop browser, 12 on mobile, plus 9 setup/baseline/settings tests | ~30 s for the Chromium run |
+| Unit | `node:test` via `tsx` | Money maths, rounding, currency conversion, net-worth rules, date boundaries, encryption, validation, profiles, the no-vault check, CSV parsing and import rules | 273 | < 1 s |
+| API | Playwright `request` | Auth, profiles, role permissions, every validation rule, referential integrity, security headers, malformed input, spreadsheet import | 123 | seconds |
+| End to end | Playwright + page objects | Real user journeys in real browsers, as owner and as family, on desktop and mobile | 45 per desktop browser, 12 on mobile, plus 9 setup/baseline/settings tests | ~30 s for the Chromium run |
 
 The pyramid is deliberate. Exact arithmetic (for example, "COP 650,000,000 at 4,000 is exactly $162,500.00") is tested where it's cheap and precise, in unit tests. The UI tests check that journeys work and that the right numbers reach the screen. They don't re-test every rounding rule through a browser.
 
@@ -68,6 +68,12 @@ The biggest risk in a parallel suite is tests interfering with each other. The r
 - Requests addressed to any host other than localhost are refused (a guard against DNS rebinding, since creating a profile needs no sign-in).
 - CI fails if a vault or profile list is ever committed, by file name or by content (`npm run check:vaults`, unit tested in `vault-guard.test.ts`), and gitleaks scans every commit.
 
+**Bad data from a spreadsheet**
+- The import is tested table-first in `asset-import.test.ts`: 11 CSV shapes (quotes, line breaks inside values, byte-order mark, semicolons, tabs, CRLF), 16 ways of writing the same value that must be accepted, and 26 broken rows that must each be refused with one error on the right column.
+- Three fixture files in `tests/data/import/` stand in for what real apps save: Excel in Colombia (semicolons, a byte-order mark, accents), Google Sheets (lower-case headings, a multi-line cell, a blank row, an extra column) and a file with a different problem on nearly every row. All of them are fictional.
+- API tests prove preview never writes, commit is all-or-nothing, the same file can't be imported twice, and an item added between preview and import is caught. Imported items are cleaned up after each test, debts before what they're secured on.
+- End to end: download the template, preview, fix and re-choose a file, import, and see a mortgage linked to its property. Family can't reach the import page.
+
 **Family can't use it**
 - Family lands on the guide, sees steps in order, phone and email links work, and there are no edit controls anywhere (checked on every page).
 - The guide runs on a Pixel 7 viewport and prints cleanly (print media emulation).
@@ -93,6 +99,5 @@ npm run report                   # open the last HTML report
 
 - Accessibility scans with `@axe-core/playwright` on every page.
 - Visual regression snapshots for the overview and the guide.
-- Spreadsheet (CSV/Excel) import, with a data-driven suite of good and broken files.
 - Brute-force protection on sign-in (lock out after repeated failures), with tests that use their own server instance so the lockout can't affect other tests.
 - Contract tests generated from an OpenAPI description of the API.

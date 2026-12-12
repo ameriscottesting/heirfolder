@@ -80,7 +80,7 @@ export function renderAssetList(ctx: Ctx): HTMLElement {
   draw();
   return h('section', {},
     pageHeader('Assets & debts', 'Everything you own or owe, in its own currency, with your share in the reporting currency.',
-      ...(ctx.isOwner ? [linkButton('#/assets/new', 'Add item', true)] : [])),
+      ...(ctx.isOwner ? [linkButton('#/assets/import', 'Import from spreadsheet'), linkButton('#/assets/new', 'Add item', true)] : [])),
     h('div', { className: 'filters' },
       h('label', { className: 'filter' }, 'Search',
         h('input', { type: 'search', placeholder: 'Name or institution', oninput: (e: Event) => { state.search = (e.target as HTMLInputElement).value; draw(); } })),

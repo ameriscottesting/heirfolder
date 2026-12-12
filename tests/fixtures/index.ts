@@ -1,7 +1,7 @@
 import { test as base, request as playwrightRequest } from '@playwright/test';
 import { KinfolioApi } from '../support/api-client';
 import { BASE_URL, STORAGE_STATE } from '../support/constants';
-import { AppShell, AssetDetailPage, AssetFormPage, AssetListPage, GuidePage, LoginPage, NewProfilePage, OverviewPage, SettingsPage } from '../pages';
+import { AppShell, AssetDetailPage, AssetFormPage, AssetListPage, GuidePage, ImportPage, LoginPage, NewProfilePage, OverviewPage, SettingsPage } from '../pages';
 
 interface Fixtures {
   /** Owner-level API client for fast test setup. Anything it creates is deleted after the test. */
@@ -14,6 +14,7 @@ interface Fixtures {
   assetForm: AssetFormPage;
   assetDetail: AssetDetailPage;
   guide: GuidePage;
+  importPage: ImportPage;
   settings: SettingsPage;
 }
 
@@ -33,6 +34,7 @@ export const test = base.extend<Fixtures>({
   assetForm: async ({ page }, use) => use(new AssetFormPage(page)),
   assetDetail: async ({ page }, use) => use(new AssetDetailPage(page)),
   guide: async ({ page }, use) => use(new GuidePage(page)),
+  importPage: async ({ page }, use) => use(new ImportPage(page)),
   settings: async ({ page }, use) => use(new SettingsPage(page)),
 });
 
