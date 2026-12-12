@@ -3,11 +3,20 @@
     "target": "ES2022",
     "module": "ESNext",
     "moduleResolution": "Bundler",
-    "lib": ["ES2022", "DOM"],
+    "lib": [
+      "ES2022",
+      "DOM"
+    ],
     "strict": true,
     "skipLibCheck": true,
-    "types": ["node"],
+    "types": [
+      "node"
+    ],
     "noEmit": true
   },
-  "include": ["tests", "playwright.config.ts"]
+  "include": [
+    "tests",
+    "playwright.config.ts",
+    "playwright.exe.config.ts"
+  ]
 }

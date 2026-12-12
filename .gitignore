@@ -14,3 +14,5 @@ profiles.json
 profiles.json.tmp
 .env
 .tmp/
+dist/
+playwright-report-exe/

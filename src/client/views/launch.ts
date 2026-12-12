@@ -179,6 +179,10 @@ function renderCreateProfile(app: HTMLElement, onSignedIn: SignedIn, profiles: P
     card(
       noticeBox(notice),
       h('h2', {}, first ? 'Create your profile' : 'Add a profile'),
+      first
+        ? h('p', { 'data-testid': 'first-run-welcome' },
+          'Welcome to Kinfolio. Start by creating your profile: it holds your encrypted vault, kept in the data folder on this computer and nowhere else.')
+        : null,
       h('p', { className: 'muted small' },
         'Each profile has its own encrypted vault on this computer. If both passphrases are lost, the data cannot be recovered.'),
       form,

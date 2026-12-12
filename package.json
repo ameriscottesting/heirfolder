@@ -10,6 +10,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.client.json",
     "start": "npm run build && tsx src/server/index.ts",
+    "build:exe": "npm run build && tsx scripts/build-exe.ts",
     "vault:demo": "tsx scripts/vault-demo.ts",
     "vault:new": "tsx scripts/vault-new.ts",
     "check:vaults": "tsx scripts/check-no-vaults.ts",
@@ -19,11 +20,14 @@
     "test:api": "npm run build && playwright test --project=api",
     "test:e2e": "npm run build && playwright test --project=chromium",
     "test:smoke": "npm run build && playwright test --grep @smoke",
+    "test:exe": "playwright test -c playwright.exe.config.ts",
     "report": "playwright show-report"
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",
     "@types/node": "^22.10.0",
+    "esbuild": "^0.28.2",
+    "postject": "^1.0.0-alpha.6",
     "tsx": "^4.19.0",
     "typescript": "^5.7.0"
   }

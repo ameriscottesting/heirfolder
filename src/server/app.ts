@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { extname, join, normalize, resolve } from 'node:path';
+import { extname } from 'node:path';
 import { WrongPassphraseError } from './crypto.js';
 import { buildEmptyVault } from './empty-vault.js';
 import { ProfileNotFoundError, ProfileRegistry, ProfileValidationError, TooManyProfilesError } from './profiles.js';
 import type { RateUpdater } from './rate-updater.js';
+import { diskFiles, staticPath, type StaticFiles } from './static-files.js';
 import type { VaultStore } from './vault-store.js';
 import { buildTemplateCsv, IMPORT_VAULT_KEY, isImportKind, planImport, previewImport, templateFileName } from '../shared/import.js';
 import { parseRate } from '../shared/money.js';
@@ -22,7 +22,8 @@ import { CURRENCIES, type Role, type VaultData } from '../shared/types.js';
 export interface AppOptions {
   /** Every profile's vault. Each signed-in session belongs to exactly one profile. */
   profiles: ProfileRegistry;
-  publicDir: string;
+  /** The web page's files: a folder on disk, or files embedded in the .exe. */
+  publicDir: string | StaticFiles;
   /** Returns today's date as YYYY-MM-DD. Injectable so tests can control the clock. */
   today: () => string;
   /**
@@ -202,7 +203,7 @@ function isLocalHost(req: IncomingMessage): boolean {
 
 export function createApp({ profiles, publicDir, today, rateUpdaterFor }: AppOptions): Server {
   const specs = buildSpecs(today);
-  const root = resolve(publicDir);
+  const files = typeof publicDir === 'string' ? diskFiles(publicDir) : publicDir;
   const rateUpdaters = new WeakMap<VaultStore, RateUpdater>();
   const rateUpdaterOf = (store: VaultStore): RateUpdater | undefined => {
     if (!rateUpdaterFor) return undefined;
@@ -212,19 +213,19 @@ export function createApp({ profiles, publicDir, today, rateUpdaterFor }: AppOpt
   };
 
   async function serveStatic(req: IncomingMessage, res: ServerResponse, pathname: string): Promise<void> {
-    const relative = pathname === '/' ? 'index.html' : normalize(decodeURIComponent(pathname)).replace(/^[/\\]+/, '');
-    const filePath = resolve(join(root, relative));
-    if (!filePath.startsWith(root)) throw new HttpError(404, 'Not found');
-    try {
-      const body = await readFile(filePath);
-      res.writeHead(200, { 'Content-Type': MIME[extname(filePath)] ?? 'application/octet-stream' });
-      res.end(body);
-    } catch {
-      // Unknown paths fall back to the app shell so deep links work.
-      if (extname(filePath)) throw new HttpError(404, 'Not found');
-      res.writeHead(200, { 'Content-Type': MIME['.html'] });
-      res.end(await readFile(join(root, 'index.html')));
+    const relative = staticPath(pathname);
+    if (relative === null) throw new HttpError(404, 'Not found');
+    const body = await files.read(relative);
+    if (body) {
+      res.writeHead(200, { 'Content-Type': MIME[extname(relative)] ?? 'application/octet-stream' });
+      return void res.end(body);
     }
+    // Unknown paths fall back to the app shell so deep links work.
+    if (extname(relative)) throw new HttpError(404, 'Not found');
+    const shell = await files.read('index.html');
+    if (!shell) throw new HttpError(404, 'Not found');
+    res.writeHead(200, { 'Content-Type': MIME['.html'] });
+    res.end(shell);
   }
 
   interface SignedIn {
