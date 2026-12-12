@@ -1,14 +1,16 @@
 import { api, ApiError } from '../api.js';
-import { buildForm, h, showErrors } from '../dom.js';
+import { buildForm, h, infoTip, showErrors } from '../dom.js';
 import { CURRENCIES, type Currency, type RateUpdateStatus } from '../../shared/types.js';
 import type { Ctx } from '../main.js';
 import { pageHeader } from './common.js';
+import { isChecklistHidden, setChecklistHidden } from './getting-started.js';
+import { gettingStarted } from '../../shared/getting-started.js';
 
 export function renderSettings(ctx: Ctx): HTMLElement {
   const { vault } = ctx;
 
   const ratesForm = buildForm('rates-form', [
-    { name: 'GBP', label: 'GBP per 1 USD', hint: 'e.g. 0.79' },
+    { name: 'GBP', label: 'GBP per 1 USD', hint: 'e.g. 0.79', info: 'How many pounds one US dollar buys. Kinfolio converts every amount through US dollars.' },
     { name: 'COP', label: 'COP per 1 USD', hint: 'e.g. 4000' },
     { name: 'asOf', label: 'Rates as of', type: 'date' },
   ], { ...vault.rates.usdTo, asOf: vault.rates.asOf }, 'Save rates', async (data, el) => {
@@ -52,9 +54,9 @@ export function renderSettings(ctx: Ctx): HTMLElement {
 
   const settingsForm = buildForm('settings-form', [
     { name: 'ownerName', label: 'Your name', required: true },
-    { name: 'reportingCurrency', label: 'Show totals in', type: 'select', options: CURRENCIES.map((c) => ({ value: c, label: c })) },
-    { name: 'reviewIntervalDays', label: 'Flag items not reviewed for (days)', type: 'number', step: '1' },
-    { name: 'rateMaxAgeDays', label: 'Flag exchange rates older than (days)', type: 'number', step: '1' },
+    { name: 'reportingCurrency', label: 'Show totals in', type: 'select', info: 'The currency for net worth and every total. Each item still keeps its own currency.', options: CURRENCIES.map((c) => ({ value: c, label: c })) },
+    { name: 'reviewIntervalDays', label: 'Flag items not reviewed for (days)', type: 'number', step: '1', info: 'Items whose "Last reviewed on" date is older than this get a Review tag, so balances and contacts don\'t quietly go out of date.' },
+    { name: 'rateMaxAgeDays', label: 'Flag exchange rates older than (days)', type: 'number', step: '1', info: 'When the saved rates are older than this, the overview warns that totals may be off.' },
   ], { ...vault.settings }, 'Save settings', async (data, el) => {
     try {
       await api.saveSettings({
@@ -70,10 +72,28 @@ export function renderSettings(ctx: Ctx): HTMLElement {
     }
   });
 
+  const profileId = ctx.session.profile.id;
+  const checklistHidden = !gettingStarted(vault).complete && isChecklistHidden(profileId);
+
   return h('section', {},
     pageHeader('Settings'),
+    checklistHidden
+      ? h('div', { className: 'notice', 'data-testid': 'checklist-hidden' },
+        'The getting-started checklist is hidden. ',
+        h('button', {
+          type: 'button',
+          className: 'link-button',
+          onclick: () => {
+            setChecklistHidden(profileId, false);
+            ctx.go('#/overview');
+          },
+        }, 'Show it on the overview again'))
+      : null,
     h('div', { className: 'two-col' },
-      h('div', { className: 'panel' }, h('h2', {}, 'Exchange rates'), autoPanel, ratesForm),
+      h('div', { className: 'panel' },
+        h('h2', {}, 'Exchange rates ',
+          infoTip('exchange rates', 'Used to add up items held in different currencies. They are fetched automatically when you sign in, and you can also type them in.')),
+        autoPanel, ratesForm),
       h('div', { className: 'panel' }, h('h2', {}, 'Preferences'), settingsForm),
     ),
   );

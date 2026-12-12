@@ -211,3 +211,36 @@ details summary { cursor: pointer; color: var(--accent); font-weight: 500; margi
 .notice .error-list, .import-result > .error-list { background: var(--danger-soft); border-radius: 8px; padding: 0.75rem 1rem 0.75rem 2rem; }
 .table tr.has-errors { background: var(--danger-soft); }
 input[type="file"] { font: inherit; }
+
+/* Info icons: a short explanation on hover, focus or tap */
+.tip { position: relative; display: inline-flex; vertical-align: middle; margin-left: 0.3rem; text-transform: none; letter-spacing: normal; }
+.info-tip { width: 1.15rem; height: 1.15rem; padding: 0; justify-content: center; border-radius: 50%; border: 1px solid currentColor; background: transparent; color: var(--muted); font: italic 700 0.72rem/1 Georgia, serif; }
+.info-tip:hover { border-color: var(--accent); color: var(--accent); }
+.stat-hero .info-tip, .stat-hero .info-tip:hover { color: var(--accent-ink); border-color: var(--accent-ink); }
+.tip-bubble { display: none; position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); z-index: 20; width: max-content; max-width: min(18rem, 80vw); padding: 0.5rem 0.7rem; border-radius: 8px; background: var(--ink); color: #fff; font-size: 0.85rem; font-weight: 400; font-style: normal; line-height: 1.4; text-align: left; box-shadow: var(--shadow); }
+.tip:hover .tip-bubble, .info-tip:focus-visible + .tip-bubble, .tip.open .tip-bubble { display: block; }
+.tip.dismissed .tip-bubble { display: none; }
+
+/* Empty states */
+.empty-state { text-align: center; padding: 2rem 1.25rem; border: 1px dashed #cfc9bd; border-radius: var(--radius); background: var(--surface); }
+.panel .empty-state { border: 0; padding: 1rem 0.5rem; }
+.empty-state .empty-title { font-weight: 600; font-size: 1.05rem; margin-bottom: 0.35rem; }
+.empty-state .muted { max-width: 36rem; margin: 0 auto 1rem; }
+.empty-state .actions { justify-content: center; }
+.empty p { margin: 0; }
+
+/* Getting-started checklist */
+.getting-started { border-left: 4px solid var(--accent); }
+.getting-started-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+.getting-started progress { width: 100%; height: 8px; margin: 0.25rem 0 0.75rem; accent-color: var(--accent); }
+.checklist { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
+.checklist li { display: grid; grid-template-columns: 1.5rem 1fr; gap: 0.6rem; align-items: start; }
+.checklist .check { display: grid; place-items: center; width: 1.4rem; height: 1.4rem; border-radius: 50%; border: 2px solid #cfc9bd; font-size: 0.8rem; font-weight: 700; }
+.checklist li.done .check { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.checklist .step-label { font-weight: 600; }
+.checklist li.done .step-label { color: var(--muted); text-decoration: line-through; }
+.checklist p { margin: 0; }
+
+@media print {
+  .tip, .getting-started, .empty-state .actions { display: none !important; }
+}

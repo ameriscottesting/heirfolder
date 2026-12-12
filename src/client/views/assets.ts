@@ -1,5 +1,5 @@
 import { api, ApiError } from '../api.js';
-import { buildForm, h, showErrors, type FieldSpec } from '../dom.js';
+import { buildForm, emptyState, h, showErrors, type FieldSpec } from '../dom.js';
 import { formatMoney, minorToInput, parseAmount } from '../../shared/money.js';
 import { isLiability } from '../../shared/summary.js';
 import {
@@ -52,7 +52,9 @@ export function renderAssetList(ctx: Ctx): HTMLElement {
         h('tr', { className: a.status === 'closed' ? 'closed' : '' },
           h('th', { scope: 'row' },
             h('a', { href: `#/assets/${a.id}` }, a.name),
-            summary.needsReview.includes(a.id) ? h('span', { className: 'tag warn' }, 'Review') : null,
+            summary.needsReview.includes(a.id)
+              ? h('span', { className: 'tag warn', title: `Not reviewed in over ${vault.settings.reviewIntervalDays} days` }, 'Review')
+              : null,
             a.status === 'closed' ? h('span', { className: 'tag' }, 'Closed') : null,
           ),
           h('td', {}, CATEGORY_LABELS[a.category]),
@@ -66,7 +68,9 @@ export function renderAssetList(ctx: Ctx): HTMLElement {
     );
     count.textContent = `${rows.length} ${rows.length === 1 ? 'item' : 'items'}`;
     if (rows.length === 0) {
-      tbody.append(h('tr', {}, h('td', { colspan: 6, className: 'empty' }, 'Nothing matches these filters.')));
+      tbody.append(h('tr', {}, h('td', { colspan: 6, className: 'empty' },
+        h('p', {}, 'Nothing matches these filters.'),
+        h('p', { className: 'small' }, state.showClosed ? 'Try another country, type or search.' : 'Try another country, type or search, or tick "Show closed".'))));
     }
   };
 
@@ -77,10 +81,26 @@ export function renderAssetList(ctx: Ctx): HTMLElement {
         options.map((o) => h('option', { value: o.value, selected: state[key] === o.value }, o.label)),
       ));
 
+  const header = pageHeader('Assets & debts', 'Everything you own or owe, in its own currency, with your share in the reporting currency.',
+    ...(ctx.isOwner ? [linkButton('#/assets/import', 'Import from spreadsheet'), linkButton('#/assets/new', 'Add item', true)] : []));
+
+  if (vault.assets.length === 0) {
+    return h('section', {},
+      header,
+      ctx.isOwner
+        ? emptyState('assets-empty', 'No assets or debts yet',
+          'Start with the accounts your family would need first: a bank account, a pension or your home. '
+          + 'If you already keep a list in a spreadsheet, import it instead of typing everything again.',
+          linkButton('#/assets/new', 'Add your first item', true),
+          linkButton('#/assets/import', 'Import from spreadsheet'))
+        : emptyState('assets-empty', 'Nothing has been added yet',
+          `${vault.settings.ownerName} has not recorded any assets or debts here yet.`),
+    );
+  }
+
   draw();
   return h('section', {},
-    pageHeader('Assets & debts', 'Everything you own or owe, in its own currency, with your share in the reporting currency.',
-      ...(ctx.isOwner ? [linkButton('#/assets/import', 'Import from spreadsheet'), linkButton('#/assets/new', 'Add item', true)] : [])),
+    header,
     h('div', { className: 'filters' },
       h('label', { className: 'filter' }, 'Search',
         h('input', { type: 'search', placeholder: 'Name or institution', oninput: (e: Event) => { state.search = (e.target as HTMLInputElement).value; draw(); } })),
@@ -148,17 +168,24 @@ export function renderAssetDetail(ctx: Ctx, id: string): HTMLElement {
       h('div', {},
         h('div', { className: 'panel highlight' },
           h('h2', {}, 'How to claim'),
-          h('p', { className: 'prewrap' }, asset.howToClaim || 'No instructions yet.'),
+          asset.howToClaim
+            ? h('p', { className: 'prewrap' }, asset.howToClaim)
+            : h('p', { className: 'muted', 'data-testid': 'how-to-claim-empty' },
+              ctx.isOwner
+                ? 'No instructions yet. Edit this item to tell your family who to call and what they will need.'
+                : 'No instructions have been written for this item yet.'),
         ),
         h('div', { className: 'panel' },
           h('h2', {}, 'Who to contact'),
-          contacts.length ? h('div', { className: 'contact-grid' }, contacts.map(contactCard)) : h('p', { className: 'muted' }, 'No contacts linked.'),
+          contacts.length
+            ? h('div', { className: 'contact-grid' }, contacts.map(contactCard))
+            : h('p', { className: 'muted' }, ctx.isOwner ? 'No contacts linked. Edit this item to link one from Contacts.' : 'No contacts linked.'),
         ),
         h('div', { className: 'panel' },
           h('h2', {}, 'Documents'),
           documents.length
             ? h('ul', { className: 'plain' }, documents.map((d) => h('li', {}, h('strong', {}, d.title), h('br'), h('span', { className: 'muted' }, d.location))))
-            : h('p', { className: 'muted' }, 'No documents linked.'),
+            : h('p', { className: 'muted' }, ctx.isOwner ? 'No documents linked. Edit this item to link one from Documents.' : 'No documents linked.'),
         ),
       ),
     ),
@@ -194,14 +221,15 @@ export function renderAssetForm(ctx: Ctx, id?: string): HTMLElement {
     { name: 'institution', label: 'Institution', hint: 'Bank, pension provider, insurer or registry.' },
     { name: 'currency', label: 'Currency', type: 'select', required: true, options: CURRENCIES.map((c) => ({ value: c, label: c })) },
     { name: 'value', label: 'Current value', required: true, hint: 'For debts, the amount still owed. For life insurance, the death benefit. e.g. 250,000.00' },
-    { name: 'valuedOn', label: 'Value checked on', type: 'date', required: true },
-    { name: 'ownership', label: 'Ownership', type: 'select', options: OWNERSHIP_TYPES.map((o) => ({ value: o, label: humanise(o) })) },
-    { name: 'ownershipPercent', label: 'Your share (%)', type: 'number', step: '0.01', showWhen: (d) => d.get('ownership') !== 'sole' },
+    { name: 'valuedOn', label: 'Value checked on', type: 'date', required: true, info: 'The date of the statement or valuation the amount comes from, so your family knows how current it is.' },
+    { name: 'ownership', label: 'Ownership', type: 'select', info: 'Joint, trust and company items count toward your net worth at your share only.', options: OWNERSHIP_TYPES.map((o) => ({ value: o, label: humanise(o) })) },
+    { name: 'ownershipPercent', label: 'Your share (%)', type: 'number', step: '0.01', info: 'Between 0.01 and 100. A joint account held equally with one other person is 50.', showWhen: (d) => d.get('ownership') !== 'sole' },
     { name: 'coOwners', label: 'Co-owners', showWhen: (d) => d.get('ownership') !== 'sole' },
-    { name: 'reference', label: 'Reference', hint: 'Last 4 digits of the account, policy or plan number. Never the full number.' },
+    { name: 'reference', label: 'Reference', hint: 'Last 4 digits of the account, policy or plan number. Never the full number.', info: 'Four digits are enough for a bank or insurer to find the account once your family proves who they are. A full number would be a risk if this vault were ever opened by someone else.' },
     { name: 'address', label: 'Address', showWhen: (d) => ['property', 'vehicle', 'business'].includes(String(d.get('category'))) },
     {
       name: 'securedAgainstId', label: 'Secured against', type: 'select',
+      info: 'For a mortgage or secured loan: the property or item it is borrowed against. The family guide shows them together.',
       showWhen: (d) => LIABILITIES.has(String(d.get('category'))),
       options: [{ value: '', label: 'Nothing' }, ...vault.assets.filter((a) => !isLiability(a.category) && a.id !== id).map((a) => ({ value: a.id, label: a.name }))],
     },
@@ -211,7 +239,7 @@ export function renderAssetForm(ctx: Ctx, id?: string): HTMLElement {
     { name: 'documentIds', label: 'Documents', type: 'multiselect', options: vault.documents.map((d) => ({ value: d.id, label: d.title })) },
     { name: 'notes', label: 'Notes', type: 'textarea' },
     { name: 'status', label: 'Status', type: 'select', options: [{ value: 'active', label: 'Active' }, { value: 'closed', label: 'Closed' }] },
-    { name: 'lastReviewedOn', label: 'Last reviewed on', type: 'date', required: true },
+    { name: 'lastReviewedOn', label: 'Last reviewed on', type: 'date', required: true, info: 'When you last checked this item is still right. Items not reviewed for a while are flagged on the overview (see Settings).' },
   ];
 
   const form = buildForm('asset-form', fields, values, existing ? 'Save changes' : 'Add item', async (data, el) => {

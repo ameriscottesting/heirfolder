@@ -35,6 +35,58 @@ export function h<K extends keyof HTMLElementTagNameMap>(
   return el;
 }
 
+let tipCount = 0;
+
+/**
+ * An info icon with a short explanation (a "toggletip").
+ *
+ * - Mouse: the explanation shows on hover.
+ * - Keyboard: it shows while the icon has focus, and Escape hides it.
+ * - Touch: tapping the icon shows or hides it.
+ * - Screen readers: the button is named "More info" and the explanation is its description,
+ *   so it's read out on focus without having to open anything.
+ */
+export function infoTip(topic: string, text: string): HTMLElement {
+  const id = `tip-${++tipCount}`;
+  const bubble = h('span', { className: 'tip-bubble', role: 'tooltip', id }, text);
+  const button = h('button', {
+    type: 'button',
+    className: 'info-tip',
+    'aria-label': 'More info',
+    'aria-describedby': id,
+    'aria-expanded': 'false',
+  }, 'i');
+  const wrap = h('span', { className: 'tip', 'data-topic': topic }, button, bubble);
+  const setOpen = (open: boolean) => {
+    wrap.classList.toggle('open', open);
+    button.setAttribute('aria-expanded', String(open));
+  };
+  button.addEventListener('click', (event) => {
+    event.preventDefault();
+    wrap.classList.remove('dismissed');
+    setOpen(!wrap.classList.contains('open'));
+  });
+  wrap.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    // Hide it even while hovered or focused, until the pointer or focus moves away (WCAG 1.4.13).
+    setOpen(false);
+    wrap.classList.add('dismissed');
+  });
+  const reset = () => wrap.classList.remove('dismissed');
+  wrap.addEventListener('mouseleave', reset);
+  button.addEventListener('blur', () => { reset(); setOpen(false); });
+  return wrap;
+}
+
+/** A friendly "nothing here yet" panel: what goes here, and (for the owner) how to add it. */
+export function emptyState(testId: string, title: string, body: string, ...actions: Node[]): HTMLElement {
+  return h('div', { className: 'empty-state', 'data-testid': testId },
+    h('p', { className: 'empty-title' }, title),
+    h('p', { className: 'muted' }, body),
+    actions.length ? h('div', { className: 'actions' }, ...actions) : null,
+  );
+}
+
 export function mount(target: HTMLElement, ...nodes: Node[]): void {
   target.replaceChildren(...nodes);
 }
@@ -45,6 +97,8 @@ export interface FieldSpec {
   type?: 'text' | 'textarea' | 'select' | 'date' | 'number' | 'email' | 'tel' | 'checkbox' | 'multiselect';
   options?: { value: string; label: string }[];
   hint?: string;
+  /** A longer explanation behind an info icon next to the label. */
+  info?: string;
   required?: boolean;
   step?: string;
   /** Only show this field when the predicate holds for the current form values. */
@@ -95,6 +149,7 @@ export function buildForm(
       h('div', { className: 'label-row' },
         h('label', { for: inputId }, f.label),
         f.required ? h('span', { className: 'req', 'aria-hidden': 'true' }, '*') : null,
+        f.info ? infoTip(f.label, f.info) : null,
       ),
       f.hint ? h('p', { className: 'hint', id: `${inputId}-hint` }, f.hint) : null,
       control,

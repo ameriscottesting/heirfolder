@@ -1,5 +1,5 @@
 import { api, ApiError } from '../api.js';
-import { buildForm, h, showErrors } from '../dom.js';
+import { buildForm, emptyState, h, showErrors } from '../dom.js';
 import { formatMoney } from '../../shared/money.js';
 import { isLiability } from '../../shared/summary.js';
 import { CATEGORY_LABELS, COUNTRIES, type GuideStepInput } from '../../shared/types.js';
@@ -20,7 +20,12 @@ export function renderGuide(ctx: Ctx): HTMLElement {
     h('div', { className: 'panel highlight' },
       h('h2', {}, 'First steps'),
       steps.length === 0
-        ? h('p', { className: 'muted' }, 'No steps written yet.')
+        ? ctx.isOwner
+          ? emptyState('steps-empty', 'No steps written yet',
+            'These are the first things your family should do, in order: for example, get copies of the death certificate, then call your lawyer.',
+            linkButton('#/guide/new', 'Write the first step', true))
+          : emptyState('steps-empty', 'No steps written yet',
+            'Look below for each item and who to call, or contact the people listed under Contacts.')
         : h('ol', { className: 'steps', 'aria-label': 'First steps' }, steps.map((s) => {
           const contact = vault.contacts.find((c) => c.id === s.contactId);
           return h('li', { className: 'step' },
@@ -31,6 +36,14 @@ export function renderGuide(ctx: Ctx): HTMLElement {
           );
         })),
     ),
+    active.length === 0
+      ? h('div', { className: 'panel' },
+        emptyState('guide-items-empty', 'No accounts or property listed yet',
+          ctx.isOwner
+            ? 'Each asset and debt you add appears here, country by country, with how to claim it and who to call.'
+            : `${vault.settings.ownerName} has not listed any accounts or property here yet.`,
+          ...(ctx.isOwner ? [linkButton('#/assets/new', 'Add an asset or debt')] : [])))
+      : null,
     COUNTRIES.map((country) => {
       const items = active.filter((a) => a.country === country);
       if (!items.length) return null;
@@ -64,7 +77,7 @@ export function renderStepForm(ctx: Ctx, id?: string): HTMLElement {
   const form = buildForm('step-form', [
     { name: 'title', label: 'Step', required: true, hint: 'A short instruction, e.g. "Call the UK solicitor".' },
     { name: 'detail', label: 'Details', type: 'textarea' },
-    { name: 'order', label: 'Position in the list', type: 'number', step: '1' },
+    { name: 'order', label: 'Position in the list', type: 'number', step: '1', info: 'Steps are shown from the lowest number to the highest. Use 1 for the step your family should do first.' },
     { name: 'contactId', label: 'Contact', type: 'select', options: [{ value: '', label: 'None' }, ...ctx.vault.contacts.map((c) => ({ value: c.id, label: c.name }))] },
   ], { order: nextOrder, ...existing, contactId: existing?.contactId ?? '' }, existing ? 'Save changes' : 'Add step', async (data, el) => {
     const input: GuideStepInput = {

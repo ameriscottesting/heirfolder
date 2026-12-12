@@ -1,8 +1,9 @@
-import { h } from '../dom.js';
+import { emptyState, h, infoTip } from '../dom.js';
 import { formatMoney } from '../../shared/money.js';
 import { CATEGORY_LABELS } from '../../shared/types.js';
 import type { Ctx } from '../main.js';
-import { countryLabel, pageHeader, reportingMoney } from './common.js';
+import { countryLabel, linkButton, pageHeader, reportingMoney } from './common.js';
+import { gettingStartedPanel } from './getting-started.js';
 
 export function renderOverview(ctx: Ctx): HTMLElement {
   const { summary, vault } = ctx;
@@ -26,27 +27,27 @@ export function renderOverview(ctx: Ctx): HTMLElement {
     ));
   }
 
+  const stat = (testId: string, label: string, value: number, tip: string, extra: string | null = null, hero = false) =>
+    h('div', { className: hero ? 'stat stat-hero' : 'stat', 'data-testid': testId },
+      h('p', { className: 'stat-label' }, label, infoTip(label, tip)),
+      h('p', { className: 'stat-value' }, money(value)),
+      extra ? h('p', { className: 'stat-note' }, extra) : null,
+    );
+
   return h('section', {},
     pageHeader('Overview', `All values in ${cur}, using exchange rates from ${summary.ratesAsOf}. Joint items count at your share.`),
+    ctx.isOwner ? gettingStartedPanel(ctx) : null,
     ...warnings,
     h('div', { className: 'stat-row' },
-      h('div', { className: 'stat stat-hero', 'data-testid': 'net-worth' },
-        h('p', { className: 'stat-label' }, 'Net worth'),
-        h('p', { className: 'stat-value' }, money(summary.netWorthMinor)),
-      ),
-      h('div', { className: 'stat', 'data-testid': 'total-assets' },
-        h('p', { className: 'stat-label' }, 'Assets'),
-        h('p', { className: 'stat-value' }, money(summary.assetsMinor)),
-      ),
-      h('div', { className: 'stat', 'data-testid': 'total-liabilities' },
-        h('p', { className: 'stat-label' }, 'Debts'),
-        h('p', { className: 'stat-value' }, money(summary.liabilitiesMinor)),
-      ),
-      h('div', { className: 'stat', 'data-testid': 'payouts-on-death' },
-        h('p', { className: 'stat-label' }, 'Life insurance payouts'),
-        h('p', { className: 'stat-value' }, money(summary.payoutsOnDeathMinor)),
-        h('p', { className: 'stat-note' }, 'Paid to beneficiaries; not in net worth'),
-      ),
+      stat('net-worth', 'Net worth', summary.netWorthMinor,
+        'What you own minus what you owe, at your share of joint items. Life insurance is not included.', null, true),
+      stat('total-assets', 'Assets', summary.assetsMinor,
+        'Everything you own that is still active, converted to one currency at the saved exchange rates.'),
+      stat('total-liabilities', 'Debts', summary.liabilitiesMinor,
+        'Mortgages, loans and credit cards: the amount still owed, at your share.'),
+      stat('payouts-on-death', 'Life insurance payouts', summary.payoutsOnDeathMinor,
+        'Paid to your beneficiaries when you die. It is money your family receives, not something you own today, so it is kept out of net worth.',
+        'Paid to beneficiaries; not in net worth'),
     ),
     h('div', { className: 'two-col' },
       h('div', { className: 'panel' },
@@ -66,7 +67,11 @@ export function renderOverview(ctx: Ctx): HTMLElement {
       h('div', { className: 'panel' },
         h('h2', {}, 'By type'),
         summary.byCategory.length === 0
-          ? h('p', { className: 'muted' }, 'Nothing recorded yet.')
+          ? emptyState('by-type-empty', 'Nothing recorded yet',
+            ctx.isOwner
+              ? 'Add your bank accounts, pensions, property and debts to see how your money is split.'
+              : 'Nothing has been added yet.',
+            ...(ctx.isOwner ? [linkButton('#/assets/new', 'Add an asset or debt', true)] : []))
           : h('ul', { className: 'bars', 'aria-label': 'Totals by type' },
             (() => {
               const max = Math.max(...summary.byCategory.map((c) => c.totalMinor), 1);

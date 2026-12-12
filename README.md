@@ -5,7 +5,7 @@
 
 **An encrypted record of everything you own across the US, the UK and Colombia, with a plain-language guide for your family if something happens to you.**
 
-Kinfolio is also a showcase for a **Playwright + TypeScript test suite**: 321 unit tests, 134 API tests and cross-browser and mobile end-to-end tests, run in GitHub Actions on every push. The latest HTML report is published to GitHub Pages.
+Kinfolio is also a showcase for a **Playwright + TypeScript test suite**: 332 unit tests, 134 API tests and cross-browser and mobile end-to-end tests, run in GitHub Actions on every push. The latest HTML report is published to GitHub Pages.
 
 > Every name, number and institution in this repository is fictional demo data.
 
@@ -23,6 +23,7 @@ Kinfolio is also a showcase for a **Playwright + TypeScript test suite**: 321 un
 - **Profiles:** one install can hold several people's records. The launch screen shows a tile per profile, and each profile has its own encrypted vault.
 - **Two passphrases, two roles:** you (the owner) can edit. Your next of kin gets a read-only view.
 - **Reminders:** items not reviewed for 180 days and exchange rates older than 30 days are flagged.
+- **Help along the way:** a getting-started checklist on the overview ticks itself off as you add things, every empty page says what goes there and how to add or import it, and info icons explain the tricky fields and totals.
 
 See **[docs/DATA-MODEL.md](docs/DATA-MODEL.md)** for every field and the reasoning behind it.
 
@@ -41,7 +42,7 @@ See **[docs/TEST-STRATEGY.md](docs/TEST-STRATEGY.md)** for the full strategy. Hi
 - **CI:** type-check, unit tests and a secret scan, then Chromium, Firefox and WebKit in parallel jobs. Reports are merged into one HTML report and published to GitHub Pages, with traces, screenshots and video on failure.
 
 ```bash
-npm run test:unit      # 321 unit tests, about 2 seconds
+npm run test:unit      # 332 unit tests, about 2 seconds
 npm run test:api       # API tests
 npm run test:e2e       # Chromium end-to-end tests
 npm run test:smoke     # @smoke-tagged tests only
@@ -66,6 +67,10 @@ Running `npm run vault:demo` again resets the demo data and leaves every other p
 ## Using it for real
 
 Start Kinfolio and choose **Add a profile** on the launch screen (or run `npm run vault:new`). Enter your name and two passphrases: yours, and one for your next of kin. Each person who uses this install gets their own profile and tile.
+
+A new profile opens on the overview with a **Getting started** checklist: five steps that make the vault useful to your family. Each ticks itself off however you do it (typing, or importing a spreadsheet), and the checklist goes away once all five are done. You can hide it sooner; Settings brings it back.
+
+![Getting started checklist](docs/images/getting-started.png)
 
 Everything lives in the `data/` folder of the install:
 

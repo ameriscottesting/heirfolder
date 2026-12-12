@@ -1,5 +1,5 @@
 import { api, ApiError } from '../api.js';
-import { buildForm, h, showErrors } from '../dom.js';
+import { buildForm, emptyState, h, showErrors } from '../dom.js';
 import {
   CONTACT_ROLES,
   COUNTRIES,
@@ -23,7 +23,15 @@ export function renderContacts(ctx: Ctx): HTMLElement {
   return h('section', {},
     pageHeader('Contacts', 'Lawyers, accountants, banks and anyone else your family should call.',
       ...(ctx.isOwner ? [linkButton('#/contacts/import', 'Import from spreadsheet'), linkButton('#/contacts/new', 'Add contact', true)] : [])),
-    vault.contacts.length === 0 ? h('p', { className: 'muted' }, 'No contacts yet.') : null,
+    vault.contacts.length === 0
+      ? ctx.isOwner
+        ? emptyState('contacts-empty', 'No contacts yet',
+          'Add the people your family should call: a lawyer or notary in each country, your accountant, your bank. '
+          + 'You can then link them to the items they handle.',
+          linkButton('#/contacts/new', 'Add your first contact', true),
+          linkButton('#/contacts/import', 'Import from spreadsheet'))
+        : emptyState('contacts-empty', 'No contacts yet', `${vault.settings.ownerName} has not added any contacts here yet.`)
+      : null,
     COUNTRIES.map((country) => {
       const list = vault.contacts.filter((c) => c.country === country);
       if (!list.length) return null;
@@ -55,7 +63,7 @@ export function renderContactForm(ctx: Ctx, id?: string): HTMLElement {
     { name: 'role', label: 'Role', type: 'select', options: CONTACT_ROLES.map((r) => ({ value: r, label: humanise(r) })) },
     { name: 'organisation', label: 'Organisation' },
     { name: 'country', label: 'Country', type: 'select', options: COUNTRIES.map((c) => ({ value: c, label: countryLabel(c) })) },
-    { name: 'phone', label: 'Phone', type: 'tel', hint: 'Include the country code, e.g. +44 or +57.' },
+    { name: 'phone', label: 'Phone', type: 'tel', hint: 'Include the country code, e.g. +44 or +57.', info: 'Your family may be calling from another country, so the number has to work from abroad. Phone numbers become tap-to-call links in the guide.' },
     { name: 'email', label: 'Email', type: 'email' },
     { name: 'languages', label: 'Languages spoken' },
     { name: 'notes', label: 'Notes', type: 'textarea' },
@@ -95,7 +103,15 @@ export function renderDocuments(ctx: Ctx): HTMLElement {
   return h('section', {},
     pageHeader('Documents', 'Where the originals of important papers are kept.',
       ...(ctx.isOwner ? [linkButton('#/documents/import', 'Import from spreadsheet'), linkButton('#/documents/new', 'Add document', true)] : [])),
-    vault.documents.length === 0 ? h('p', { className: 'muted' }, 'No documents yet.') : null,
+    vault.documents.length === 0
+      ? ctx.isOwner
+        ? emptyState('documents-empty', 'No documents yet',
+          'Record where the originals of important papers are kept: your will, property deeds, insurance policies, birth and marriage certificates. '
+          + 'Kinfolio stores where they are, not the papers themselves.',
+          linkButton('#/documents/new', 'Add your first document', true),
+          linkButton('#/documents/import', 'Import from spreadsheet'))
+        : emptyState('documents-empty', 'No documents yet', `${vault.settings.ownerName} has not recorded where any documents are kept yet.`)
+      : null,
     vault.documents.length
       ? h('div', { className: 'table-wrap' },
         h('table', { className: 'table', 'aria-label': 'Documents' },
@@ -126,7 +142,7 @@ export function renderDocumentForm(ctx: Ctx, id?: string): HTMLElement {
     { name: 'type', label: 'Type', type: 'select', options: DOCUMENT_TYPES.map((t) => ({ value: t, label: humanise(t) })) },
     { name: 'country', label: 'Country', type: 'select', options: COUNTRIES.map((c) => ({ value: c, label: countryLabel(c) })) },
     { name: 'location', label: 'Where the original is kept', type: 'textarea', required: true, hint: 'e.g. "Fireproof box, home office" or "Held by the solicitor".' },
-    { name: 'needsApostille', label: 'Needs an apostille or certified translation to be used abroad', type: 'checkbox' },
+    { name: 'needsApostille', label: 'Needs an apostille or certified translation to be used abroad', type: 'checkbox', info: 'An apostille is a certificate that lets an official document from one country be accepted in another, e.g. a UK death certificate used in Colombia. Getting one can take weeks, so the guide warns your family early.' },
     { name: 'notes', label: 'Notes', type: 'textarea' },
   ], { type: 'will', country: 'US', ...existing }, existing ? 'Save changes' : 'Add document', async (data, el) => {
     const input: DocumentInput = {
