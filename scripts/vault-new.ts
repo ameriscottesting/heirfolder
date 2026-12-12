@@ -1,35 +1,32 @@
-/** Creates your real, empty vault. Prompts for both passphrases. Usage: npm run vault:new */
-import { existsSync, mkdirSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+/**
+ * Adds a profile with its own, empty, encrypted vault. Usage: npm run vault:new
+ * You can also do this from the launch screen ("Add a profile"); both end up in the same place.
+ */
+import { resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
-import { MIN_PASSPHRASE_LENGTH } from '../src/server/crypto.js';
-import { VaultStore } from '../src/server/vault-store.js';
-import type { VaultData } from '../src/shared/types.js';
+import { buildEmptyVault } from '../src/server/empty-vault.js';
+import { ProfileRegistry, ProfileValidationError } from '../src/server/profiles.js';
+import { MIN_PASSPHRASE_LENGTH } from '../src/shared/profiles.js';
 
-const path = resolve(process.env.KINFOLIO_VAULT ?? 'data/vault.kinfolio.json');
-if (existsSync(path)) {
-  console.error(`A vault already exists at ${path}. Move it first if you really want a new one.`);
-  process.exit(1);
-}
+const dataDir = resolve(process.env.KINFOLIO_DATA_DIR ?? 'data');
+const registry = new ProfileRegistry(dataDir);
 
 const rl = createInterface({ input: process.stdin, output: process.stdout });
-const ownerName = (await rl.question('Your name: ')).trim();
-const owner = await rl.question(`Your passphrase (${MIN_PASSPHRASE_LENGTH}+ characters): `);
-const nextOfKin = await rl.question('Next-of-kin passphrase (different from yours): ');
+const existing = registry.list();
+if (existing.length) console.log(`Existing profiles: ${existing.map((p) => p.name).join(', ')}\n`);
+const name = (await rl.question('Profile name (shown on the launch screen, usually your full name): ')).trim();
+const ownerPassphrase = await rl.question(`Your passphrase (${MIN_PASSPHRASE_LENGTH}+ characters): `);
+const familyPassphrase = await rl.question('Next-of-kin passphrase (different from yours): ');
 rl.close();
 
-const today = new Date().toISOString().slice(0, 10);
-const data: VaultData = {
-  schemaVersion: 1,
-  settings: { ownerName, reportingCurrency: 'USD', reviewIntervalDays: 180, rateMaxAgeDays: 30 },
-  rates: { asOf: today, usdTo: { USD: '1', GBP: '0.79', COP: '4000' } },
-  assets: [],
-  contacts: [],
-  documents: [],
-  guideSteps: [],
-};
-
-mkdirSync(dirname(path), { recursive: true });
-VaultStore.create(path, data, { owner, nextOfKin });
-console.log(`\nVault created at ${path}. Update the exchange rates on first sign-in.`);
-console.log('Write the next-of-kin passphrase down and keep it with your will.');
+try {
+  const profile = registry.create({ name, ownerPassphrase, familyPassphrase }, buildEmptyVault(name));
+  console.log(`\nProfile "${profile.name}" created in ${dataDir}. Start Kinfolio and pick its tile.`);
+  console.log('Write the next-of-kin passphrase down and keep it with your will.');
+} catch (err) {
+  if (err instanceof ProfileValidationError) {
+    for (const message of Object.values(err.fields)) console.error(`- ${message}`);
+    process.exit(1);
+  }
+  throw err;
+}

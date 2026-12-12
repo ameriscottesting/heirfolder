@@ -13,6 +13,7 @@ test.describe('Unlocking the vault', () => {
     await expect(page).toHaveURL(/#\/overview$/);
     await expect(shell.heading).toHaveText('Overview');
     await expect(page).toHaveTitle('Overview · Kinfolio');
+    await expect(shell.profileName).toHaveText('Demo');
   });
 
   test('family lands on the guide, read only @smoke', async ({ loginPage, shell, page }) => {
@@ -36,20 +37,20 @@ test.describe('Unlocking the vault', () => {
     await expect(shell.roleBadge).toBeVisible();
   });
 
-  test('locking returns to the login page and data is no longer reachable', async ({ loginPage, shell, page }) => {
+  test('locking returns to the profile tiles and data is no longer reachable', async ({ loginPage, shell, page }) => {
     await loginPage.unlock(PASSPHRASES.family);
     await expect(shell.roleBadge).toBeVisible();
     await shell.lockButton.click();
-    await expect(loginPage.passphrase).toBeVisible();
+    await expect(loginPage.tile('Demo')).toBeVisible();
 
     await page.goBack();
-    await expect(loginPage.passphrase).toBeVisible();
+    await expect(loginPage.tile('Demo')).toBeVisible();
     expect((await page.request.get('/api/vault')).status()).toBe(401);
   });
 
-  test('a deep link while signed out asks for the passphrase first', async ({ page, loginPage }) => {
+  test('a deep link while signed out asks for a profile first', async ({ page, loginPage }) => {
     await page.goto('/#/assets/asset-uk-flat');
-    await expect(loginPage.passphrase).toBeVisible();
+    await expect(loginPage.tile('Demo')).toBeVisible();
     await expect(page.getByText('Manchester flat')).toHaveCount(0);
   });
 });

@@ -1,5 +1,6 @@
 import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'node:crypto';
 import type { Role } from '../shared/types.js';
+import { MIN_PASSPHRASE_LENGTH } from '../shared/profiles.js';
 
 /**
  * Envelope encryption.
@@ -38,7 +39,7 @@ export interface VaultFile {
 }
 
 export const DEFAULT_KDF: KdfParams = { name: 'scrypt', N: 2 ** 15, r: 8, p: 1 };
-export const MIN_PASSPHRASE_LENGTH = 12;
+export { MIN_PASSPHRASE_LENGTH } from '../shared/profiles.js';
 
 export class WrongPassphraseError extends Error {
   constructor() {

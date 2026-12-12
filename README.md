@@ -5,13 +5,13 @@
 
 **An encrypted record of everything you own across the US, the UK and Colombia, with a plain-language guide for your family if something happens to you.**
 
-Kinfolio is also a showcase for a **Playwright + TypeScript test suite**: 131 unit tests, 75 API tests and cross-browser and mobile end-to-end tests, run in GitHub Actions on every push. The latest HTML report is published to GitHub Pages.
+Kinfolio is also a showcase for a **Playwright + TypeScript test suite**: 186 unit tests, 105 API tests and cross-browser and mobile end-to-end tests, run in GitHub Actions on every push. The latest HTML report is published to GitHub Pages.
 
 > Every name, number and institution in this repository is fictional demo data.
 
 ![Overview](docs/images/overview.png)
 
-| Family guide on a phone | Unlock screen |
+| Family guide on a phone | Launch screen: a tile per profile |
 |---|---|
 | <img src="docs/images/family-guide-mobile.png" width="300"> | <img src="docs/images/login.png" width="480"> |
 
@@ -20,6 +20,7 @@ Kinfolio is also a showcase for a **Playwright + TypeScript test suite**: 131 un
 - **One register for everything:** bank accounts, pensions, property, investments, life insurance, mortgages and loans, each in its own currency (USD, GBP, COP).
 - **Net worth in one currency:** your share of joint items, debts subtracted, totals by country and by type. Life insurance is shown separately as a payout on death.
 - **A family guide:** ordered first steps, then country by country: how to claim each item, who to call and where the papers are. It's printable.
+- **Profiles:** one install can hold several people's records. The launch screen shows a tile per profile, and each profile has its own encrypted vault.
 - **Two passphrases, two roles:** you (the owner) can edit. Your next of kin gets a read-only view.
 - **Reminders:** items not reviewed for 180 days and exchange rates older than 30 days are flagged.
 
@@ -40,7 +41,7 @@ See **[docs/TEST-STRATEGY.md](docs/TEST-STRATEGY.md)** for the full strategy. Hi
 - **CI:** type-check, unit tests and a secret scan, then Chromium, Firefox and WebKit in parallel jobs. Reports are merged into one HTML report and published to GitHub Pages, with traces, screenshots and video on failure.
 
 ```bash
-npm run test:unit      # 131 unit tests, about 2 seconds
+npm run test:unit      # 186 unit tests, about 2 seconds
 npm run test:api       # API tests
 npm run test:e2e       # Chromium end-to-end tests
 npm run test:smoke     # @smoke-tagged tests only
@@ -55,24 +56,34 @@ Requires **Node.js 22** or later.
 ```bash
 npm install
 npx playwright install      # browsers for the tests
-npm run vault:demo          # creates a vault of fictional sample data
+npm run vault:demo          # adds a "Demo" profile of fictional sample data
 npm start                   # http://localhost:4310
 ```
 
-Demo passphrases: owner `demo-owner-passphrase`, family `demo-family-passphrase`.
+Pick the **Demo** tile. Demo passphrases: owner `demo-owner-passphrase`, family `demo-family-passphrase`.
+Running `npm run vault:demo` again resets the demo data and leaves every other profile alone.
 
 ## Using it for real
 
-```bash
-npm run vault:new           # asks for your name and two passphrases
-npm start
+Start Kinfolio and choose **Add a profile** on the launch screen (or run `npm run vault:new`). Enter your name and two passphrases: yours, and one for your next of kin. Each person who uses this install gets their own profile and tile.
+
+Everything lives in the `data/` folder of the install:
+
+```
+data/
+  profiles.json                 the names on the tiles and which file each one opens
+  demo.kinfolio.json            the demo profile
+  sam-rivera.kinfolio.json      one encrypted vault per profile
 ```
 
-- Your vault is saved to `data/vault.kinfolio.json`. It is **ignored by Git** and CI fails if one is ever committed.
-- **Back up that file** (for example to a USB stick in your fireproof box, or cloud storage). It's encrypted, but treat it as sensitive anyway.
+- The `data/` folder is **ignored by Git**, and CI fails (`npm run check:vaults`) if any vault or profile list is ever committed, whatever it's called. Only the demo data, which is generated from source code, belongs in the repository.
+- Profile names are visible on the launch screen before anyone signs in. Everything else is encrypted with that profile's passphrases (AES-256-GCM, scrypt).
+- **Back up the `data/` folder** (for example to a USB stick in your fireproof box, or cloud storage). It's encrypted, but treat it as sensitive anyway.
 - **Write the family passphrase down** and keep it with your will or with your lawyer. If both passphrases are lost, the data cannot be recovered. That's the point of the encryption.
 - Store the last 4 digits of account numbers, never full numbers or passwords. The app rejects anything that looks like a full account number.
-- The server only listens on `localhost`. It's a personal tool, not something to put on the internet.
+- The server only listens on `localhost` and refuses requests addressed to any other host name. It's a personal tool, not something to put on the internet.
+- Upgrading from a version before profiles? An existing `data/vault.kinfolio.json` is picked up automatically: as **Demo** if the demo passphrase opens it, otherwise as **My vault**. The file isn't moved or changed.
+- Set `KINFOLIO_DATA_DIR` to keep the data folder somewhere else.
 
 ## Exchange rates
 

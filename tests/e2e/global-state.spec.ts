@@ -1,7 +1,7 @@
 import { request as apiRequest, type APIRequestContext } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { LoginPage, SettingsPage } from '../pages';
-import { BASE_URL, FAKE_RATES_ORIGIN, PASSPHRASES, STORAGE_STATE } from '../support/constants';
+import { BASE_URL, DEMO_PROFILE, FAKE_RATES_ORIGIN, PASSPHRASES, STORAGE_STATE } from '../support/constants';
 import { frankfurterRows, type RateScenario } from '../support/fake-rates-server';
 
 /**
@@ -173,9 +173,11 @@ test.describe('automatic exchange rates', () => {
   });
 
   test('signing in as family does not fetch rates', async () => {
-    const family = await apiRequest.newContext({ baseURL: BASE_URL });
+    // Start with no cookies: this project's default storage state is the shared owner session, and
+    // signing in from a browser that already has a session ends that session.
+    const family = await apiRequest.newContext({ baseURL: BASE_URL, storageState: { cookies: [], origins: [] } });
     const before = await hits();
-    expect((await family.post('/api/session', { data: { passphrase: PASSPHRASES.family } })).ok()).toBeTruthy();
+    expect((await family.post('/api/session', { data: { profileId: DEMO_PROFILE.id, passphrase: PASSPHRASES.family } })).ok()).toBeTruthy();
     expect(await hits()).toBe(before);
     await family.delete('/api/session');
     await family.dispose();

@@ -69,3 +69,14 @@ export const SEED = {
   coNotary: 'contact-notary-co',
   ukWill: 'doc-will-uk',
 } as const;
+
+/** A valid new profile with a unique name and its own passphrases. */
+export function buildProfile(overrides: Partial<{ name: string; ownerPassphrase: string; familyPassphrase: string }> = {}) {
+  const id = uid();
+  return {
+    name: `Test Profile ${id}`,
+    ownerPassphrase: `owner-passphrase-${id}`,
+    familyPassphrase: `family-passphrase-${id}`,
+    ...overrides,
+  };
+}

@@ -1,0 +1,179 @@
+import { api, ApiError, type SessionInfo } from '../api.js';
+import { buildForm, h, mount, showErrors } from '../dom.js';
+import { initials, MIN_PASSPHRASE_LENGTH, validateNewProfile, type ProfileInfo } from '../../shared/profiles.js';
+
+/**
+ * The launch screen: a tile per profile, then that profile's passphrase.
+ * Which passphrase opens the vault still decides the role (owner or family).
+ */
+
+type SignedIn = (session: SessionInfo) => void;
+
+function card(...children: (Node | null)[]): Node {
+  return h(
+    'main',
+    { className: 'login', id: 'main' },
+    h('div', { className: 'login-card' },
+      h('p', { className: 'brand-mark', 'aria-hidden': 'true' }, 'K'),
+      h('h1', {}, 'Kinfolio'),
+      ...children,
+    ),
+  );
+}
+
+function busy(form: HTMLFormElement, label: string | null): void {
+  const button = form.querySelector('button[type="submit"]') as HTMLButtonElement;
+  button.disabled = label !== null;
+  if (label !== null) {
+    button.dataset.label ??= button.textContent ?? '';
+    button.textContent = label;
+  } else {
+    button.textContent = button.dataset.label ?? button.textContent;
+  }
+}
+
+function asPassword(form: HTMLFormElement, name: string, autocomplete: string): void {
+  const input = form.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+  input.type = 'password';
+  input.setAttribute('autocomplete', autocomplete);
+}
+
+export async function renderLaunch(app: HTMLElement, onSignedIn: SignedIn): Promise<void> {
+  document.title = 'Kinfolio';
+  let profiles: ProfileInfo[];
+  try {
+    profiles = await api.profiles();
+  } catch {
+    mount(app, card(h('p', { role: 'alert' }, 'Could not reach Kinfolio. Is it still running?')));
+    return;
+  }
+  if (profiles.length === 0) return renderCreateProfile(app, onSignedIn, profiles);
+  renderPicker(app, onSignedIn, profiles);
+}
+
+function renderPicker(app: HTMLElement, onSignedIn: SignedIn, profiles: ProfileInfo[]): void {
+  document.title = 'Choose a profile · Kinfolio';
+  mount(
+    app,
+    card(
+      h('p', { className: 'muted' }, 'An encrypted record of everything you own, and what to do with it.'),
+      h('h2', { id: 'profiles-heading' }, 'Whose Kinfolio are you opening?'),
+      h('ul', { className: 'profile-tiles', 'aria-labelledby': 'profiles-heading' },
+        profiles.map((p) =>
+          h('li', {},
+            h('button', {
+              type: 'button',
+              className: 'profile-tile',
+              'data-profile-id': p.id,
+              onclick: () => renderUnlock(app, onSignedIn, profiles, p),
+            },
+            h('span', { className: 'avatar', 'aria-hidden': 'true' }, initials(p.name)),
+            h('span', { className: 'profile-name' }, p.name)),
+          ),
+        ),
+      ),
+      h('button', {
+        type: 'button',
+        className: 'link-button add-profile',
+        onclick: () => renderCreateProfile(app, onSignedIn, profiles),
+      }, 'Add a profile'),
+    ),
+  );
+  app.querySelector<HTMLButtonElement>('.profile-tile')?.focus();
+}
+
+function renderUnlock(app: HTMLElement, onSignedIn: SignedIn, profiles: ProfileInfo[], profile: ProfileInfo): void {
+  document.title = `Unlock ${profile.name} · Kinfolio`;
+  const form = buildForm(
+    'login',
+    [{ name: 'passphrase', label: 'Passphrase', type: 'text', required: true }],
+    {},
+    'Unlock',
+    async (data, el) => {
+      busy(el, 'Unlocking…');
+      try {
+        onSignedIn(await api.signIn(profile.id, String(data.get('passphrase') ?? '')));
+      } catch (err) {
+        showErrors(el, err instanceof ApiError ? err.message : 'Could not reach Kinfolio', {
+          passphrase: 'Check the passphrase and try again',
+        });
+        busy(el, null);
+      }
+    },
+  );
+  asPassword(form, 'passphrase', 'current-password');
+  mount(
+    app,
+    card(
+      h('div', { className: 'unlock-heading' },
+        h('span', { className: 'avatar', 'aria-hidden': 'true' }, initials(profile.name)),
+        h('h2', {}, `Unlock ${profile.name}`)),
+      h('p', { className: 'muted small' }, 'Your own passphrase opens it to edit. The family passphrase opens a read-only view.'),
+      form,
+      h('button', {
+        type: 'button',
+        className: 'link-button',
+        onclick: () => renderPicker(app, onSignedIn, profiles),
+      }, 'Choose another profile'),
+    ),
+  );
+  form.querySelector('input')!.focus();
+}
+
+function renderCreateProfile(app: HTMLElement, onSignedIn: SignedIn, profiles: ProfileInfo[]): void {
+  const first = profiles.length === 0;
+  document.title = `${first ? 'Create your profile' : 'Add a profile'} · Kinfolio`;
+  const form = buildForm(
+    'new-profile',
+    [
+      { name: 'name', label: 'Name', required: true, hint: 'Shown on the launch screen. Usually your full name.' },
+      {
+        name: 'ownerPassphrase',
+        label: 'Your passphrase',
+        required: true,
+        hint: `At least ${MIN_PASSPHRASE_LENGTH} characters. Lets you see and change everything.`,
+      },
+      {
+        name: 'familyPassphrase',
+        label: 'Family passphrase',
+        required: true,
+        hint: 'For your next of kin: a read-only view. Write it down and keep it with your will.',
+      },
+    ],
+    {},
+    'Create profile',
+    async (data, el) => {
+      const input = {
+        name: String(data.get('name') ?? '').trim(),
+        ownerPassphrase: String(data.get('ownerPassphrase') ?? ''),
+        familyPassphrase: String(data.get('familyPassphrase') ?? ''),
+      };
+      const errors = validateNewProfile(input, profiles.map((p) => p.name));
+      if (Object.keys(errors).length) return showErrors(el, 'Some fields need attention', errors);
+      busy(el, 'Creating…');
+      try {
+        const profile = await api.createProfile(input);
+        onSignedIn(await api.signIn(profile.id, input.ownerPassphrase));
+      } catch (err) {
+        if (err instanceof ApiError) showErrors(el, err.message, err.fields);
+        else showErrors(el, 'Could not reach Kinfolio');
+        busy(el, null);
+      }
+    },
+    first
+      ? []
+      : [h('button', { type: 'button', onclick: () => renderPicker(app, onSignedIn, profiles) }, 'Cancel')],
+  );
+  asPassword(form, 'ownerPassphrase', 'new-password');
+  asPassword(form, 'familyPassphrase', 'new-password');
+  mount(
+    app,
+    card(
+      h('h2', {}, first ? 'Create your profile' : 'Add a profile'),
+      h('p', { className: 'muted small' },
+        'Each profile has its own encrypted vault on this computer. If both passphrases are lost, the data cannot be recovered.'),
+      form,
+    ),
+  );
+  form.querySelector('input')!.focus();
+}

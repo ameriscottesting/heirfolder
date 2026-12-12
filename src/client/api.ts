@@ -14,6 +14,7 @@ import type {
   Settings,
   VaultData,
 } from '../shared/types.js';
+import type { NewProfileInput, ProfileInfo } from '../shared/profiles.js';
 
 export class ApiError extends Error {
   constructor(
@@ -43,10 +44,14 @@ export interface SessionInfo {
   ownerName: string;
   /** The server's date (YYYY-MM-DD), so forms and the API agree on "today". */
   today: string;
+  /** The profile this session opened. */
+  profile: ProfileInfo;
 }
 
 export const api = {
-  signIn: (passphrase: string) => call<SessionInfo>('POST', '/api/session', { passphrase }),
+  profiles: () => call<ProfileInfo[]>('GET', '/api/profiles'),
+  createProfile: (input: NewProfileInput) => call<ProfileInfo>('POST', '/api/profiles', input),
+  signIn: (profileId: string, passphrase: string) => call<SessionInfo>('POST', '/api/session', { profileId, passphrase }),
   session: () => call<SessionInfo>('GET', '/api/session'),
   signOut: () => call<void>('DELETE', '/api/session'),
   vault: () => call<VaultData>('GET', '/api/vault'),
