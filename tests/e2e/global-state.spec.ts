@@ -18,6 +18,7 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
+  if (!owner) return; // beforeAll never got a session, so there is nothing to restore.
   expect((await owner.put('/api/rates', { data: original.rates })).ok()).toBeTruthy();
   expect((await owner.put('/api/settings', { data: original.settings })).ok()).toBeTruthy();
   await owner.dispose();

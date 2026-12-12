@@ -71,7 +71,7 @@ jobs:
       - run: npm install
 
       - name: Install ${{ matrix.browser }}
-        run: npx playwright install --with-deps ${{ matrix.browser }}
+        run: npx playwright install --with-deps chromium ${{ matrix.browser }}
 
       - name: Build the front end
         run: npm run build
