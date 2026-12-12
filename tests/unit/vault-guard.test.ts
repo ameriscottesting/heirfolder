@@ -40,7 +40,8 @@ describe('vault guard', () => {
   test('reports every problem file with a reason', () => {
     const files: Record<string, string> = {
       'src/app.ts': 'export {}',
-      'notes/backup.json': '{"format":"kinfolio-vault"}',
+      // Built at runtime: a literal vault header in this file would trip the very check it tests.
+      'notes/backup.json': JSON.stringify({ format: 'kinfolio-vault' }),
       'data/profiles.json': '',
     };
     assert.deepEqual(findVaultFiles(Object.keys(files), (p) => files[p]), [
