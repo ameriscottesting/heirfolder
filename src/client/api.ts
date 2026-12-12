@@ -1,0 +1,69 @@
+import type {
+  Asset,
+  AssetInput,
+  Contact,
+  ContactInput,
+  DocumentInput,
+  DocumentRecord,
+  ExchangeRates,
+  GuideStep,
+  GuideStepInput,
+  NetWorthSummary,
+  Role,
+  Settings,
+  VaultData,
+} from '../shared/types.js';
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+    readonly fields: Record<string, string> = {},
+  ) {
+    super(message);
+  }
+}
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await fetch(path, {
+    method,
+    headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    credentials: 'same-origin',
+  });
+  if (res.status === 204) return undefined as T;
+  const json = (await res.json().catch(() => ({}))) as { error?: string; fields?: Record<string, string> };
+  if (!res.ok) throw new ApiError(res.status, json.error ?? `Request failed (${res.status})`, json.fields);
+  return json as T;
+}
+
+export interface SessionInfo {
+  role: Role;
+  ownerName: string;
+  /** The server's date (YYYY-MM-DD), so forms and the API agree on "today". */
+  today: string;
+}
+
+export const api = {
+  signIn: (passphrase: string) => call<SessionInfo>('POST', '/api/session', { passphrase }),
+  session: () => call<SessionInfo>('GET', '/api/session'),
+  signOut: () => call<void>('DELETE', '/api/session'),
+  vault: () => call<VaultData>('GET', '/api/vault'),
+  summary: () => call<NetWorthSummary>('GET', '/api/summary'),
+  saveAsset: (input: AssetInput, id?: string) =>
+    id ? call<Asset>('PUT', `/api/assets/${id}`, input) : call<Asset>('POST', '/api/assets', input),
+  deleteAsset: (id: string) => call<void>('DELETE', `/api/assets/${id}`),
+  saveContact: (input: ContactInput, id?: string) =>
+    id ? call<Contact>('PUT', `/api/contacts/${id}`, input) : call<Contact>('POST', '/api/contacts', input),
+  deleteContact: (id: string) => call<void>('DELETE', `/api/contacts/${id}`),
+  saveDocument: (input: DocumentInput, id?: string) =>
+    id
+      ? call<DocumentRecord>('PUT', `/api/documents/${id}`, input)
+      : call<DocumentRecord>('POST', '/api/documents', input),
+  deleteDocument: (id: string) => call<void>('DELETE', `/api/documents/${id}`),
+  saveStep: (input: GuideStepInput, id?: string) =>
+    id ? call<GuideStep>('PUT', `/api/guide-steps/${id}`, input) : call<GuideStep>('POST', '/api/guide-steps', input),
+  deleteStep: (id: string) => call<void>('DELETE', `/api/guide-steps/${id}`),
+  saveRates: (rates: ExchangeRates) => call<ExchangeRates>('PUT', '/api/rates', rates),
+  saveSettings: (settings: Partial<Settings>) => call<Settings>('PUT', '/api/settings', settings),
+};

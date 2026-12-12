@@ -1,0 +1,29 @@
+{
+  "name": "kinfolio",
+  "version": "0.1.0",
+  "description": "An encrypted, multi-currency register of everything you own, with a plain-language guide for your next of kin. Built as a showcase for a Playwright + TypeScript test suite.",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.client.json",
+    "start": "npm run build && tsx src/server/index.ts",
+    "vault:demo": "tsx scripts/vault-demo.ts",
+    "vault:new": "tsx scripts/vault-new.ts",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.client.json --noEmit && tsc -p tsconfig.tests.json",
+    "test": "npm run test:unit && npm run build && playwright test",
+    "test:unit": "tsx --test --test-reporter=spec tests/unit/*.test.ts",
+    "test:api": "npm run build && playwright test --project=api",
+    "test:e2e": "npm run build && playwright test --project=chromium",
+    "test:smoke": "npm run build && playwright test --grep @smoke",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.63.0",
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0"
+  }
+}

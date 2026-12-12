@@ -1,0 +1,12 @@
+node_modules/
+public/js/
+test-results/
+playwright-report/
+blob-report/
+.auth/
+# Your real vault never goes into Git — even though it's encrypted.
+data/
+*.kinfolio.json
+*.kinfolio.json.tmp
+.env
+.tmp/

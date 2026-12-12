@@ -1,0 +1,94 @@
+# Test strategy
+
+The goal is to be confident that **the numbers are right, the data stays private and the family view always works**. Those are the three things that would hurt most if they broke, so most of the tests point at them.
+
+## The layers
+
+| Layer | Tool | What it proves | Count | Speed |
+|---|---|---|---|---|
+| Unit | `node:test` via `tsx` | Money maths, rounding, currency conversion, net-worth rules, date boundaries, encryption, validation | 89 | < 1 s |
+| API | Playwright `request` | Auth, role permissions, every validation rule, referential integrity, security headers, malformed input | 73 | seconds |
+| End to end | Playwright + page objects | Real user journeys in real browsers, as owner and as family, on desktop and mobile | 29 per desktop browser, 12 on mobile, plus 9 setup/baseline/settings tests | ~30 s for the Chromium run |
+
+The pyramid is deliberate. Exact arithmetic (for example, "COP 650,000,000 at 4,000 is exactly $162,500.00") is tested where it's cheap and precise, in unit tests. The UI tests check that journeys work and that the right numbers reach the screen. They don't re-test every rounding rule through a browser.
+
+## How the suite is organised
+
+```
+tests/
+  unit/            fast, pure logic: money, summary, crypto, validation
+  api/             REST API tests, with their own fixtures for owner / family / anonymous
+  e2e/             browser journeys
+  pages/           page objects: one class per screen, locators in one place
+  fixtures/        custom Playwright fixtures (page objects + a self-cleaning API client)
+  data/            factories that build valid test data with unique names
+  support/         constants and the typed API client
+  auth.setup.ts    signs in once per role and saves the session
+```
+
+### Project pipeline
+
+```
+setup ─► baseline ─► api · chromium · firefox · webkit · mobile ─► global-state
+```
+
+- **setup** signs in through the real login page as both roles and saves the session (storage state), so other tests start signed in.
+- **baseline** checks *exact* totals against the untouched demo data. It runs before anything can change that data.
+- **api / browsers / mobile** run fully in parallel.
+- **global-state** changes things every other test depends on (exchange rates, reporting currency). It runs last as a *teardown* project, in serial mode, and restores the original values in `afterAll`.
+
+## Keeping tests independent
+
+The biggest risk in a parallel suite is tests interfering with each other. The rules:
+
+1. **Tests only change data they created.** Seed data may be read, never edited or deleted.
+2. **Every name is unique** (`uid()` in the factories), so parallel tests never match each other's rows.
+3. **Set-up goes through the API, not the UI.** The `ownerApi` / `seed` fixtures create what a test needs in milliseconds and **delete it automatically** after the test, even if the test fails.
+4. **Shared settings are isolated** in the `global-state` project (see above).
+5. **The clock is frozen.** The server runs with `KINFOLIO_TODAY=2026-12-01`, so "needs review" and "stale rates" behave the same every day of the year.
+6. **Where exact values can't be pinned down** (the live summary while other tests add items), tests check invariants instead. For example, net worth must always equal assets minus debts, and per-country totals must add up to the overall totals.
+
+## What's covered, by risk
+
+**Wrong numbers**
+- Integer-only money maths, half-away-from-zero rounding, conversion through USD without drift, ownership shares to 2 decimal places.
+- Hand-calculated expected totals for the demo data, checked in unit tests *and* on screen.
+- Amount parsing that refuses ambiguous input ("4.500.000", "1,23") instead of guessing.
+- Boundaries: 0, 0.01%, 100%, 100.01%, `MAX_SAFE_INTEGER`, leap days, exactly-180-days versus 181.
+
+**Data exposure**
+- Every protected endpoint refuses anonymous requests (table-driven).
+- The family passphrase is read-only: every write is refused with 403, and the test confirms nothing changed.
+- Session cookie flags, forged cookies, sign-out isolation, idle expiry.
+- Encryption: no plaintext on disk, tamper detection, key-slot swapping can't escalate family to owner, Unicode passphrase normalisation.
+- Mass assignment and `__proto__` injection are ignored. Path traversal can't read source files. User text can't inject HTML (XSS test).
+- CI fails if a vault file is ever committed, and gitleaks scans every commit.
+
+**Family can't use it**
+- Family lands on the guide, sees steps in order, phone and email links work, and there are no edit controls anywhere (checked on every page).
+- The guide runs on a Pixel 7 viewport and prints cleanly (print media emulation).
+- A multi-user test: the owner adds a step in one browser context, and family sees it straight away in another.
+
+## A real flaky test, and the fix
+
+While building the suite, the "switch reporting currency" test passed on its own but failed in the full run. The trace showed the test navigating to the overview *while the save was still in flight*. When the save finished, the app's own redirect sent the page back to Settings. The fix was to wait for the "Settings saved." status before moving on, not to add a sleep or a retry. The suite was then run three times in a row with no failures.
+
+## Running it
+
+```bash
+npm run test:unit                # unit tests only
+npm run test:api                 # API tests only
+npm run test:e2e                 # Chromium journeys
+npm run test:smoke               # tests tagged @smoke
+npm test                         # everything, every browser
+npx playwright test --ui         # interactive mode
+npm run report                   # open the last HTML report
+```
+
+## Next steps
+
+- Accessibility scans with `@axe-core/playwright` on every page.
+- Visual regression snapshots for the overview and the guide.
+- Spreadsheet (CSV/Excel) import, with a data-driven suite of good and broken files.
+- Brute-force protection on sign-in (lock out after repeated failures), with tests that use their own server instance so the lockout can't affect other tests.
+- Contract tests generated from an OpenAPI description of the API.

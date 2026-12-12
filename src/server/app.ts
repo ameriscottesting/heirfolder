@@ -1,0 +1,361 @@
+import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { extname, join, normalize, resolve } from 'node:path';
+import { WrongPassphraseError } from './crypto.js';
+import { VaultStore } from './vault-store.js';
+import { parseRate } from '../shared/money.js';
+import { summarise } from '../shared/summary.js';
+import {
+  validateAsset,
+  validateContact,
+  validateDocument,
+  validateGuideStep,
+  type FieldErrors,
+} from '../shared/validation.js';
+import { CURRENCIES, type Role, type VaultData } from '../shared/types.js';
+
+export interface AppOptions {
+  store: VaultStore;
+  publicDir: string;
+  /** Returns today's date as YYYY-MM-DD. Injectable so tests can control the clock. */
+  today: () => string;
+}
+
+class HttpError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+    readonly fields?: FieldErrors,
+  ) {
+    super(message);
+  }
+}
+
+const COOKIE = 'kinfolio_session';
+const MAX_BODY_BYTES = 1_000_000;
+const MIME: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+};
+
+function securityHeaders(res: ServerResponse): void {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'",
+  );
+}
+
+function sendJson(res: ServerResponse, status: number, body: unknown): void {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(body === undefined ? '' : JSON.stringify(body));
+}
+
+function readCookie(req: IncomingMessage, name: string): string | undefined {
+  for (const part of (req.headers.cookie ?? '').split(';')) {
+    const [k, ...v] = part.trim().split('=');
+    if (k === name) return decodeURIComponent(v.join('='));
+  }
+  return undefined;
+}
+
+async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
+  if (!(req.headers['content-type'] ?? '').startsWith('application/json')) {
+    throw new HttpError(415, 'Send JSON with Content-Type: application/json');
+  }
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += (chunk as Buffer).length;
+    if (size > MAX_BODY_BYTES) throw new HttpError(413, 'Request body too large');
+    chunks.push(chunk as Buffer);
+  }
+  try {
+    const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw new Error();
+    return parsed as Record<string, unknown>;
+  } catch {
+    throw new HttpError(400, 'Body must be a JSON object');
+  }
+}
+
+function assertValid(errors: FieldErrors): void {
+  if (Object.keys(errors).length > 0) throw new HttpError(422, 'Some fields need attention', errors);
+}
+
+/** Keep only known keys so clients can't smuggle extra properties into the vault. */
+function pick<T extends object>(body: Record<string, unknown>, template: T): Partial<T> {
+  const out: Record<string, unknown> = {};
+  for (const key of Object.keys(template)) if (key in body) out[key] = body[key];
+  return out as Partial<T>;
+}
+
+const ASSET_TEMPLATE = {
+  name: '', category: '', country: '', institution: '', currency: '', valueMinor: 0, valuedOn: '',
+  ownership: '', ownershipPercent: 0, coOwners: '', reference: '', address: '', beneficiaries: '',
+  howToClaim: '', contactIds: [], documentIds: [], securedAgainstId: null, notes: '', status: '',
+  lastReviewedOn: '',
+};
+const CONTACT_TEMPLATE = { name: '', role: '', organisation: '', country: '', phone: '', email: '', languages: '', notes: '' };
+const DOCUMENT_TEMPLATE = { title: '', type: '', country: '', location: '', needsApostille: false, notes: '' };
+const STEP_TEMPLATE = { order: 0, title: '', detail: '', contactId: null };
+
+type Collection = 'assets' | 'contacts' | 'documents' | 'guideSteps';
+
+interface CollectionSpec {
+  key: Collection;
+  template: object;
+  validate: (input: Record<string, unknown>, data: VaultData, id: string | null) => FieldErrors;
+  /** Return a message if this item can't be deleted because something depends on it. */
+  blockDelete?: (id: string, data: VaultData) => string | null;
+}
+
+function referenceErrors(input: Record<string, unknown>, data: VaultData, selfId: string | null): FieldErrors {
+  const e: FieldErrors = {};
+  const contactIds = new Set(data.contacts.map((c) => c.id));
+  const documentIds = new Set(data.documents.map((d) => d.id));
+  if (Array.isArray(input.contactIds) && input.contactIds.some((id) => !contactIds.has(id as string))) {
+    e.contactIds = 'One or more contacts do not exist';
+  }
+  if (Array.isArray(input.documentIds) && input.documentIds.some((id) => !documentIds.has(id as string))) {
+    e.documentIds = 'One or more documents do not exist';
+  }
+  const secured = input.securedAgainstId;
+  if (typeof secured === 'string') {
+    if (secured === selfId) e.securedAgainstId = 'An item cannot be secured against itself';
+    else if (!data.assets.some((a) => a.id === secured)) e.securedAgainstId = 'Linked asset does not exist';
+  }
+  return e;
+}
+
+function buildSpecs(today: () => string): Record<string, CollectionSpec> {
+  return {
+    assets: {
+      key: 'assets',
+      template: ASSET_TEMPLATE,
+      validate: (input, data, id) => ({
+        ...validateAsset(input, today()),
+        ...referenceErrors(input, data, id),
+      }),
+      blockDelete: (id, data) => {
+        const dependants = data.assets.filter((a) => a.securedAgainstId === id);
+        return dependants.length
+          ? `Can't delete: ${dependants.map((a) => a.name).join(', ')} is secured against this item`
+          : null;
+      },
+    },
+    contacts: {
+      key: 'contacts',
+      template: CONTACT_TEMPLATE,
+      validate: (input) => validateContact(input),
+      blockDelete: (id, data) => {
+        const users = data.assets.filter((a) => a.contactIds.includes(id)).length +
+          data.guideSteps.filter((s) => s.contactId === id).length;
+        return users ? `Can't delete: this contact is linked to ${users} item(s)` : null;
+      },
+    },
+    documents: {
+      key: 'documents',
+      template: DOCUMENT_TEMPLATE,
+      validate: (input) => validateDocument(input),
+      blockDelete: (id, data) => {
+        const users = data.assets.filter((a) => a.documentIds.includes(id)).length;
+        return users ? `Can't delete: this document is linked to ${users} item(s)` : null;
+      },
+    },
+    'guide-steps': {
+      key: 'guideSteps',
+      template: STEP_TEMPLATE,
+      validate: (input, data) => {
+        const e = validateGuideStep(input);
+        if (typeof input.contactId === 'string' && !data.contacts.some((c) => c.id === input.contactId)) {
+          e.contactId = 'Contact does not exist';
+        }
+        return e;
+      },
+    },
+  };
+}
+
+export function createApp({ store, publicDir, today }: AppOptions): Server {
+  const specs = buildSpecs(today);
+  const root = resolve(publicDir);
+
+  async function serveStatic(req: IncomingMessage, res: ServerResponse, pathname: string): Promise<void> {
+    const relative = pathname === '/' ? 'index.html' : normalize(decodeURIComponent(pathname)).replace(/^[/\\]+/, '');
+    const filePath = resolve(join(root, relative));
+    if (!filePath.startsWith(root)) throw new HttpError(404, 'Not found');
+    try {
+      const body = await readFile(filePath);
+      res.writeHead(200, { 'Content-Type': MIME[extname(filePath)] ?? 'application/octet-stream' });
+      res.end(body);
+    } catch {
+      // Unknown paths fall back to the app shell so deep links work.
+      if (extname(filePath)) throw new HttpError(404, 'Not found');
+      res.writeHead(200, { 'Content-Type': MIME['.html'] });
+      res.end(await readFile(join(root, 'index.html')));
+    }
+  }
+
+  function requireRole(req: IncomingMessage, needed?: Role): Role {
+    const role = store.touch(readCookie(req, COOKIE));
+    if (!role) throw new HttpError(401, 'Please sign in');
+    if (needed && role !== needed) throw new HttpError(403, 'Only the owner can make changes');
+    return role;
+  }
+
+  async function handleApi(req: IncomingMessage, res: ServerResponse, path: string): Promise<void> {
+    const method = req.method ?? 'GET';
+    const segments = path.split('/').filter(Boolean).slice(1); // drop "api"
+
+    if (path === '/api/health' && method === 'GET') return sendJson(res, 200, { ok: true, today: today() });
+
+    if (path === '/api/session') {
+      if (method === 'POST') {
+        const { passphrase } = await readJson(req);
+        if (typeof passphrase !== 'string' || passphrase === '') throw new HttpError(400, 'Passphrase is required');
+        try {
+          const { token, role } = store.signIn(passphrase);
+          res.setHeader('Set-Cookie', `${COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/`);
+          return sendJson(res, 200, { role, ownerName: store.read().settings.ownerName, today: today() });
+        } catch (err) {
+          if (err instanceof WrongPassphraseError) throw new HttpError(401, 'That passphrase is not correct');
+          throw err;
+        }
+      }
+      if (method === 'GET') {
+        const role = requireRole(req);
+        return sendJson(res, 200, { role, ownerName: store.read().settings.ownerName, today: today() });
+      }
+      if (method === 'DELETE') {
+        const token = readCookie(req, COOKIE);
+        if (token) store.signOut(token);
+        res.setHeader('Set-Cookie', `${COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0`);
+        return sendJson(res, 204, undefined);
+      }
+    }
+
+    if (path === '/api/vault' && method === 'GET') {
+      requireRole(req);
+      return sendJson(res, 200, store.read());
+    }
+
+    if (path === '/api/summary' && method === 'GET') {
+      requireRole(req);
+      return sendJson(res, 200, summarise(store.read(), today()));
+    }
+
+    if (path === '/api/rates' && method === 'PUT') {
+      requireRole(req, 'owner');
+      const body = await readJson(req);
+      const errors: FieldErrors = {};
+      const usdTo = (body.usdTo ?? {}) as Record<string, unknown>;
+      for (const c of CURRENCIES) {
+        try {
+          parseRate(String(usdTo[c] ?? ''));
+        } catch (err) {
+          errors[c] = (err as Error).message;
+        }
+      }
+      if (usdTo.USD !== '1') errors.USD = 'USD rate must be "1"';
+      const asOf = String(body.asOf ?? '');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(asOf) || asOf > today()) errors.asOf = 'Enter a valid date, not in the future';
+      assertValid(errors);
+      const rates = { asOf, usdTo: { USD: '1', GBP: String(usdTo.GBP), COP: String(usdTo.COP) } };
+      store.update((d) => void (d.rates = rates));
+      return sendJson(res, 200, rates);
+    }
+
+    if (path === '/api/settings' && method === 'PUT') {
+      requireRole(req, 'owner');
+      const body = await readJson(req);
+      const current = store.read().settings;
+      const next = { ...current, ...pick(body, current) };
+      const errors: FieldErrors = {};
+      if (typeof next.ownerName !== 'string' || !next.ownerName.trim()) errors.ownerName = 'Name is required';
+      if (!CURRENCIES.includes(next.reportingCurrency)) errors.reportingCurrency = 'Choose a currency';
+      if (!Number.isInteger(next.reviewIntervalDays) || next.reviewIntervalDays < 1) {
+        errors.reviewIntervalDays = 'Must be a whole number of days';
+      }
+      if (!Number.isInteger(next.rateMaxAgeDays) || next.rateMaxAgeDays < 1) {
+        errors.rateMaxAgeDays = 'Must be a whole number of days';
+      }
+      assertValid(errors);
+      store.update((d) => void (d.settings = next));
+      return sendJson(res, 200, next);
+    }
+
+    const spec = specs[segments[0] ?? ''];
+    if (spec && segments.length <= 2) {
+      const id = segments[1] ?? null;
+      const list = () => store.read()[spec.key] as { id: string }[];
+
+      if (method === 'GET') {
+        requireRole(req);
+        if (!id) return sendJson(res, 200, list());
+        const item = list().find((x) => x.id === id);
+        if (!item) throw new HttpError(404, 'Not found');
+        return sendJson(res, 200, item);
+      }
+
+      requireRole(req, 'owner');
+
+      if (method === 'POST' && !id) {
+        const input = pick(await readJson(req), spec.template) as Record<string, unknown>;
+        assertValid(spec.validate(input, store.read(), null));
+        const created = { id: randomUUID(), ...input };
+        store.update((d) => void (d[spec.key] as unknown[]).push(created));
+        return sendJson(res, 201, created);
+      }
+
+      if (method === 'PUT' && id) {
+        if (!list().some((x) => x.id === id)) throw new HttpError(404, 'Not found');
+        const input = pick(await readJson(req), spec.template) as Record<string, unknown>;
+        assertValid(spec.validate(input, store.read(), id));
+        const updated = { id, ...input };
+        store.update((d) => {
+          const items = d[spec.key] as { id: string }[];
+          items[items.findIndex((x) => x.id === id)] = updated;
+        });
+        return sendJson(res, 200, updated);
+      }
+
+      if (method === 'DELETE' && id) {
+        if (!list().some((x) => x.id === id)) throw new HttpError(404, 'Not found');
+        const blocked = spec.blockDelete?.(id, store.read());
+        if (blocked) throw new HttpError(409, blocked);
+        store.update((d) => {
+          const items = d[spec.key] as { id: string }[];
+          items.splice(items.findIndex((x) => x.id === id), 1);
+        });
+        return sendJson(res, 204, undefined);
+      }
+
+      throw new HttpError(405, 'Method not allowed');
+    }
+
+    throw new HttpError(404, 'Not found');
+  }
+
+  return createServer((req, res) => {
+    securityHeaders(res);
+    const { pathname } = new URL(req.url ?? '/', 'http://localhost');
+    const handler = pathname.startsWith('/api/') || pathname === '/api'
+      ? handleApi(req, res, pathname)
+      : serveStatic(req, res, pathname);
+    handler.catch((err: unknown) => {
+      if (err instanceof HttpError) {
+        sendJson(res, err.status, { error: err.message, ...(err.fields ? { fields: err.fields } : {}) });
+      } else {
+        console.error(err);
+        sendJson(res, 500, { error: 'Something went wrong' });
+      }
+    });
+  });
+}

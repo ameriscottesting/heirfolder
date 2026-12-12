@@ -1,0 +1,78 @@
+import { defineConfig, devices } from '@playwright/test';
+import { BASE_URL, PORT, STORAGE_STATE, TEST_TODAY } from './tests/support/constants';
+
+/**
+ * Test projects run in this order:
+ *
+ *   setup ─► baseline ─► api, chromium, firefox, webkit, mobile ─► global-state (teardown of baseline)
+ *
+ * - setup:        signs in once per role and saves the session (storage state).
+ * - baseline:     read-only checks of exact figures against the untouched seed data.
+ * - api / browsers / mobile: run in parallel. Tests only ever change data they created
+ *                 themselves, so they can't interfere with each other.
+ * - global-state: changes shared settings (exchange rates, reporting currency), so it runs
+ *                 last, serially, and restores everything it touches. It's wired up as the
+ *                 "teardown" of baseline, which Playwright runs only after every project that
+ *                 depends on baseline has finished.
+ */
+
+const VAULT = '.tmp/test-vault.kinfolio.json';
+
+const authed = (role: keyof typeof STORAGE_STATE) => STORAGE_STATE[role];
+const browserTests = { testDir: './tests/e2e', dependencies: ['baseline'], testIgnore: /baseline|global-state/ };
+
+export default defineConfig({
+  fullyParallel: true,
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 1 : 0,
+  workers: process.env.CI ? 2 : undefined,
+  // On CI each browser job writes a "blob" report; a later job merges them into one HTML report.
+  reporter: process.env.CI ? [['list'], ['github'], ['blob']] : [['list'], ['html', { open: 'never' }]],
+  expect: { timeout: 5_000 },
+  use: {
+    baseURL: BASE_URL,
+    trace: 'retain-on-failure',
+    screenshot: 'only-on-failure',
+    video: 'retain-on-failure',
+    testIdAttribute: 'data-testid',
+  },
+  projects: [
+    { name: 'setup', testDir: './tests', testMatch: /auth\.setup\.ts/ },
+    {
+      name: 'baseline',
+      testDir: './tests/e2e',
+      testMatch: /baseline\.spec\.ts/,
+      dependencies: ['setup'],
+      teardown: 'global-state',
+      use: { ...devices['Desktop Chrome'], storageState: authed('owner') },
+    },
+    { name: 'api', testDir: './tests/api', dependencies: ['baseline'] },
+    { name: 'chromium', ...browserTests, use: { ...devices['Desktop Chrome'], storageState: authed('owner') } },
+    { name: 'firefox', ...browserTests, use: { ...devices['Desktop Firefox'], storageState: authed('owner') } },
+    { name: 'webkit', ...browserTests, use: { ...devices['Desktop Safari'], storageState: authed('owner') } },
+    {
+      // Your family is likely to open the guide on a phone.
+      name: 'mobile',
+      testDir: './tests/e2e',
+      testMatch: /family\.spec\.ts|login\.spec\.ts/,
+      dependencies: ['baseline'],
+      use: { ...devices['Pixel 7'], storageState: authed('family') },
+    },
+    {
+      name: 'global-state',
+      testDir: './tests/e2e',
+      testMatch: /global-state\.spec\.ts/,
+      fullyParallel: false,
+      use: { ...devices['Desktop Chrome'], storageState: authed('owner') },
+    },
+  ],
+  webServer: {
+    // A fresh vault of fictional demo data for every run.
+    command: `npx tsx scripts/vault-demo.ts ${VAULT} && npx tsx src/server/index.ts`,
+    url: `${BASE_URL}/api/health`,
+    // Set PW_REUSE_SERVER=1 to run against a server you started yourself (handy for debugging).
+    reuseExistingServer: !!process.env.PW_REUSE_SERVER,
+    timeout: 60_000,
+    env: { PORT: String(PORT), KINFOLIO_VAULT: VAULT, KINFOLIO_TODAY: TEST_TODAY },
+  },
+});
