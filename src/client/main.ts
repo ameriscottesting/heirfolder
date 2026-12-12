@@ -16,6 +16,8 @@ export interface Ctx {
   isOwner: boolean;
   /** Navigate and show a short confirmation message on the next page. */
   go: (hash: string, flash?: string) => void;
+  /** Back to the launch screen after the session has ended (e.g. the profile was deleted). */
+  signedOut: (notice?: string) => void;
 }
 
 const app = document.getElementById('app')!;
@@ -28,11 +30,19 @@ function go(hash: string, flash = ''): void {
   else location.hash = hash;
 }
 
-function renderLogin(): void {
+function renderLogin(notice = ''): void {
   void renderLaunch(app, (signedIn) => {
     session = signedIn;
     go(signedIn.role === 'owner' ? '#/overview' : '#/guide');
-  });
+  }, notice);
+}
+
+function signedOut(notice = ''): void {
+  session = null;
+  // Clear the address without a hashchange: that would render the launch screen a second time,
+  // replacing whatever the user had started typing on the first one.
+  history.replaceState(null, '', location.pathname);
+  renderLogin(notice);
 }
 
 const NAV: { hash: string; label: string; ownerOnly?: boolean }[] = [
@@ -76,9 +86,7 @@ function layout(ctx: Ctx, content: Node): Node {
           className: 'link-button',
           onclick: async () => {
             await api.signOut();
-            session = null;
-            location.hash = '';
-            renderLogin();
+            signedOut();
           },
         }, 'Lock'),
       ),
@@ -109,7 +117,7 @@ async function render(): Promise<void> {
     }
     throw err;
   }
-  const ctx: Ctx = { session, vault, summary, isOwner: session.role === 'owner', go };
+  const ctx: Ctx = { session, vault, summary, isOwner: session.role === 'owner', go, signedOut };
   const parts = location.hash.split('?')[0].replace(/^#\/?/, '').split('/').filter(Boolean);
   const [section = session.role === 'owner' ? 'overview' : 'guide', id, action] = parts;
   const ownerOnly = (node: Node) => (ctx.isOwner ? node : h('p', {}, 'Only the owner can make changes.'));

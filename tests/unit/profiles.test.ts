@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
@@ -8,13 +8,14 @@ import { buildDemoVault, DEMO_PASSPHRASES } from '../../src/server/demo-data';
 import { buildEmptyVault, PLACEHOLDER_RATES_DATE } from '../../src/server/empty-vault';
 import {
   LEGACY_VAULT_FILE,
+  ProfileNotFoundError,
   ProfileRegistry,
   ProfileValidationError,
   REGISTRY_FILE,
   TooManyProfilesError,
 } from '../../src/server/profiles';
 import { VaultStore } from '../../src/server/vault-store';
-import { initials, profileSlug, validateNewProfile } from '../../src/shared/profiles';
+import { confirmsName, initials, profileSlug, validateNewProfile, validateProfileName } from '../../src/shared/profiles';
 
 // A cheap key-derivation setting keeps unit tests fast. Real vaults use the strong default.
 const FAST: KdfParams = { name: 'scrypt', N: 1024, r: 8, p: 1 };
@@ -210,5 +211,148 @@ describe('a vault from before profiles existed', () => {
     }, FAST);
     assert.deepEqual(registry(dir).list(), [{ id: 'my-vault', name: 'My vault' }]);
     assert.ok(existsSync(join(dir, LEGACY_VAULT_FILE)));
+  });
+});
+
+/** Asserts that a call throws ProfileValidationError with exactly these fields, matching these messages. */
+function throwsFields(fn: () => unknown, expected: Record<string, RegExp>): void {
+  assert.throws(fn, (err) => {
+    assert.ok(err instanceof ProfileValidationError, String(err));
+    assert.deepEqual(Object.keys(err.fields).sort(), Object.keys(expected).sort());
+    for (const [field, message] of Object.entries(expected)) assert.match(err.fields[field], message);
+    return true;
+  });
+}
+
+describe('profile name rules', () => {
+  test('the same rules as a new profile, ignoring the profile itself', () => {
+    assert.equal(validateProfileName('  Sam  ', ['Demo']), null);
+    assert.match(validateProfileName('', []) ?? '', /Enter a name/);
+    assert.match(validateProfileName('x'.repeat(61), []) ?? '', /60 characters/);
+    assert.match(validateProfileName('Sa\nm', []) ?? '', /not allowed/);
+    assert.match(validateProfileName('demo', ['Demo']) ?? '', /already a profile/);
+    assert.match(validateProfileName(42, []) ?? '', /Enter a name/);
+  });
+
+  const confirmCases: [unknown, boolean][] = [
+    ['Eric Ouellette', true],
+    ['  eric ouellette ', true],
+    ['Eric', false],
+    ['Eric  Ouellette', false],
+    ['', false],
+    [undefined, false],
+    [['Eric Ouellette'], false],
+  ];
+  for (const [typed, ok] of confirmCases) {
+    test(`typing ${JSON.stringify(typed)} ${ok ? 'confirms' : 'does not confirm'} "Eric Ouellette"`, () => {
+      assert.equal(confirmsName(typed, 'Eric Ouellette'), ok);
+    });
+  }
+});
+
+describe('renaming a profile', () => {
+  test('changes the name on the tile, and nothing else', () => {
+    const dir = tempDir();
+    const r = registry(dir);
+    create(r);
+    const before = readFileSync(join(dir, 'eric-ouellette.kinfolio.json'), 'utf8');
+    assert.deepEqual(r.rename('eric-ouellette', '  Eric O.  '), { id: 'eric-ouellette', name: 'Eric O.' });
+    assert.deepEqual(r.list(), [{ id: 'eric-ouellette', name: 'Eric O.' }]);
+    assert.equal(readFileSync(join(dir, 'eric-ouellette.kinfolio.json'), 'utf8'), before, 'the vault is untouched');
+    assert.deepEqual(readdirSync(dir).sort(), ['eric-ouellette.kinfolio.json', REGISTRY_FILE]);
+  });
+
+  test('sessions carry on through a rename', () => {
+    const r = registry();
+    create(r);
+    const { token } = r.store('eric-ouellette')!.signIn(eric.ownerPassphrase);
+    r.rename('eric-ouellette', 'Eric O.');
+    assert.equal(r.findSession(token)?.role, 'owner');
+  });
+
+  test("can change only the case of its own name, but not take another profile's", () => {
+    const r = registry();
+    create(r);
+    r.writeDemo(buildDemoVault(), DEMO_PASSPHRASES);
+    assert.equal(r.rename('eric-ouellette', 'ERIC OUELLETTE').name, 'ERIC OUELLETTE');
+    throwsFields(() => r.rename('eric-ouellette', 'demo'), { name: /already a profile/ });
+    throwsFields(() => r.rename('eric-ouellette', ' '), { name: /Enter a name/ });
+  });
+
+  test('an unknown profile is not found', () => {
+    assert.throws(() => registry().rename('nobody', 'Sam'), ProfileNotFoundError);
+  });
+});
+
+describe('deleting a profile', () => {
+  const setUp = () => {
+    const dir = tempDir();
+    const r = registry(dir);
+    r.writeDemo(buildDemoVault(), DEMO_PASSPHRASES);
+    create(r);
+    return { dir, r };
+  };
+  const confirm = { ownerPassphrase: eric.ownerPassphrase, confirmName: 'Eric Ouellette' };
+
+  test('removes the tile and the vault file, and leaves other profiles alone', () => {
+    const { dir, r } = setUp();
+    const demoBefore = readFileSync(join(dir, 'demo.kinfolio.json'), 'utf8');
+    r.delete('eric-ouellette', confirm);
+    assert.deepEqual(r.list(), [{ id: 'demo', name: 'Demo' }]);
+    assert.equal(existsSync(join(dir, 'eric-ouellette.kinfolio.json')), false);
+    assert.equal(readFileSync(join(dir, 'demo.kinfolio.json'), 'utf8'), demoBefore);
+    assert.equal(r.store('eric-ouellette'), undefined);
+  });
+
+  test('ends every session on it, owner and family alike', () => {
+    const { r } = setUp();
+    const store = r.store('eric-ouellette')!;
+    const owner = store.signIn(eric.ownerPassphrase).token;
+    const family = store.signIn(eric.familyPassphrase).token;
+    const demo = r.store('demo')!.signIn(DEMO_PASSPHRASES.owner).token;
+    r.delete('eric-ouellette', confirm);
+    assert.equal(r.findSession(owner), null);
+    assert.equal(r.findSession(family), null);
+    assert.equal(r.findSession(demo)?.profileId, 'demo', "other profiles' sessions are untouched");
+    assert.throws(() => store.read(), /locked/, 'the decrypted data is gone from memory');
+  });
+
+  const refused: [string, Record<string, unknown>, Record<string, RegExp>][] = [
+    ['the family passphrase', { ...confirm, ownerPassphrase: eric.familyPassphrase }, { ownerPassphrase: /Only the owner/ }],
+    ['a wrong passphrase', { ...confirm, ownerPassphrase: 'not-the-passphrase' }, { ownerPassphrase: /not correct/ }],
+    ["another profile's owner passphrase", { ...confirm, ownerPassphrase: DEMO_PASSPHRASES.owner }, { ownerPassphrase: /not correct/ }],
+    ['no passphrase', { confirmName: 'Eric Ouellette' }, { ownerPassphrase: /Enter your passphrase/ }],
+    ['a passphrase that is not text', { ...confirm, ownerPassphrase: 123 }, { ownerPassphrase: /Enter your passphrase/ }],
+    ['the wrong name', { ...confirm, confirmName: 'Demo' }, { confirmName: /Type Eric Ouellette/ }],
+    ['no name', { ownerPassphrase: eric.ownerPassphrase }, { confirmName: /Type Eric Ouellette/ }],
+    ['nothing at all', {}, { confirmName: /Type/, ownerPassphrase: /Enter/ }],
+  ];
+  for (const [label, input, fields] of refused) {
+    test(`is refused with ${label}, and nothing is deleted`, () => {
+      const { dir, r } = setUp();
+      throwsFields(() => r.delete('eric-ouellette', input), fields);
+      assert.ok(existsSync(join(dir, 'eric-ouellette.kinfolio.json')));
+      assert.equal(r.list().length, 2);
+    });
+  }
+
+  test('an unknown profile is not found', () => {
+    assert.throws(() => registry().delete('nobody', confirm), ProfileNotFoundError);
+  });
+
+  test('deleting the last profile leaves an empty list, not the legacy vault coming back', () => {
+    const dir = tempDir();
+    VaultStore.create(join(dir, LEGACY_VAULT_FILE), buildDemoVault(), DEMO_PASSPHRASES, FAST);
+    const r = registry(dir);
+    r.delete('demo', { ownerPassphrase: DEMO_PASSPHRASES.owner, confirmName: 'demo' });
+    assert.deepEqual(r.list(), []);
+    assert.equal(existsSync(join(dir, LEGACY_VAULT_FILE)), false);
+    assert.deepEqual(registry(dir).list(), [], 'still empty after a restart');
+  });
+
+  test('a deleted name can be used again', () => {
+    const { r } = setUp();
+    r.delete('eric-ouellette', confirm);
+    assert.equal(create(r).id, 'eric-ouellette');
   });
 });

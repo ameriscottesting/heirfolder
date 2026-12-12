@@ -5,7 +5,7 @@
 
 **An encrypted record of everything you own across the US, the UK and Colombia, with a plain-language guide for your family if something happens to you.**
 
-Kinfolio is also a showcase for a **Playwright + TypeScript test suite**: 332 unit tests, 134 API tests and cross-browser and mobile end-to-end tests, run in GitHub Actions on every push. The latest HTML report is published to GitHub Pages.
+Kinfolio is also a showcase for a **Playwright + TypeScript test suite**: 357 unit tests, 145 API tests and cross-browser and mobile end-to-end tests, run in GitHub Actions on every push. The latest HTML report is published to GitHub Pages.
 
 > Every name, number and institution in this repository is fictional demo data.
 
@@ -20,7 +20,7 @@ Kinfolio is also a showcase for a **Playwright + TypeScript test suite**: 332 un
 - **One register for everything:** bank accounts, pensions, property, investments, life insurance, mortgages and loans, each in its own currency (USD, GBP, COP).
 - **Net worth in one currency:** your share of joint items, debts subtracted, totals by country and by type. Life insurance is shown separately as a payout on death.
 - **A family guide:** ordered first steps, then country by country: how to claim each item, who to call and where the papers are. It's printable.
-- **Profiles:** one install can hold several people's records. The launch screen shows a tile per profile, and each profile has its own encrypted vault.
+- **Profiles:** one install can hold several people's records. The launch screen shows a tile per profile, and each profile has its own encrypted vault. The owner can rename a profile or delete it (and its vault) from Settings.
 - **Two passphrases, two roles:** you (the owner) can edit. Your next of kin gets a read-only view.
 - **Reminders:** items not reviewed for 180 days and exchange rates older than 30 days are flagged.
 - **Help along the way:** a getting-started checklist on the overview ticks itself off as you add things, every empty page says what goes there and how to add or import it, and info icons explain the tricky fields and totals.
@@ -42,7 +42,7 @@ See **[docs/TEST-STRATEGY.md](docs/TEST-STRATEGY.md)** for the full strategy. Hi
 - **CI:** type-check, unit tests and a secret scan, then Chromium, Firefox and WebKit in parallel jobs. Reports are merged into one HTML report and published to GitHub Pages, with traces, screenshots and video on failure.
 
 ```bash
-npm run test:unit      # 332 unit tests, about 2 seconds
+npm run test:unit      # 357 unit tests, about 2 seconds
 npm run test:api       # API tests
 npm run test:e2e       # Chromium end-to-end tests
 npm run test:smoke     # @smoke-tagged tests only
@@ -89,6 +89,7 @@ data/
 - The server only listens on `localhost` and refuses requests addressed to any other host name. It's a personal tool, not something to put on the internet.
 - Upgrading from a version before profiles? An existing `data/vault.kinfolio.json` is picked up automatically: as **Demo** if the demo passphrase opens it, otherwise as **My vault**. The file isn't moved or changed.
 - Set `KINFOLIO_DATA_DIR` to keep the data folder somewhere else.
+- **Renaming or deleting a profile:** sign in with the owner passphrase and go to **Settings → Profile**. Renaming only changes the name on the tile. Deleting removes the tile *and deletes the vault file*, so it asks you to type the profile's name and your passphrase again. Family can't do either. A backup of the `data/` folder is the only way to get a deleted profile back.
 
 ## Importing from a spreadsheet
 

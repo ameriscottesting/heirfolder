@@ -1,6 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { request, type APIRequestContext } from '@playwright/test';
+import { request } from '@playwright/test';
 import { test, expect } from './api-fixtures';
 import { buildContact, buildProfile } from '../data/factories';
 import { BASE_URL, DEMO_PROFILE, NO_SESSION, PASSPHRASES, TEST_DATA_DIR } from '../support/constants';
@@ -8,16 +8,10 @@ import { BASE_URL, DEMO_PROFILE, NO_SESSION, PASSPHRASES, TEST_DATA_DIR } from '
 /**
  * Profiles: a tile per person on the launch screen, each opening its own encrypted vault.
  *
- * Profiles can't be deleted through the API (on purpose: it would delete a vault), so these tests
- * keep out of each other's way with unique names instead, and the test data folder is emptied at
- * the start of every run (see playwright.config.ts).
+ * Every test uses profiles with unique names, made by the `tempProfiles` fixture, which deletes
+ * them (vault and all) after the test. The test data folder is also emptied at the start of
+ * every run (see playwright.config.ts).
  */
-
-async function createProfile(api: APIRequestContext, input = buildProfile()) {
-  const res = await api.post('/api/profiles', { data: input });
-  expect(res.status(), await res.text()).toBe(201);
-  return { ...input, ...((await res.json()) as { id: string; name: string }) };
-}
 
 async function signIn(profileId: string, passphrase: string) {
   const ctx = await request.newContext({ baseURL: BASE_URL, storageState: NO_SESSION });
@@ -36,8 +30,8 @@ test.describe('Listing profiles', () => {
 });
 
 test.describe('Creating a profile', () => {
-  test('creates a profile with an empty vault that its owner can open @smoke', async ({ anonymous }) => {
-    const profile = await createProfile(anonymous);
+  test('creates a profile with an empty vault that its owner can open @smoke', async ({ anonymous, tempProfiles }) => {
+    const profile = await tempProfiles.create();
     expect(profile.id).toMatch(/^test-profile-[a-z0-9]{8}$/);
     expect(await (await anonymous.get('/api/profiles')).json()).toContainEqual({ id: profile.id, name: profile.name });
 
@@ -49,8 +43,8 @@ test.describe('Creating a profile', () => {
     await ctx.dispose();
   });
 
-  test('the family passphrase opens the new profile read only', async ({ anonymous }) => {
-    const profile = await createProfile(anonymous);
+  test('the family passphrase opens the new profile read only', async ({ anonymous, tempProfiles }) => {
+    const profile = await tempProfiles.create();
     const { ctx, res } = await signIn(profile.id, profile.familyPassphrase);
     expect(await res.json()).toMatchObject({ role: 'nextOfKin' });
     expect((await ctx.put('/api/settings', { data: { ownerName: 'Changed' } })).status()).toBe(403);
@@ -78,15 +72,15 @@ test.describe('Creating a profile', () => {
     });
   }
 
-  test('refuses a name that is already taken', async ({ anonymous }) => {
-    const profile = await createProfile(anonymous);
+  test('refuses a name that is already taken', async ({ anonymous, tempProfiles }) => {
+    const profile = await tempProfiles.create();
     const res = await anonymous.post('/api/profiles', { data: buildProfile({ name: ` ${profile.name.toUpperCase()} ` }) });
     expect(res.status()).toBe(422);
     expect((await res.json()).fields.name).toBe('There is already a profile with this name');
   });
 
-  test('a name that looks like a path stays inside the data folder', async ({ anonymous }) => {
-    const profile = await createProfile(anonymous, buildProfile({ name: `../../etc/${Date.now()}` }));
+  test('a name that looks like a path stays inside the data folder', async ({ tempProfiles }) => {
+    const profile = await tempProfiles.create(buildProfile({ name: `../../etc/${Date.now()}` }));
     expect(profile.id).toMatch(/^etc-\d+$/);
   });
 
@@ -95,8 +89,8 @@ test.describe('Creating a profile', () => {
     expect(res.status()).toBe(415);
   });
 
-  test('the vault is encrypted on disk and the profile list holds no secrets', async ({ anonymous }) => {
-    const profile = await createProfile(anonymous);
+  test('the vault is encrypted on disk and the profile list holds no secrets', async ({ anonymous, tempProfiles }) => {
+    const profile = await tempProfiles.create();
     const vault = readFileSync(join(TEST_DATA_DIR, `${profile.id}.kinfolio.json`), 'utf8');
     expect(JSON.parse(vault)).toMatchObject({ format: 'kinfolio-vault', keySlots: expect.any(Array) });
     expect(vault).not.toContain(profile.name);
@@ -109,8 +103,8 @@ test.describe('Creating a profile', () => {
 });
 
 test.describe('Signing in to a profile', () => {
-  test("one profile's passphrase never opens another profile", async ({ anonymous }) => {
-    const profile = await createProfile(anonymous);
+  test("one profile's passphrase never opens another profile", async ({ anonymous, tempProfiles }) => {
+    const profile = await tempProfiles.create();
     for (const [profileId, passphrase] of [
       [profile.id, PASSPHRASES.owner],
       [profile.id, PASSPHRASES.family],
@@ -124,16 +118,16 @@ test.describe('Signing in to a profile', () => {
     }
   });
 
-  test("a session only sees its own profile's data", async ({ anonymous }) => {
-    const profile = await createProfile(anonymous);
+  test("a session only sees its own profile's data", async ({ anonymous, tempProfiles }) => {
+    const profile = await tempProfiles.create();
     const { ctx } = await signIn(profile.id, profile.ownerPassphrase);
     expect((await ctx.get('/api/assets/asset-uk-flat')).status()).toBe(404);
     expect((await (await ctx.get('/api/summary')).json()).netWorthMinor).toBe(0);
     await ctx.dispose();
   });
 
-  test('changes in one profile do not reach another', async ({ anonymous, owner }) => {
-    const profile = await createProfile(anonymous);
+  test('changes in one profile do not reach another', async ({ owner, tempProfiles }) => {
+    const profile = await tempProfiles.create();
     const { ctx } = await signIn(profile.id, profile.ownerPassphrase);
     const contact = buildContact();
     const res = await ctx.post('/api/contacts', { data: contact });
@@ -143,8 +137,8 @@ test.describe('Signing in to a profile', () => {
     await ctx.dispose();
   });
 
-  test('a profile must be chosen once there is more than one', async ({ anonymous }) => {
-    await createProfile(anonymous);
+  test('a profile must be chosen once there is more than one', async ({ anonymous, tempProfiles }) => {
+    await tempProfiles.create();
     const res = await anonymous.post('/api/session', { data: { passphrase: PASSPHRASES.family } });
     expect(res.status()).toBe(400);
     expect(await res.json()).toEqual({ error: 'Choose a profile' });
@@ -158,8 +152,8 @@ test.describe('Signing in to a profile', () => {
     });
   }
 
-  test('signing in to another profile ends the previous session in that browser', async ({ anonymous }) => {
-    const profile = await createProfile(anonymous);
+  test('signing in to another profile ends the previous session in that browser', async ({ anonymous, tempProfiles }) => {
+    const profile = await tempProfiles.create();
     const ctx = await request.newContext({ baseURL: BASE_URL, storageState: NO_SESSION });
     await ctx.post('/api/session', { data: { profileId: DEMO_PROFILE.id, passphrase: PASSPHRASES.family } });
     const demoCookie = (await ctx.storageState()).cookies.find((c) => c.name === 'kinfolio_session')!.value;
@@ -184,5 +178,122 @@ test.describe('Only on this computer', () => {
   test('127.0.0.1 is accepted as well as localhost', async ({ anonymous }) => {
     const res = await anonymous.get('/api/health', { headers: { Host: '127.0.0.1:4399' } });
     expect(res.status()).toBe(200);
+  });
+});
+
+test.describe('Renaming a profile', () => {
+  test('the owner renames the profile they have open @smoke', async ({ anonymous, tempProfiles }) => {
+    const profile = await tempProfiles.create();
+    const { ctx } = await signIn(profile.id, profile.ownerPassphrase);
+    const newName = `Renamed ${profile.name}`;
+    const res = await ctx.patch(`/api/profiles/${profile.id}`, { data: { name: `  ${newName}  ` } });
+    expect(res.status(), await res.text()).toBe(200);
+    expect(await res.json()).toEqual({ id: profile.id, name: newName });
+
+    expect(await (await anonymous.get('/api/profiles')).json()).toContainEqual({ id: profile.id, name: newName });
+    // Same session, same id, same vault file: only the name on the tile changed.
+    expect((await (await ctx.get('/api/session')).json()).profile).toEqual({ id: profile.id, name: newName });
+    expect(existsSync(join(TEST_DATA_DIR, `${profile.id}.kinfolio.json`))).toBe(true);
+    await ctx.dispose();
+  });
+
+  test('the same name rules apply as when creating one', async ({ tempProfiles }) => {
+    const profile = await tempProfiles.create();
+    const { ctx } = await signIn(profile.id, profile.ownerPassphrase);
+    for (const [name, message] of [
+      ['', 'Enter a name for the profile'],
+      ['x'.repeat(61), 'Keep the name to 60 characters or fewer'],
+      ['DEMO', 'There is already a profile with this name'],
+      [42, 'Enter a name for the profile'],
+    ] as const) {
+      const res = await ctx.patch(`/api/profiles/${profile.id}`, { data: { name } });
+      expect(res.status(), String(name)).toBe(422);
+      expect((await res.json()).fields).toEqual({ name: message });
+    }
+    await ctx.dispose();
+  });
+
+  test('family cannot rename, and nobody can rename a profile they have not opened', async ({ anonymous, owner, family, tempProfiles }) => {
+    const profile = await tempProfiles.create();
+    const { ctx: familyOfProfile } = await signIn(profile.id, profile.familyPassphrase);
+    const cases: [string, typeof anonymous, string, number][] = [
+      ['signed out', anonymous, profile.id, 401],
+      ['family of that profile', familyOfProfile, profile.id, 403],
+      ['demo family', family, DEMO_PROFILE.id, 403],
+      ["demo owner, someone else's profile", owner, profile.id, 403],
+    ];
+    for (const [who, ctx, id, status] of cases) {
+      const res = await ctx.patch(`/api/profiles/${id}`, { data: { name: `Hijacked ${Date.now()}` } });
+      expect(res.status(), who).toBe(status);
+    }
+    expect(await (await anonymous.get('/api/profiles')).json()).toContainEqual({ id: profile.id, name: profile.name });
+    await familyOfProfile.dispose();
+  });
+});
+
+test.describe('Deleting a profile', () => {
+  test('needs the owner passphrase and the name, then removes the tile and the vault file @smoke', async ({ anonymous, tempProfiles }) => {
+    const profile = await tempProfiles.create();
+    const { ctx } = await signIn(profile.id, profile.ownerPassphrase);
+    const res = await ctx.delete(`/api/profiles/${profile.id}`, {
+      data: { ownerPassphrase: profile.ownerPassphrase, confirmName: profile.name.toLowerCase() },
+    });
+    expect(res.status(), await res.text()).toBe(204);
+    expect(res.headers()['set-cookie']).toContain('Max-Age=0');
+
+    const list = (await (await anonymous.get('/api/profiles')).json()) as { id: string }[];
+    expect(list.map((p) => p.id)).not.toContain(profile.id);
+    expect(existsSync(join(TEST_DATA_DIR, `${profile.id}.kinfolio.json`))).toBe(false);
+    expect((await ctx.get('/api/vault')).status()).toBe(401);
+    const again = await signIn(profile.id, profile.ownerPassphrase);
+    expect(again.res.status()).toBe(404);
+    await Promise.all([ctx.dispose(), again.ctx.dispose()]);
+  });
+
+  test("family's sessions end too", async ({ tempProfiles }) => {
+    const profile = await tempProfiles.create();
+    const { ctx: family } = await signIn(profile.id, profile.familyPassphrase);
+    const { ctx: owner } = await signIn(profile.id, profile.ownerPassphrase);
+    expect((await family.get('/api/vault')).status()).toBe(200);
+    await owner.delete(`/api/profiles/${profile.id}`, { data: { ownerPassphrase: profile.ownerPassphrase, confirmName: profile.name } });
+    expect((await family.get('/api/vault')).status()).toBe(401);
+    await Promise.all([family.dispose(), owner.dispose()]);
+  });
+
+  const refused: [string, (p: { name: string; ownerPassphrase: string; familyPassphrase: string }) => Record<string, unknown>, Record<string, string>][] = [
+    ['the family passphrase', (p) => ({ ownerPassphrase: p.familyPassphrase, confirmName: p.name }), { ownerPassphrase: 'Only the owner passphrase can delete a profile' }],
+    ['a wrong passphrase', (p) => ({ ownerPassphrase: 'wrong-passphrase', confirmName: p.name }), { ownerPassphrase: 'That passphrase is not correct' }],
+    ['the demo owner passphrase', (p) => ({ ownerPassphrase: PASSPHRASES.owner, confirmName: p.name }), { ownerPassphrase: 'That passphrase is not correct' }],
+    ['the wrong name', (p) => ({ ownerPassphrase: p.ownerPassphrase, confirmName: 'Demo' }), { confirmName: '' }],
+    ['no body fields', () => ({}), { confirmName: '', ownerPassphrase: 'Enter your passphrase' }],
+  ];
+  for (const [label, body, fields] of refused) {
+    test(`is refused with ${label}, and nothing is deleted`, async ({ anonymous, tempProfiles }) => {
+      const profile = await tempProfiles.create();
+      const { ctx } = await signIn(profile.id, profile.ownerPassphrase);
+      const res = await ctx.delete(`/api/profiles/${profile.id}`, { data: body(profile) });
+      expect(res.status()).toBe(422);
+      const errors = (await res.json()).fields as Record<string, string>;
+      expect(Object.keys(errors).sort()).toEqual(Object.keys(fields).sort());
+      for (const [field, message] of Object.entries(fields)) {
+        expect(errors[field]).toBe(message || `Type ${profile.name} to confirm`);
+      }
+      expect(existsSync(join(TEST_DATA_DIR, `${profile.id}.kinfolio.json`))).toBe(true);
+      expect(await (await anonymous.get('/api/profiles')).json()).toContainEqual({ id: profile.id, name: profile.name });
+      expect((await ctx.get('/api/vault')).status(), 'the session carries on').toBe(200);
+      await ctx.dispose();
+    });
+  }
+
+  test("family, signed-out users and other profiles' owners can't delete", async ({ anonymous, owner, tempProfiles }) => {
+    const profile = await tempProfiles.create();
+    const { ctx: familyOfProfile } = await signIn(profile.id, profile.familyPassphrase);
+    const body = { data: { ownerPassphrase: profile.ownerPassphrase, confirmName: profile.name } };
+    expect((await anonymous.delete(`/api/profiles/${profile.id}`, body)).status()).toBe(401);
+    expect((await familyOfProfile.delete(`/api/profiles/${profile.id}`, body)).status()).toBe(403);
+    // Even with the right passphrase, a session on another profile can't delete this one.
+    expect((await owner.delete(`/api/profiles/${profile.id}`, body)).status()).toBe(403);
+    expect(existsSync(join(TEST_DATA_DIR, `${profile.id}.kinfolio.json`))).toBe(true);
+    await familyOfProfile.dispose();
   });
 });

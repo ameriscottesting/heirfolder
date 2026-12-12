@@ -16,18 +16,36 @@ export const MAX_PROFILE_NAME_LENGTH = 60;
 /** The shortest passphrase a vault accepts. Shared so the browser can check it too. */
 export const MIN_PASSPHRASE_LENGTH = 12;
 
+/** Checks a profile name. `otherNames` are the names of every other profile. */
+export function validateProfileName(value: unknown, otherNames: string[]): string | null {
+  const name = typeof value === 'string' ? value.trim() : '';
+  if (!name) return 'Enter a name for the profile';
+  if (name.length > MAX_PROFILE_NAME_LENGTH) return `Keep the name to ${MAX_PROFILE_NAME_LENGTH} characters or fewer`;
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f\u007f]/.test(name)) return 'The name contains characters that are not allowed';
+  if (otherNames.some((n) => n.toLowerCase() === name.toLowerCase())) return 'There is already a profile with this name';
+  return null;
+}
+
+/**
+ * Deleting a profile deletes its vault, so it takes two things a passer-by at an unlocked
+ * computer wouldn't have or wouldn't do by accident: the owner's passphrase, typed again,
+ * and the profile's name, typed exactly (spaces at the ends and letter case are forgiven).
+ */
+export interface DeleteProfileInput {
+  ownerPassphrase: string;
+  confirmName: string;
+}
+
+export function confirmsName(typed: unknown, name: string): boolean {
+  return typeof typed === 'string' && typed.trim().toLowerCase() === name.trim().toLowerCase();
+}
+
 /** Checks a "create a profile" form. `existingNames` are the names already on the launch screen. */
 export function validateNewProfile(input: Record<string, unknown>, existingNames: string[]): FieldErrors {
   const e: FieldErrors = {};
-  const name = typeof input.name === 'string' ? input.name.trim() : '';
-  if (!name) e.name = 'Enter a name for the profile';
-  else if (name.length > MAX_PROFILE_NAME_LENGTH) e.name = `Keep the name to ${MAX_PROFILE_NAME_LENGTH} characters or fewer`;
-  // eslint-disable-next-line no-control-regex
-  else if (/[\u0000-\u001f\u007f]/.test(name)) e.name = 'The name contains characters that are not allowed';
-  else if (existingNames.some((n) => n.toLowerCase() === name.toLowerCase())) {
-    e.name = 'There is already a profile with this name';
-  }
-
+  const nameError = validateProfileName(input.name, existingNames);
+  if (nameError) e.name = nameError;
   const owner = input.ownerPassphrase;
   const family = input.familyPassphrase;
   if (typeof owner !== 'string' || owner.length < MIN_PASSPHRASE_LENGTH) {

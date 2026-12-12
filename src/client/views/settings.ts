@@ -3,6 +3,7 @@ import { buildForm, h, infoTip, showErrors } from '../dom.js';
 import { CURRENCIES, type Currency, type RateUpdateStatus } from '../../shared/types.js';
 import type { Ctx } from '../main.js';
 import { pageHeader } from './common.js';
+import { profilePanel } from './profile-settings.js';
 import { isChecklistHidden, setChecklistHidden } from './getting-started.js';
 import { gettingStarted } from '../../shared/getting-started.js';
 
@@ -94,7 +95,10 @@ export function renderSettings(ctx: Ctx): HTMLElement {
         h('h2', {}, 'Exchange rates ',
           infoTip('exchange rates', 'Used to add up items held in different currencies. They are fetched automatically when you sign in, and you can also type them in.')),
         autoPanel, ratesForm),
-      h('div', { className: 'panel' }, h('h2', {}, 'Preferences'), settingsForm),
+      h('div', {},
+        h('div', { className: 'panel' }, h('h2', {}, 'Preferences'), settingsForm),
+        profilePanel(ctx),
+      ),
     ),
   );
 }
