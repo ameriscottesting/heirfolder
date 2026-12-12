@@ -54,6 +54,7 @@ An ordered list of first things to do (`order`, `title`, `detail`, optional `con
 
 - `ownerName`, `reportingCurrency`, `reviewIntervalDays` (default 180), `rateMaxAgeDays` (default 30).
 - `rates`: how many GBP and COP one US dollar buys, plus the date the rates were taken. Totals are flagged when rates are older than `rateMaxAgeDays`.
+- Rates are fetched automatically when the owner signs in (see the README). Fetched rates are rounded half away from zero to 6 decimal places, and `asOf` is the service's own date for them (the oldest, if GBP and COP were published on different days). They replace the saved rates only when `asOf` is later.
 
 ## Referential rules
 

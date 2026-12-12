@@ -9,6 +9,7 @@ import type {
   GuideStep,
   GuideStepInput,
   NetWorthSummary,
+  RateUpdateStatus,
   Role,
   Settings,
   VaultData,
@@ -65,5 +66,7 @@ export const api = {
     id ? call<GuideStep>('PUT', `/api/guide-steps/${id}`, input) : call<GuideStep>('POST', '/api/guide-steps', input),
   deleteStep: (id: string) => call<void>('DELETE', `/api/guide-steps/${id}`),
   saveRates: (rates: ExchangeRates) => call<ExchangeRates>('PUT', '/api/rates', rates),
+  rateStatus: () => call<RateUpdateStatus | null>('GET', '/api/rates/status'),
+  refreshRates: () => call<{ status: RateUpdateStatus; rates: ExchangeRates }>('POST', '/api/rates/refresh'),
   saveSettings: (settings: Partial<Settings>) => call<Settings>('PUT', '/api/settings', settings),
 };

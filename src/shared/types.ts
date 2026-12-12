@@ -212,3 +212,22 @@ export interface NetWorthSummary {
   ratesStale: boolean;
   ratesAsOf: string;
 }
+
+/**
+ * What happened the last time Kinfolio tried to fetch exchange rates automatically
+ * (on owner sign-in, or from "Update rates now" in Settings).
+ * - never:   no attempt yet since the app started.
+ * - updated: newer rates were fetched and saved.
+ * - current: the service's rates were not newer than the saved ones, so nothing changed.
+ * - failed:  the fetch failed; the saved rates were kept.
+ * - off:     automatic rates are turned off (KINFOLIO_RATES_URL=off).
+ */
+export interface RateUpdateStatus {
+  state: 'never' | 'updated' | 'current' | 'failed' | 'off';
+  /** When the last attempt finished (ISO date-time), or null. */
+  checkedAt: string | null;
+  /** The rate service's host name, e.g. "api.frankfurter.dev", or null when off. */
+  source: string | null;
+  /** A plain-language explanation, shown in Settings. */
+  message: string;
+}

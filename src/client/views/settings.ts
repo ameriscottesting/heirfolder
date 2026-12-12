@@ -1,6 +1,6 @@
 import { api, ApiError } from '../api.js';
 import { buildForm, h, showErrors } from '../dom.js';
-import { CURRENCIES, type Currency } from '../../shared/types.js';
+import { CURRENCIES, type Currency, type RateUpdateStatus } from '../../shared/types.js';
 import type { Ctx } from '../main.js';
 import { pageHeader } from './common.js';
 
@@ -21,6 +21,32 @@ export function renderSettings(ctx: Ctx): HTMLElement {
     } catch (err) {
       if (err instanceof ApiError) showErrors(el, err.message, err.fields);
       else showErrors(el, 'Could not save.');
+    }
+  });
+
+  // Automatic rates: what happened last time, plus a button to try again now.
+  const autoStatus = h('p', { 'data-testid': 'rates-auto-status', 'aria-live': 'polite' }, 'Checking automatic updates…');
+  const refreshButton = h('button', { type: 'button' }, 'Update rates now');
+  const autoPanel = h('div', { className: 'notice rate-auto', 'data-testid': 'rates-auto' }, autoStatus, refreshButton);
+  const showStatus = (status: RateUpdateStatus | null) => {
+    autoPanel.className = status?.state === 'failed' ? 'notice rate-auto warning' : 'notice rate-auto';
+    autoStatus.textContent = status ? status.message : 'Automatic exchange rates are not available.';
+    refreshButton.hidden = !status || status.state === 'off';
+  };
+  api.rateStatus().then(showStatus, () => showStatus(null));
+  refreshButton.addEventListener('click', async () => {
+    refreshButton.disabled = true;
+    refreshButton.textContent = 'Updating…';
+    try {
+      const { status } = await api.refreshRates();
+      const flash = { updated: 'Exchange rates updated.', current: 'Exchange rates are already up to date.' }[
+        status.state as 'updated' | 'current'
+      ] ?? "Couldn't update exchange rates.";
+      ctx.go('#/settings', flash);
+    } catch {
+      autoStatus.textContent = "Couldn't update exchange rates.";
+      refreshButton.disabled = false;
+      refreshButton.textContent = 'Update rates now';
     }
   });
 
@@ -47,7 +73,7 @@ export function renderSettings(ctx: Ctx): HTMLElement {
   return h('section', {},
     pageHeader('Settings'),
     h('div', { className: 'two-col' },
-      h('div', { className: 'panel' }, h('h2', {}, 'Exchange rates'), ratesForm),
+      h('div', { className: 'panel' }, h('h2', {}, 'Exchange rates'), autoPanel, ratesForm),
       h('div', { className: 'panel' }, h('h2', {}, 'Preferences'), settingsForm),
     ),
   );

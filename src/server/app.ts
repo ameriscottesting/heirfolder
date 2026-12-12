@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { extname, join, normalize, resolve } from 'node:path';
 import { WrongPassphraseError } from './crypto.js';
+import type { RateUpdater } from './rate-updater.js';
 import { VaultStore } from './vault-store.js';
 import { parseRate } from '../shared/money.js';
 import { summarise } from '../shared/summary.js';
@@ -20,6 +21,8 @@ export interface AppOptions {
   publicDir: string;
   /** Returns today's date as YYYY-MM-DD. Injectable so tests can control the clock. */
   today: () => string;
+  /** Fetches exchange rates when the owner signs in. Optional, so the app also runs without it. */
+  rateUpdater?: RateUpdater;
 }
 
 class HttpError extends Error {
@@ -183,7 +186,7 @@ function buildSpecs(today: () => string): Record<string, CollectionSpec> {
   };
 }
 
-export function createApp({ store, publicDir, today }: AppOptions): Server {
+export function createApp({ store, publicDir, today, rateUpdater }: AppOptions): Server {
   const specs = buildSpecs(today);
   const root = resolve(publicDir);
 
@@ -222,6 +225,9 @@ export function createApp({ store, publicDir, today }: AppOptions): Server {
         if (typeof passphrase !== 'string' || passphrase === '') throw new HttpError(400, 'Passphrase is required');
         try {
           const { token, role } = store.signIn(passphrase);
+          // Refresh exchange rates before the owner's first screen loads. This waits at most the
+          // configured timeout and never fails the sign-in: on any problem the saved rates are kept.
+          if (role === 'owner' && rateUpdater) await rateUpdater.update();
           res.setHeader('Set-Cookie', `${COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/`);
           return sendJson(res, 200, { role, ownerName: store.read().settings.ownerName, today: today() });
         } catch (err) {
@@ -249,6 +255,18 @@ export function createApp({ store, publicDir, today }: AppOptions): Server {
     if (path === '/api/summary' && method === 'GET') {
       requireRole(req);
       return sendJson(res, 200, summarise(store.read(), today()));
+    }
+
+    if (path === '/api/rates/status' && method === 'GET') {
+      requireRole(req, 'owner');
+      return sendJson(res, 200, rateUpdater?.status() ?? null);
+    }
+
+    if (path === '/api/rates/refresh' && method === 'POST') {
+      requireRole(req, 'owner');
+      if (!rateUpdater) throw new HttpError(404, 'Automatic exchange rates are not available');
+      const status = await rateUpdater.update();
+      return sendJson(res, 200, { status, rates: store.read().rates });
     }
 
     if (path === '/api/rates' && method === 'PUT') {

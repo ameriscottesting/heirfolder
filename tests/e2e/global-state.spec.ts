@@ -1,6 +1,8 @@
 import { request as apiRequest, type APIRequestContext } from '@playwright/test';
 import { test, expect } from '../fixtures';
-import { BASE_URL, STORAGE_STATE } from '../support/constants';
+import { LoginPage, SettingsPage } from '../pages';
+import { BASE_URL, FAKE_RATES_ORIGIN, PASSPHRASES, STORAGE_STATE } from '../support/constants';
+import { frankfurterRows, type RateScenario } from '../support/fake-rates-server';
 
 /**
  * These tests change settings every other test relies on, so they run last, one at a
@@ -55,4 +57,127 @@ test('switching the reporting currency to pounds converts every total', async ({
   await overview.goto();
   await expect(overview.netWorth).toContainText('£');
   await expect(page.getByText('All values in GBP')).toBeVisible();
+});
+
+/**
+ * Automatic exchange rates. The server fetches from an offline fake of the rate service
+ * (tests/support/fake-rates-server.ts); each test tells the fake what to answer.
+ */
+test.describe('automatic exchange rates', () => {
+  const SEEDED = { asOf: '2026-11-28', usdTo: { USD: '1', GBP: '0.79', COP: '4000' } };
+  const fresh = { status: 200, body: frankfurterRows('2026-11-30', 0.7421, 3876.123456789) };
+  let fakeRates: APIRequestContext;
+
+  const answer = async (scenario: RateScenario) =>
+    expect((await fakeRates.put('/__scenario', { data: scenario })).ok()).toBeTruthy();
+  const hits = async (): Promise<number> => (await (await fakeRates.get('/__hits')).json()).hits;
+
+  test.beforeAll(async () => {
+    fakeRates = await apiRequest.newContext({ baseURL: FAKE_RATES_ORIGIN });
+  });
+  test.beforeEach(async () => {
+    expect((await owner.put('/api/rates', { data: SEEDED })).ok()).toBeTruthy();
+  });
+  test.afterAll(async () => {
+    await fakeRates.delete('/__scenario');
+    await fakeRates.dispose();
+  });
+
+  test('signing in as the owner fetches newer rates', async ({ browser }) => {
+    await answer(fresh);
+    // A brand-new browser with no session, so the real sign-in runs.
+    const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+    const page = await context.newPage();
+    const login = new LoginPage(page);
+    await login.goto();
+    await login.unlock(PASSPHRASES.owner);
+    await expect(page.getByText('using exchange rates from 2026-11-30')).toBeVisible();
+
+    const settings = new SettingsPage(page);
+    await settings.goto();
+    await expect(settings.gbpRate).toHaveValue('0.7421');
+    await expect(settings.copRate).toHaveValue('3876.123457'); // rounded to 6 places
+    await expect(settings.ratesAsOf).toHaveValue('2026-11-30');
+    await expect(settings.autoRatesStatus).toHaveText(`Updated from ${new URL(FAKE_RATES_ORIGIN).host} with rates from 2026-11-30.`);
+    await context.close();
+  });
+
+  test('sign-in still works when the rate service is down, and keeps the saved rates', async ({ browser }) => {
+    await answer({ status: 503, body: { message: 'maintenance' } });
+    const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+    const page = await context.newPage();
+    const login = new LoginPage(page);
+    await login.goto();
+    await login.unlock(PASSPHRASES.owner);
+    await expect(page.getByText('using exchange rates from 2026-11-28')).toBeVisible();
+
+    const settings = new SettingsPage(page);
+    await settings.goto();
+    await expect(settings.gbpRate).toHaveValue('0.79');
+    await expect(settings.autoRates).toHaveClass(/warning/);
+    await expect(settings.autoRatesStatus).toContainText("Couldn't update rates: The rate service answered with an error (HTTP 503)");
+    await expect(settings.autoRatesStatus).toContainText('saved rates from 2026-11-28 are still in use');
+    await context.close();
+  });
+
+  test('a slow rate service does not hold up sign-in for long', async ({ browser }) => {
+    await answer({ ...fresh, delayMs: 10_000 });
+    const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+    const page = await context.newPage();
+    const login = new LoginPage(page);
+    await login.goto();
+    const started = Date.now();
+    await login.unlock(PASSPHRASES.owner);
+    await expect(page.getByTestId('role-badge')).toHaveText('Owner');
+    expect(Date.now() - started).toBeLessThan(8_000); // the test server gives up after 2 seconds
+    await expect(page.getByText('using exchange rates from 2026-11-28')).toBeVisible();
+    await context.close();
+  });
+
+  test('"Update rates now" fetches on demand', async ({ settings, page }) => {
+    await answer(fresh);
+    await settings.goto();
+    await settings.updateRatesNow.click();
+    await expect(page.getByRole('status')).toHaveText('Exchange rates updated.');
+    await expect(settings.gbpRate).toHaveValue('0.7421');
+
+    await settings.updateRatesNow.click();
+    await expect(page.getByRole('status')).toHaveText('Exchange rates are already up to date.');
+  });
+
+  test('API: refresh reports each outcome and never overwrites with older or bad data', async () => {
+    await answer(fresh);
+    let res = await owner.post('/api/rates/refresh');
+    expect(res.status()).toBe(200);
+    expect(await res.json()).toMatchObject({
+      status: { state: 'updated' },
+      rates: { asOf: '2026-11-30', usdTo: { USD: '1', GBP: '0.7421', COP: '3876.123457' } },
+    });
+
+    // Rates typed in by hand for a later date win over the service's.
+    expect((await owner.put('/api/rates', { data: { ...SEEDED, asOf: '2026-12-01' } })).ok()).toBeTruthy();
+    res = await owner.post('/api/rates/refresh');
+    expect(await res.json()).toMatchObject({ status: { state: 'current' }, rates: { asOf: '2026-12-01', usdTo: SEEDED.usdTo } });
+
+    await answer({ status: 200, body: frankfurterRows('2026-12-02', 0.7, 3800) }); // after the server's "today"
+    res = await owner.post('/api/rates/refresh');
+    expect((await res.json()).status).toMatchObject({ state: 'failed', message: expect.stringContaining('in the future') });
+
+    await answer({ status: 200, body: [{ date: '2026-11-30', base: 'USD', quote: 'GBP', rate: 0.74 }] });
+    res = await owner.post('/api/rates/refresh');
+    expect((await res.json()).status).toMatchObject({ state: 'failed', message: expect.stringContaining("didn't include COP") });
+
+    const status = await (await owner.get('/api/rates/status')).json();
+    expect(status).toMatchObject({ state: 'failed', source: new URL(FAKE_RATES_ORIGIN).host });
+    expect((await (await owner.get('/api/vault')).json()).rates.asOf).toBe('2026-12-01');
+  });
+
+  test('signing in as family does not fetch rates', async () => {
+    const family = await apiRequest.newContext({ baseURL: BASE_URL });
+    const before = await hits();
+    expect((await family.post('/api/session', { data: { passphrase: PASSPHRASES.family } })).ok()).toBeTruthy();
+    expect(await hits()).toBe(before);
+    await family.delete('/api/session');
+    await family.dispose();
+  });
 });

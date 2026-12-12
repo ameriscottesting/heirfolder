@@ -45,8 +45,9 @@ The biggest risk in a parallel suite is tests interfering with each other. The r
 2. **Every name is unique** (`uid()` in the factories), so parallel tests never match each other's rows.
 3. **Set-up goes through the API, not the UI.** The `ownerApi` / `seed` fixtures create what a test needs in milliseconds and **delete it automatically** after the test, even if the test fails.
 4. **Shared settings are isolated** in the `global-state` project (see above).
-5. **The clock is frozen.** The server runs with `KINFOLIO_TODAY=2026-12-01`, so "needs review" and "stale rates" behave the same every day of the year.
-6. **Where exact values can't be pinned down** (the live summary while other tests add items), tests check invariants instead. For example, net worth must always equal assets minus debts, and per-country totals must add up to the overall totals.
+5. **No test touches the internet.** The server fetches exchange rates from an offline fake of the rate service (`tests/support/fake-rates-server.ts`), started by Playwright next to the app. By default it serves rates older than the demo vault's, so sign-ins never move the baseline figures. Tests that need another answer (newer rates, HTTP 503, a 10-second delay, missing COP) set it through the fake's `/__scenario` endpoint, in the serial `global-state` project.
+6. **The clock is frozen.** The server runs with `KINFOLIO_TODAY=2026-12-01`, so "needs review" and "stale rates" behave the same every day of the year.
+7. **Where exact values can't be pinned down** (the live summary while other tests add items), tests check invariants instead. For example, net worth must always equal assets minus debts, and per-country totals must add up to the overall totals.
 
 ## What's covered, by risk
 

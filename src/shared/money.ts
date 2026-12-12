@@ -36,6 +36,27 @@ export function parseRate(rate: string): bigint {
   return scaled;
 }
 
+/**
+ * Turn a rate a rate service sent as a JSON number (e.g. 0.790123456 or 4012.5) into the
+ * decimal string the vault stores, rounded half away from zero to the 6 decimal places
+ * parseRate accepts. Works on the number's shortest decimal form, not on float maths.
+ */
+export function toRateString(value: number): string {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+    throw new RangeError(`Invalid exchange rate: ${String(value)}`);
+  }
+  // Very small numbers print as "5e-7"; spell them out (12 places is plenty to round to 6).
+  const text = /e-/.test(String(value)) ? value.toFixed(12) : String(value);
+  if (!/^\d+(\.\d+)?$/.test(text)) throw new RangeError(`Exchange rate is too large: ${text}`);
+  const [whole, frac = ''] = text.split('.');
+  const digits = BigInt(whole + frac);
+  const scaled = divRound(digits * RATE_SCALE, 10n ** BigInt(frac.length));
+  if (scaled === 0n) throw new RangeError(`Exchange rate rounds to zero: ${text}`);
+  const intPart = scaled / RATE_SCALE;
+  const fracPart = String(scaled % RATE_SCALE).padStart(RATE_SCALE_DIGITS, '0').replace(/0+$/, '');
+  return fracPart ? `${intPart}.${fracPart}` : String(intPart);
+}
+
 /** Convert an amount in minor units from one currency to another. */
 export function convertMinor(amountMinor: number, from: Currency, to: Currency, rates: ExchangeRates): number {
   if (!Number.isSafeInteger(amountMinor)) throw new RangeError('Amount must be a whole number of minor units');
