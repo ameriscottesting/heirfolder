@@ -22,6 +22,7 @@ test.describe('Family (read-only) access', () => {
     ['POST', '/api/guide-steps', () => ({ order: 9, title: 'x', detail: '', contactId: null })],
     ['PUT', '/api/rates', () => ({ asOf: '2026-11-30', usdTo: { USD: '1', GBP: '0.5', COP: '1' } })],
     ['PUT', '/api/settings', () => ({ ownerName: 'Someone else' })],
+    ['POST', '/api/rates/refresh', () => ({})],
   ];
 
   for (const [method, path, body] of writes) {
@@ -38,4 +39,9 @@ test.describe('Family (read-only) access', () => {
         .toEqual(before.assets.find((a: { id: string }) => a.id === SEED.ukFlat));
     });
   }
+
+  test('cannot see the automatic exchange rate status', async ({ family }) => {
+    const res = await family.get('/api/rates/status');
+    expect(res.status()).toBe(403);
+  });
 });

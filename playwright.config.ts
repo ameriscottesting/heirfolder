@@ -1,5 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
-import { BASE_URL, PORT, STORAGE_STATE, TEST_TODAY } from './tests/support/constants';
+import { BASE_URL, FAKE_RATES_ORIGIN, FAKE_RATES_PORT, FAKE_RATES_URL, PORT, STORAGE_STATE, TEST_TODAY } from './tests/support/constants';
 
 /**
  * Test projects run in this order:
@@ -66,13 +66,29 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'], storageState: authed('owner') },
     },
   ],
-  webServer: {
-    // A fresh vault of fictional demo data for every run.
-    command: `npx tsx scripts/vault-demo.ts ${VAULT} && npx tsx src/server/index.ts`,
-    url: `${BASE_URL}/api/health`,
-    // Set PW_REUSE_SERVER=1 to run against a server you started yourself (handy for debugging).
-    reuseExistingServer: !!process.env.PW_REUSE_SERVER,
-    timeout: 60_000,
-    env: { PORT: String(PORT), KINFOLIO_VAULT: VAULT, KINFOLIO_TODAY: TEST_TODAY },
-  },
+  webServer: [
+    {
+      // An offline fake of the exchange rate service, so no test touches the internet.
+      command: 'npx tsx tests/support/fake-rates-cli.ts',
+      url: `${FAKE_RATES_ORIGIN}/__hits`,
+      reuseExistingServer: !!process.env.PW_REUSE_SERVER,
+      timeout: 30_000,
+      env: { FAKE_RATES_PORT: String(FAKE_RATES_PORT) },
+    },
+    {
+      // A fresh vault of fictional demo data for every run.
+      command: `npx tsx scripts/vault-demo.ts ${VAULT} && npx tsx src/server/index.ts`,
+      url: `${BASE_URL}/api/health`,
+      // Set PW_REUSE_SERVER=1 to run against a server you started yourself (handy for debugging).
+      reuseExistingServer: !!process.env.PW_REUSE_SERVER,
+      timeout: 60_000,
+      env: {
+        PORT: String(PORT),
+        KINFOLIO_VAULT: VAULT,
+        KINFOLIO_TODAY: TEST_TODAY,
+        KINFOLIO_RATES_URL: FAKE_RATES_URL,
+        KINFOLIO_RATES_TIMEOUT_MS: '2000',
+      },
+    },
+  ],
 });

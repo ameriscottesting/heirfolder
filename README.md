@@ -5,7 +5,7 @@
 
 **An encrypted record of everything you own across the US, the UK and Colombia, with a plain-language guide for your family if something happens to you.**
 
-Kinfolio is also a showcase for a **Playwright + TypeScript test suite**: 89 unit tests, 73 API tests and cross-browser and mobile end-to-end tests, run in GitHub Actions on every push. The latest HTML report is published to GitHub Pages.
+Kinfolio is also a showcase for a **Playwright + TypeScript test suite**: 131 unit tests, 75 API tests and cross-browser and mobile end-to-end tests, run in GitHub Actions on every push. The latest HTML report is published to GitHub Pages.
 
 > Every name, number and institution in this repository is fictional demo data.
 
@@ -40,7 +40,7 @@ See **[docs/TEST-STRATEGY.md](docs/TEST-STRATEGY.md)** for the full strategy. Hi
 - **CI:** type-check, unit tests and a secret scan, then Chromium, Firefox and WebKit in parallel jobs. Reports are merged into one HTML report and published to GitHub Pages, with traces, screenshots and video on failure.
 
 ```bash
-npm run test:unit      # 89 unit tests, < 1 second
+npm run test:unit      # 131 unit tests, about 2 seconds
 npm run test:api       # API tests
 npm run test:e2e       # Chromium end-to-end tests
 npm run test:smoke     # @smoke-tagged tests only
@@ -73,6 +73,23 @@ npm start
 - **Write the family passphrase down** and keep it with your will or with your lawyer. If both passphrases are lost, the data cannot be recovered. That's the point of the encryption.
 - Store the last 4 digits of account numbers, never full numbers or passwords. The app rejects anything that looks like a full account number.
 - The server only listens on `localhost`. It's a personal tool, not something to put on the internet.
+
+## Exchange rates
+
+When the owner signs in, Kinfolio fetches current USD→GBP and USD→COP rates from
+[Frankfurter](https://frankfurter.dev): free, no API key, central-bank data (COP comes from Banco de la República).
+
+- Sign-in waits at most 5 seconds for it. If the service is down or sends something odd, sign-in still works, your saved rates are kept, and **Settings** says what went wrong. The usual "rates are out of date" warning appears once they pass the age you set.
+- Fetched rates only replace saved ones when they're for a later date, so rates you type in by hand aren't overwritten with older ones.
+- **Settings → Update rates now** fetches again on demand. You can still type rates in yourself.
+- Family sign-ins never fetch rates.
+
+| Setting | Default | |
+| --- | --- | --- |
+| `KINFOLIO_RATES_URL` | `https://api.frankfurter.dev/v2/rates?base=USD&quotes=GBP,COP` | Any service that returns Frankfurter v2 rows or a `{ base, date, rates }` object, for example `https://open.er-api.com/v6/latest/USD` ([ExchangeRate-API](https://www.exchangerate-api.com/docs/free), which asks for a credit link). Set to `off` to turn automatic rates off. |
+| `KINFOLIO_RATES_TIMEOUT_MS` | `5000` | How long sign-in waits for the rate service. |
+
+The only thing sent to the rate service is that URL. No vault data ever leaves your computer.
 
 ## How the data is protected
 

@@ -14,3 +14,8 @@ export const STORAGE_STATE = {
   owner: '.auth/owner.json',
   family: '.auth/family.json',
 } as const;
+
+/** The offline fake exchange rate service the test server fetches from (tests/support/fake-rates-server.ts). */
+export const FAKE_RATES_PORT = 4398;
+export const FAKE_RATES_ORIGIN = `http://127.0.0.1:${FAKE_RATES_PORT}`;
+export const FAKE_RATES_URL = `${FAKE_RATES_ORIGIN}/v2/rates?base=USD&quotes=GBP,COP`;

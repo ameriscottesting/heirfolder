@@ -82,6 +82,7 @@ button:disabled { opacity: 0.6; cursor: progress; }
 
 .notice { background: var(--accent-soft); border-radius: 8px; padding: 0.75rem 1rem; margin-bottom: 1rem; }
 .notice.warning { background: var(--warn-soft); color: #5a3b00; }
+.rate-auto p { margin: 0 0 0.5rem; }
 .flash { background: #e6f4ea; color: #1e5631; border-radius: 8px; padding: 0.6rem 1rem; margin-bottom: 1rem; font-weight: 500; }
 
 /* Tables */
