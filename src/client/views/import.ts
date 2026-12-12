@@ -147,7 +147,7 @@ export function renderImport(ctx: Ctx, kind: ImportKind): HTMLElement {
           r.errors.map((e) => `${e.column}: ${e.message}`).join(' ')))),
         h('div', { className: 'actions' },
           h('a', { href: url, download: file, className: 'button' }, 'Download the skipped rows (CSV)'),
-          h('a', { href: view.back, className: 'button primary' }, `Go to ${view.backLabel.replace(/^All /, '')}`),
+          h('a', { href: view.back, className: 'button primary' }, `Go to ${view.backLabel.replace(/^All (.)/, (_, c: string) => c.toUpperCase())}`),
         ),
       ),
     );
