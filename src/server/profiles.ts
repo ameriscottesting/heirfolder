@@ -1,9 +1,17 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { DEFAULT_KDF, openSlot, type KdfParams, type VaultFile } from './crypto.js';
+import { DEFAULT_KDF, openSlot, WrongPassphraseError, type KdfParams, type VaultFile } from './crypto.js';
 import { DEMO_PASSPHRASES } from './demo-data.js';
 import { VaultStore } from './vault-store.js';
-import { profileSlug, validateNewProfile, type NewProfileInput, type ProfileInfo } from '../shared/profiles.js';
+import {
+  confirmsName,
+  profileSlug,
+  validateNewProfile,
+  validateProfileName,
+  type DeleteProfileInput,
+  type NewProfileInput,
+  type ProfileInfo,
+} from '../shared/profiles.js';
 import type { FieldErrors } from '../shared/validation.js';
 import type { Role, VaultData } from '../shared/types.js';
 
@@ -45,6 +53,12 @@ export class ProfileValidationError extends Error {
 }
 
 export class TooManyProfilesError extends Error {}
+
+export class ProfileNotFoundError extends Error {
+  constructor() {
+    super('That profile does not exist');
+  }
+}
 
 export interface ProfileRegistryOptions {
   kdf?: KdfParams;
@@ -174,6 +188,54 @@ export class ProfileRegistry {
     );
     this.save([...profiles, entry]);
     return { id, name };
+  }
+
+  /**
+   * Change the name on a profile's tile. Its id and vault file stay the same, so nothing
+   * else moves and sessions carry on. Throws ProfileValidationError or ProfileNotFoundError.
+   */
+  rename(id: string, newName: unknown): ProfileInfo {
+    const profiles = this.load();
+    const entry = profiles.find((p) => p.id === id);
+    if (!entry) throw new ProfileNotFoundError();
+    const error = validateProfileName(newName, profiles.filter((p) => p.id !== id).map((p) => p.name));
+    if (error) throw new ProfileValidationError({ name: error });
+    entry.name = (newName as string).trim();
+    this.save(profiles);
+    return { id: entry.id, name: entry.name };
+  }
+
+  /**
+   * Delete a profile and its vault file, for good. Needs the owner passphrase (the family one is
+   * refused) and the profile's name typed out. Every session on the profile ends.
+   * Throws ProfileValidationError (with field errors) or ProfileNotFoundError.
+   */
+  delete(id: string, input: Partial<Record<keyof DeleteProfileInput, unknown>>): void {
+    const profiles = this.load();
+    const entry = profiles.find((p) => p.id === id);
+    const store = this.store(id);
+    if (!entry || !store) throw new ProfileNotFoundError();
+    const errors: FieldErrors = {};
+    if (!confirmsName(input.confirmName, entry.name)) errors.confirmName = `Type ${entry.name} to confirm`;
+    const passphrase = typeof input.ownerPassphrase === 'string' ? input.ownerPassphrase : '';
+    if (!passphrase) errors.ownerPassphrase = 'Enter your passphrase';
+    else {
+      try {
+        if (store.roleFor(passphrase) !== 'owner') errors.ownerPassphrase = 'Only the owner passphrase can delete a profile';
+      } catch (err) {
+        if (!(err instanceof WrongPassphraseError)) throw err;
+        errors.ownerPassphrase = 'That passphrase is not correct';
+      }
+    }
+    if (Object.keys(errors).length) throw new ProfileValidationError(errors);
+
+    store.close();
+    this.stores.delete(id);
+    // Take it off the list first: a crash in between then leaves an unlisted file, never a tile
+    // that opens nothing.
+    this.save(profiles.filter((p) => p.id !== id));
+    rmSync(join(this.dir, entry.file), { force: true });
+    rmSync(join(this.dir, `${entry.file}.tmp`), { force: true });
   }
 
   /**

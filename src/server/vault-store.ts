@@ -79,6 +79,22 @@ export class VaultStore {
     }
   }
 
+  /**
+   * Which role a passphrase opens, without starting a session. Used to re-check the owner's
+   * passphrase before something that can't be undone. Throws WrongPassphraseError.
+   */
+  roleFor(passphrase: string): Role {
+    const { role, dataKey } = openSlot(this.load(), passphrase);
+    dataKey.fill(0);
+    return role;
+  }
+
+  /** End every session and forget the decrypted data, e.g. before the vault file is deleted. */
+  close(): void {
+    for (const token of [...this.sessions.keys()]) this.signOut(token);
+    this.file = null;
+  }
+
   read(): VaultData {
     if (!this.data) throw new Error('Vault is locked');
     return this.data;

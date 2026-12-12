@@ -14,7 +14,7 @@ import type {
   Settings,
   VaultData,
 } from '../shared/types.js';
-import type { NewProfileInput, ProfileInfo } from '../shared/profiles.js';
+import type { DeleteProfileInput, NewProfileInput, ProfileInfo } from '../shared/profiles.js';
 import type { ImportKind, ImportPreview } from '../shared/import.js';
 
 export class ApiError extends Error {
@@ -54,6 +54,9 @@ export interface SessionInfo {
 export const api = {
   profiles: () => call<ProfileInfo[]>('GET', '/api/profiles'),
   createProfile: (input: NewProfileInput) => call<ProfileInfo>('POST', '/api/profiles', input),
+  renameProfile: (id: string, name: string) => call<ProfileInfo>('PATCH', `/api/profiles/${encodeURIComponent(id)}`, { name }),
+  deleteProfile: (id: string, input: DeleteProfileInput) =>
+    call<void>('DELETE', `/api/profiles/${encodeURIComponent(id)}`, input),
   signIn: (profileId: string, passphrase: string) => call<SessionInfo>('POST', '/api/session', { profileId, passphrase }),
   session: () => call<SessionInfo>('GET', '/api/session'),
   signOut: () => call<void>('DELETE', '/api/session'),

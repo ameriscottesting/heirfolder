@@ -244,3 +244,8 @@ input[type="file"] { font: inherit; }
 @media print {
   .tip, .getting-started, .empty-state .actions { display: none !important; }
 }
+
+/* Profile settings: delete is tucked behind a second step */
+.danger-zone { margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
+.danger-zone h3 { color: var(--danger); }
+.danger-zone-confirm { margin-top: 0.75rem; }

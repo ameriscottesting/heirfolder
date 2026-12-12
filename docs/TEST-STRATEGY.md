@@ -6,9 +6,9 @@ The goal is to be confident that **the numbers are right, the data stays private
 
 | Layer | Tool | What it proves | Count | Speed |
 |---|---|---|---|---|
-| Unit | `node:test` via `tsx` | Money maths, rounding, currency conversion, net-worth rules, date boundaries, encryption, validation, profiles, the no-vault check, CSV parsing and import rules, the getting-started checklist | 332 | < 1 s |
-| API | Playwright `request` | Auth, profiles, role permissions, every validation rule, referential integrity, security headers, malformed input, spreadsheet import | 134 | seconds |
-| End to end | Playwright + page objects | Real user journeys in real browsers, as owner and as family, on desktop and mobile | 67 per desktop browser, 12 on mobile, plus 15 setup/baseline/settings tests | ~30 s for the Chromium run |
+| Unit | `node:test` via `tsx` | Money maths, rounding, currency conversion, net-worth rules, date boundaries, encryption, validation, profiles, the no-vault check, CSV parsing and import rules, the getting-started checklist, profile rename and delete | 357 | < 1 s |
+| API | Playwright `request` | Auth, profiles, role permissions, every validation rule, referential integrity, security headers, malformed input, spreadsheet import, renaming and deleting profiles | 145 | seconds |
+| End to end | Playwright + page objects | Real user journeys in real browsers, as owner and as family, on desktop and mobile | 73 per desktop browser, 12 on mobile, plus 15 setup/baseline/settings tests | ~30 s for the Chromium run |
 
 The pyramid is deliberate. Exact arithmetic (for example, "COP 650,000,000 at 4,000 is exactly $162,500.00") is tested where it's cheap and precise, in unit tests. The UI tests check that journeys work and that the right numbers reach the screen. They don't re-test every rounding rule through a browser.
 
@@ -46,7 +46,7 @@ The biggest risk in a parallel suite is tests interfering with each other. The r
 3. **Set-up goes through the API, not the UI.** The `ownerApi` / `seed` fixtures create what a test needs in milliseconds and **delete it automatically** after the test, even if the test fails.
 4. **Shared settings are isolated** in the `global-state` project (see above).
 5. **No test touches the internet.** The server fetches exchange rates from an offline fake of the rate service (`tests/support/fake-rates-server.ts`), started by Playwright next to the app. By default it serves rates older than the demo vault's, so sign-ins never move the baseline figures. Tests that need another answer (newer rates, HTTP 503, a 10-second delay, missing COP) set it through the fake's `/__scenario` endpoint, in the serial `global-state` project.
-6. **Profiles can't be deleted, so tests never share one.** Each test that needs a profile creates its own with a unique name. The `freshProfile` fixture does this for tests about what a first-time user sees: it creates an empty profile through the API and signs the test's own browser in to it (those tests start signed out, because signing a browser in to another profile ends the session it had). The test data folder (`.tmp/test-data`) is emptied and re-seeded with only the Demo profile at the start of every run.
+6. **Tests never share a profile.** Each test that needs one creates its own with a unique name through the `tempProfiles` fixture, which deletes it again afterwards (vault and all), signing in on its own request context so it never disturbs the test's session. The `freshProfile` fixture builds on it for tests about what a first-time user sees: it creates an empty profile and signs the test's own browser in to it (those tests start signed out, because signing a browser in to another profile ends the session it had). The test data folder (`.tmp/test-data`) is emptied and re-seeded with only the Demo profile at the start of every run.
 7. **The clock is frozen.** The server runs with `KINFOLIO_TODAY=2026-12-01`, so "needs review" and "stale rates" behave the same every day of the year.
 8. **Where exact values can't be pinned down** (the live summary while other tests add items), tests check invariants instead. For example, net worth must always equal assets minus debts, and per-country totals must add up to the overall totals.
 
@@ -65,6 +65,7 @@ The biggest risk in a parallel suite is tests interfering with each other. The r
 - Encryption: no plaintext on disk, tamper detection, key-slot swapping can't escalate family to owner, Unicode passphrase normalisation.
 - Mass assignment and `__proto__` injection are ignored. Path traversal can't read source files. User text can't inject HTML (XSS test).
 - Profiles: one profile's passphrases never open another, a session only sees its own profile's data, changes don't leak across profiles, signing in to a second profile ends the first session in that browser, and unknown or path-like profile ids are refused.
+- Renaming and deleting a profile: only its owner, signed in to that same profile (family, signed-out users and other profiles' owners are refused, table-driven). Delete also needs the owner passphrase typed again and the profile's name; every refusal is checked to delete nothing and leave the session working. A successful delete removes the vault file and ends every session on it, including family's in another browser.
 - Requests addressed to any host other than localhost are refused (a guard against DNS rebinding, since creating a profile needs no sign-in).
 - CI fails if a vault or profile list is ever committed, by file name or by content (`npm run check:vaults`, unit tested in `vault-guard.test.ts`), and gitleaks scans every commit.
 

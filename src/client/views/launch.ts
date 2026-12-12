@@ -38,7 +38,7 @@ function asPassword(form: HTMLFormElement, name: string, autocomplete: string): 
   input.setAttribute('autocomplete', autocomplete);
 }
 
-export async function renderLaunch(app: HTMLElement, onSignedIn: SignedIn): Promise<void> {
+export async function renderLaunch(app: HTMLElement, onSignedIn: SignedIn, notice = ''): Promise<void> {
   document.title = 'Kinfolio';
   let profiles: ProfileInfo[];
   try {
@@ -47,15 +47,21 @@ export async function renderLaunch(app: HTMLElement, onSignedIn: SignedIn): Prom
     mount(app, card(h('p', { role: 'alert' }, 'Could not reach Kinfolio. Is it still running?')));
     return;
   }
-  if (profiles.length === 0) return renderCreateProfile(app, onSignedIn, profiles);
-  renderPicker(app, onSignedIn, profiles);
+  if (profiles.length === 0) return renderCreateProfile(app, onSignedIn, profiles, notice);
+  renderPicker(app, onSignedIn, profiles, notice);
 }
 
-function renderPicker(app: HTMLElement, onSignedIn: SignedIn, profiles: ProfileInfo[]): void {
+/** A one-off message at the top of the launch screen, e.g. "Deleted the profile Sam." */
+function noticeBox(notice: string): Node | null {
+  return notice ? h('p', { className: 'flash', role: 'status' }, notice) : null;
+}
+
+function renderPicker(app: HTMLElement, onSignedIn: SignedIn, profiles: ProfileInfo[], notice = ''): void {
   document.title = 'Choose a profile · Kinfolio';
   mount(
     app,
     card(
+      noticeBox(notice),
       h('p', { className: 'muted' }, 'An encrypted record of everything you own, and what to do with it.'),
       h('h2', { id: 'profiles-heading' }, 'Whose Kinfolio are you opening?'),
       h('ul', { className: 'profile-tiles', 'aria-labelledby': 'profiles-heading' },
@@ -120,7 +126,7 @@ function renderUnlock(app: HTMLElement, onSignedIn: SignedIn, profiles: ProfileI
   form.querySelector('input')!.focus();
 }
 
-function renderCreateProfile(app: HTMLElement, onSignedIn: SignedIn, profiles: ProfileInfo[]): void {
+function renderCreateProfile(app: HTMLElement, onSignedIn: SignedIn, profiles: ProfileInfo[], notice = ''): void {
   const first = profiles.length === 0;
   document.title = `${first ? 'Create your profile' : 'Add a profile'} · Kinfolio`;
   const form = buildForm(
@@ -171,6 +177,7 @@ function renderCreateProfile(app: HTMLElement, onSignedIn: SignedIn, profiles: P
   mount(
     app,
     card(
+      noticeBox(notice),
       h('h2', {}, first ? 'Create your profile' : 'Add a profile'),
       h('p', { className: 'muted small' },
         'Each profile has its own encrypted vault on this computer. If both passphrases are lost, the data cannot be recovered.'),

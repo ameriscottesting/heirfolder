@@ -4,7 +4,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { extname, join, normalize, resolve } from 'node:path';
 import { WrongPassphraseError } from './crypto.js';
 import { buildEmptyVault } from './empty-vault.js';
-import { ProfileRegistry, ProfileValidationError, TooManyProfilesError } from './profiles.js';
+import { ProfileNotFoundError, ProfileRegistry, ProfileValidationError, TooManyProfilesError } from './profiles.js';
 import type { RateUpdater } from './rate-updater.js';
 import type { VaultStore } from './vault-store.js';
 import { buildTemplateCsv, isImportKind, planImport, previewImport, templateFileName } from '../shared/import.js';
@@ -269,6 +269,24 @@ export function createApp({ profiles, publicDir, today, rateUpdaterFor }: AppOpt
           throw err;
         }
       }
+    }
+
+    // Renaming or deleting a profile: only its owner, signed in to that same profile.
+    if (segments[0] === 'profiles' && segments.length === 2 && (method === 'PATCH' || method === 'DELETE')) {
+      const id = segments[1];
+      const session = requireRole(req, 'owner');
+      if (session.profileId !== id) throw new HttpError(403, 'You can only change the profile you have open');
+      const body = await readJson(req);
+      try {
+        if (method === 'PATCH') return sendJson(res, 200, profiles.rename(id, body.name));
+        profiles.delete(id, { ownerPassphrase: body.ownerPassphrase, confirmName: body.confirmName });
+      } catch (err) {
+        if (err instanceof ProfileValidationError) throw new HttpError(422, err.message, err.fields);
+        if (err instanceof ProfileNotFoundError) throw new HttpError(404, err.message);
+        throw err;
+      }
+      res.setHeader('Set-Cookie', `${COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0`);
+      return sendJson(res, 204, undefined);
     }
 
     if (path === '/api/session') {

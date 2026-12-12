@@ -1,8 +1,8 @@
 import { expect, test as base, request as playwrightRequest } from '@playwright/test';
-import { buildProfile } from '../data/factories';
 import { KinfolioApi } from '../support/api-client';
 import { BASE_URL, STORAGE_STATE } from '../support/constants';
-import { AppShell, GettingStartedPanel, AssetDetailPage, AssetFormPage, AssetListPage, GuidePage, ImportPage, LoginPage, NewProfilePage, OverviewPage, SettingsPage } from '../pages';
+import { TempProfiles } from '../support/temp-profiles';
+import { AppShell, GettingStartedPanel, ProfileSettingsPage, AssetDetailPage, AssetFormPage, AssetListPage, GuidePage, ImportPage, LoginPage, NewProfilePage, OverviewPage, SettingsPage } from '../pages';
 
 /** A brand-new, empty profile, created for one test. */
 export interface FreshProfile {
@@ -15,6 +15,8 @@ export interface FreshProfile {
 }
 
 interface Fixtures {
+  /** Creates profiles and deletes them, vault and all, after the test. */
+  tempProfiles: TempProfiles;
   /**
    * A new empty profile, for tests about what a first-time user sees. The test must start
    * signed out (`test.use({ storageState: NO_SESSION })`): signing this browser in to another
@@ -22,6 +24,7 @@ interface Fixtures {
    */
   freshProfile: FreshProfile;
   checklist: GettingStartedPanel;
+  profileSettings: ProfileSettingsPage;
   /** Owner-level API client for fast test setup. Anything it creates is deleted after the test. */
   ownerApi: KinfolioApi;
   shell: AppShell;
@@ -44,20 +47,24 @@ export const test = base.extend<Fixtures>({
     await api.cleanup();
     await context.dispose();
   },
-  freshProfile: async ({ page }, use) => {
-    const input = buildProfile();
-    const res = await page.request.post('/api/profiles', { data: input });
-    expect(res.status(), await res.text()).toBe(201);
-    const { id } = (await res.json()) as { id: string };
+  tempProfiles: async ({}, use) => {
+    const profiles = new TempProfiles();
+    await use(profiles);
+    await profiles.cleanup();
+  },
+  freshProfile: async ({ page, tempProfiles }, use) => {
+    const input = await tempProfiles.create();
+    const { id } = input;
     // page.request shares the browser's cookies, so this signs the page in too.
     const signIn = async (role: 'owner' | 'family') => {
       const passphrase = role === 'owner' ? input.ownerPassphrase : input.familyPassphrase;
       const session = await page.request.post('/api/session', { data: { profileId: id, passphrase } });
       expect(session.status(), await session.text()).toBe(200);
     };
-    await use({ ...input, id, signIn });
+    await use({ ...input, signIn });
   },
   checklist: async ({ page }, use) => use(new GettingStartedPanel(page)),
+  profileSettings: async ({ page }, use) => use(new ProfileSettingsPage(page)),
   shell: async ({ page }, use) => use(new AppShell(page)),
   loginPage: async ({ page }, use) => use(new LoginPage(page)),
   newProfile: async ({ page }, use) => use(new NewProfilePage(page)),
