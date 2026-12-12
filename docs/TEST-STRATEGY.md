@@ -6,8 +6,9 @@ The goal is to be confident that **the numbers are right, the data stays private
 
 | Layer | Tool | What it proves | Count | Speed |
 |---|---|---|---|---|
-| Unit | `node:test` via `tsx` | Money maths, rounding, currency conversion, net-worth rules, date boundaries, encryption, validation, profiles, the no-vault check, CSV parsing and import rules, the getting-started checklist, profile rename and delete, partial imports and guide-step import | 374 | < 1 s |
+| Unit | `node:test` via `tsx` | Money maths, rounding, currency conversion, net-worth rules, date boundaries, encryption, validation, profiles, the no-vault check, CSV parsing and import rules, the getting-started checklist, profile rename and delete, partial imports and guide-step import, the .exe launcher and how it serves files | 390 | < 1 s |
 | API | Playwright `request` | Auth, profiles, role permissions, every validation rule, referential integrity, security headers, malformed input, spreadsheet import, renaming and deleting profiles, importing only the ready rows | 156 | seconds |
+| Packaged app | Playwright, against the real executable | The single-file Windows app starts with an empty data folder, serves its embedded page, creates the first profile and keeps the vault next to the .exe | 4, on Windows in CI | ~1 min with the build |
 | End to end | Playwright + page objects | Real user journeys in real browsers, as owner and as family, on desktop and mobile | 78 per desktop browser, 12 on mobile, plus 15 setup/baseline/settings tests | ~30 s for the Chromium run |
 
 The pyramid is deliberate. Exact arithmetic (for example, "COP 650,000,000 at 4,000 is exactly $162,500.00") is tested where it's cheap and precise, in unit tests. The UI tests check that journeys work and that the right numbers reach the screen. They don't re-test every rounding rule through a browser.
@@ -77,6 +78,11 @@ The biggest risk in a parallel suite is tests interfering with each other. The r
 - Importing only the ready rows (`skipInvalid`): unit tests show all-or-nothing is still the default, only ready rows are planned, at least one is needed, and a debt secured on a row with problems is held back with it (and linked to the right new id when its row is fine). API tests check the response lists each skipped row with its problems, a fixed skipped row then imports on its own, an unreadable file is still refused as a whole, and family is still refused. End to end: skip a bad row, download it, check the CSV holds only that row with a "Problems" column, fix it and import it alone.
 - Guide steps: a table of refusals (blank step, duplicate, order 2.5 or 0, unknown or ambiguous contact, two contacts), automatic numbering after existing steps and earlier rows, and an end-to-end import that shows the steps in order on the guide with the contact's phone number. Every import page shows the recommended order, with the current page marked.
 - End to end: download the template, preview, fix and re-choose a file, import, and see a mortgage linked to its property. Import contacts, then an asset that names one. Import documents after fixing a row. Family can't reach any import page.
+
+**The Windows app doesn't work**
+- `npm run build:exe` bundles the server with esbuild and embeds the web page as assets in a copy of Node (single executable application). `tests/exe/` runs the same page objects against that executable with its own config (`playwright.exe.config.ts`): a new install opens on "Create your profile" with no demo profile, every page file comes from inside the .exe (and `..` can't climb out), the first profile's vault lands in the data folder, and both passphrases open it afterwards.
+- CI builds and tests it on `windows-latest` (`.github/workflows/release.yml`) for every pull request, and attaches it to a GitHub Release on a `v*` tag.
+- Unit tests cover the launcher's choices: data folder next to the .exe unless `KINFOLIO_DATA_DIR` says otherwise, port validation, how each system opens the browser, and safe file paths for embedded and on-disk files.
 
 **A first-time user gets lost**
 - The getting-started checklist is unit tested table-first (what counts as "how to claim" written: blank, only spaces, only on a closed item) and end to end: it starts at 0 of 5, ticks off things added through the API (not only through its own links), links straight to the first item still missing instructions, stays hidden after a reload once hidden, comes back from Settings, and never shows for family or for the complete demo profile.

@@ -75,6 +75,7 @@ test.describe('Adding a profile', () => {
     await loginPage.open();
     await loginPage.addProfileButton.click();
     await expect(newProfile.heading).toHaveText('Add a profile');
+    await expect(page.getByTestId('first-run-welcome')).toHaveCount(0);
     await expect(newProfile.ownerPassphrase).toHaveAttribute('type', 'password');
     await expect(newProfile.familyPassphrase).toHaveAttribute('type', 'password');
     await newProfile.create(profile);
@@ -131,6 +132,7 @@ test.describe('First run', () => {
     await page.goto('/');
     await expect(newProfile.heading).toHaveText('Create your profile');
     await expect(page).toHaveTitle('Create your profile · Kinfolio');
+    await expect(page.getByTestId('first-run-welcome')).toContainText('Welcome to Kinfolio');
     await expect(newProfile.cancelButton).toHaveCount(0);
     await expect(newProfile.name).toBeFocused();
   });

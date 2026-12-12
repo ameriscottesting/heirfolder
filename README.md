@@ -5,7 +5,7 @@
 
 **An encrypted record of everything you own across the US, the UK and Colombia, with a plain-language guide for your family if something happens to you.**
 
-Kinfolio is also a showcase for a **Playwright + TypeScript test suite**: 374 unit tests, 156 API tests and cross-browser and mobile end-to-end tests, run in GitHub Actions on every push. The latest HTML report is published to GitHub Pages.
+Kinfolio is also a showcase for a **Playwright + TypeScript test suite**: 390 unit tests, 156 API tests and cross-browser and mobile end-to-end tests, run in GitHub Actions on every push. The latest HTML report is published to GitHub Pages.
 
 > Every name, number and institution in this repository is fictional demo data.
 
@@ -42,7 +42,7 @@ See **[docs/TEST-STRATEGY.md](docs/TEST-STRATEGY.md)** for the full strategy. Hi
 - **CI:** type-check, unit tests and a secret scan, then Chromium, Firefox and WebKit in parallel jobs. Reports are merged into one HTML report and published to GitHub Pages, with traces, screenshots and video on failure.
 
 ```bash
-npm run test:unit      # 374 unit tests, about 2 seconds
+npm run test:unit      # 390 unit tests, about 2 seconds
 npm run test:api       # API tests
 npm run test:e2e       # Chromium end-to-end tests
 npm run test:smoke     # @smoke-tagged tests only
@@ -63,6 +63,19 @@ npm start                   # http://localhost:4310
 
 Pick the **Demo** tile. Demo passphrases: owner `demo-owner-passphrase`, family `demo-family-passphrase`.
 Running `npm run vault:demo` again resets the demo data and leaves every other profile alone.
+
+## Windows app (one file, no install)
+
+Download **Kinfolio.exe** from the [latest release](https://github.com/ameriscottesting/kinfolio/releases/latest) (or from the "Windows app" workflow's artifacts), put it in a folder of its own, for example `C:\Users\you\Kinfolio\`, and double-click it.
+
+- A small window opens and your browser shows Kinfolio. **Keep the window open while you use it**; closing it stops Kinfolio.
+- The first time, there are no profiles, so the page asks you to **create your profile**: your name and two passphrases. That creates your encrypted vault.
+- Everything is kept in a **`data` folder next to the .exe**. Back up that folder. To move Kinfolio to another computer, copy the .exe and the `data` folder together.
+- Double-clicking again while it's running just opens the page.
+- It doesn't need Node.js or anything else installed. It's large (around 100 MB) because it carries its own copy of Node.
+- The .exe isn't code-signed, so Windows SmartScreen may say it's from an unknown publisher the first time: choose **More info → Run anyway**.
+
+Build it yourself with `npm run build:exe` (makes `dist/Kinfolio.exe` on Windows, `dist/kinfolio` on macOS or Linux), and test the built file with `npm run test:exe`. CI builds and tests it on Windows for every pull request, and pushing a tag such as `v0.2.0` publishes it as a GitHub Release.
 
 ## Using it for real
 
