@@ -146,6 +146,7 @@ async function render(): Promise<void> {
       break;
     case 'guide':
       if (id === 'new') view = ownerOnly(renderStepForm(ctx));
+      else if (id === 'import') view = ownerOnly(renderImport(ctx, 'steps'));
       else if (id && action === 'edit') view = ownerOnly(renderStepForm(ctx, id));
       else view = renderGuide(ctx);
       break;

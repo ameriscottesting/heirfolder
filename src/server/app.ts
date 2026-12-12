@@ -7,7 +7,7 @@ import { buildEmptyVault } from './empty-vault.js';
 import { ProfileNotFoundError, ProfileRegistry, ProfileValidationError, TooManyProfilesError } from './profiles.js';
 import type { RateUpdater } from './rate-updater.js';
 import type { VaultStore } from './vault-store.js';
-import { buildTemplateCsv, isImportKind, planImport, previewImport, templateFileName } from '../shared/import.js';
+import { buildTemplateCsv, IMPORT_VAULT_KEY, isImportKind, planImport, previewImport, templateFileName } from '../shared/import.js';
 import { parseRate } from '../shared/money.js';
 import { summarise } from '../shared/summary.js';
 import {
@@ -392,7 +392,7 @@ export function createApp({ profiles, publicDir, today, rateUpdaterFor }: AppOpt
       return sendJson(res, 200, next);
     }
 
-    // Spreadsheet import: /api/import/{assets|contacts|documents}[/template|/preview]
+    // Spreadsheet import: /api/import/{assets|contacts|documents|steps}[/template|/preview]
     const importMatch = /^\/api\/import\/([a-z]+)(\/template|\/preview)?$/.exec(path);
     if (importMatch && isImportKind(importMatch[1])) {
       const kind = importMatch[1];
@@ -409,17 +409,24 @@ export function createApp({ profiles, publicDir, today, rateUpdaterFor }: AppOpt
       }
       if (action !== '/template' && method === 'POST') {
         const { store } = requireRole(req, 'owner');
-        const { csv } = await readJson(req);
+        const { csv, skipInvalid } = await readJson(req);
         if (typeof csv !== 'string') throw new HttpError(400, 'Send the file\'s text as "csv"');
+        if (skipInvalid !== undefined && typeof skipInvalid !== 'boolean') throw new HttpError(400, '"skipInvalid" must be true or false');
         const preview = previewImport(kind, csv, store.read(), today());
         if (action === '/preview') return sendJson(res, 200, preview);
-        // Commit: checked again against the vault as it is now, and all-or-nothing.
-        if (preview.fileErrors.length || preview.errorCount) {
+        // Commit: checked again against the vault as it is now. All-or-nothing unless the owner chose
+        // to skip the rows with problems.
+        if (preview.fileErrors.length || (!skipInvalid && preview.errorCount)) {
           return sendJson(res, 422, { error: 'Nothing was imported. Fix the rows with problems and try again.', preview });
         }
-        const created = planImport(preview, randomUUID);
-        store.update((d) => void (d[kind] as { id: string }[]).push(...created));
-        return sendJson(res, 201, { imported: created.length, ids: created.map((a) => a.id) });
+        if (preview.validCount === 0) {
+          return sendJson(res, 422, { error: 'Nothing was imported: no row is ready. Fix the rows with problems and try again.', preview });
+        }
+        const created = planImport(preview, randomUUID, { skipInvalid: skipInvalid === true });
+        const key = IMPORT_VAULT_KEY[kind];
+        store.update((d) => void (d[key] as { id: string }[]).push(...created));
+        const skipped = preview.rows.filter((r) => r.item === null).map(({ row, values, errors }) => ({ row, values, errors }));
+        return sendJson(res, 201, { imported: created.length, ids: created.map((a) => a.id), skipped });
       }
       throw new HttpError(405, 'Method not allowed');
     }

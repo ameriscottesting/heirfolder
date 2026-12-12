@@ -15,7 +15,14 @@ import type {
   VaultData,
 } from '../shared/types.js';
 import type { DeleteProfileInput, NewProfileInput, ProfileInfo } from '../shared/profiles.js';
-import type { ImportKind, ImportPreview } from '../shared/import.js';
+import type { ImportKind, ImportPreview, ImportRow } from '../shared/import.js';
+
+export interface ImportResult {
+  imported: number;
+  ids: string[];
+  /** Rows left out because they had problems (only when skipping was asked for). */
+  skipped: Pick<ImportRow, 'row' | 'values' | 'errors'>[];
+}
 
 export class ApiError extends Error {
   constructor(
@@ -81,8 +88,8 @@ export const api = {
   refreshRates: () => call<{ status: RateUpdateStatus; rates: ExchangeRates }>('POST', '/api/rates/refresh'),
   saveSettings: (settings: Partial<Settings>) => call<Settings>('PUT', '/api/settings', settings),
   previewImport: (kind: ImportKind, csv: string) => call<ImportPreview>('POST', `/api/import/${kind}/preview`, { csv }),
-  importRecords: (kind: ImportKind, csv: string) =>
-    call<{ imported: number; ids: string[] }>('POST', `/api/import/${kind}`, { csv }),
+  importRecords: (kind: ImportKind, csv: string, skipInvalid = false) =>
+    call<ImportResult>('POST', `/api/import/${kind}`, skipInvalid ? { csv, skipInvalid } : { csv }),
 };
 
 export const importTemplateUrl = (kind: ImportKind) => `/api/import/${kind}/template`;

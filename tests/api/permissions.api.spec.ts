@@ -23,9 +23,11 @@ test.describe('Family (read-only) access', () => {
     ['PUT', '/api/rates', () => ({ asOf: '2026-11-30', usdTo: { USD: '1', GBP: '0.5', COP: '1' } })],
     ['PUT', '/api/settings', () => ({ ownerName: 'Someone else' })],
     ['POST', '/api/rates/refresh', () => ({})],
-    ['POST', '/api/import/assets', () => ({ csv: 'Name,Type,Country,Value\nSneaky,Savings,US,1\n' })],
+    // Asking to skip rows with problems doesn't change who may import.
+    ['POST', '/api/import/assets', () => ({ csv: 'Name,Type,Country,Value\nSneaky,Savings,US,1\nBad,Savings,FR,1\n', skipInvalid: true })],
     ['POST', '/api/import/contacts', () => ({ csv: 'Name,Role,Country,Phone\nSneaky,Lawyer,US,+1 555\n' })],
     ['POST', '/api/import/documents', () => ({ csv: 'Title,Type,Country,Location\nSneaky,Will,US,Drawer\n' })],
+    ['POST', '/api/import/steps', () => ({ csv: 'Step,Details\nSneaky,Do it\n' })],
   ];
 
   for (const [method, path, body] of writes) {

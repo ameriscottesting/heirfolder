@@ -5,7 +5,7 @@
 
 **An encrypted record of everything you own across the US, the UK and Colombia, with a plain-language guide for your family if something happens to you.**
 
-Kinfolio is also a showcase for a **Playwright + TypeScript test suite**: 357 unit tests, 145 API tests and cross-browser and mobile end-to-end tests, run in GitHub Actions on every push. The latest HTML report is published to GitHub Pages.
+Kinfolio is also a showcase for a **Playwright + TypeScript test suite**: 374 unit tests, 156 API tests and cross-browser and mobile end-to-end tests, run in GitHub Actions on every push. The latest HTML report is published to GitHub Pages.
 
 > Every name, number and institution in this repository is fictional demo data.
 
@@ -42,7 +42,7 @@ See **[docs/TEST-STRATEGY.md](docs/TEST-STRATEGY.md)** for the full strategy. Hi
 - **CI:** type-check, unit tests and a secret scan, then Chromium, Firefox and WebKit in parallel jobs. Reports are merged into one HTML report and published to GitHub Pages, with traces, screenshots and video on failure.
 
 ```bash
-npm run test:unit      # 357 unit tests, about 2 seconds
+npm run test:unit      # 374 unit tests, about 2 seconds
 npm run test:api       # API tests
 npm run test:e2e       # Chromium end-to-end tests
 npm run test:smoke     # @smoke-tagged tests only
@@ -93,20 +93,31 @@ data/
 
 ## Importing from a spreadsheet
 
-Already keep a list in a spreadsheet? **Import from spreadsheet** is on the Assets & debts, Contacts and Documents pages, each with its own template.
+Already keep a list in a spreadsheet? **Import from spreadsheet** is on the Assets & debts, Contacts and Documents pages, and **Import steps** is on the Family guide. Each has its own template.
 
-Import in this order: **contacts and documents first, then assets & debts**, because an asset names its contacts and documents.
+Importing everything? Go in this order (every import page shows it too):
+
+1. **Contacts**, so assets and guide steps can name them.
+2. **Documents**, so assets can name them.
+3. **Assets & debts**: they can name contacts, documents and what a debt is secured on.
+4. **Family guide steps**: each can name one contact.
+
+For each one:
 
 1. **Download the template** (a CSV file) and open it in Excel, Google Sheets or Numbers. Add one row per item, then save it as CSV.
 2. **Choose the file.** Kinfolio checks every row with the same rules as the Add item form and shows what it found, row by row. Nothing is saved yet.
-3. If any row has a problem, fix it in your spreadsheet and choose the file again. When every row is ready, press **Import**.
+3. If every row is ready, press **Import**. If some rows have problems, you can either:
+   - **fix them** in your spreadsheet and choose the file again (everything is then imported together), or
+   - **import the rows that are ready** and skip the rest. Kinfolio then lists the skipped rows and offers them as a CSV with a "Problems" column. Fix that file and import it on its own: the rows already imported aren't in it, so nothing is refused as a duplicate.
 
 ![Import preview](docs/images/import.png)
 
 - For assets, only **Name, Type, Country and Value** are needed. A blank currency means the country's own, blank dates mean today, and blank ownership means sole.
 - For contacts: **Name, Role, Country**, and a phone number or an email. "Solicitor" and "Notary" count as Lawyer.
 - For documents: **Title, Type, Country and Where the original is**. "Needs apostille" is Yes or No.
-- It's **all or nothing**: one bad row means nothing is imported, so you never end up with half a spreadsheet in Kinfolio.
+- For guide steps: **Step**, plus optional **Details**, **Order** (blank means after the steps already there, in file order) and **Contact** (one contact already in Kinfolio).
+- Nothing is imported **unless you choose**: by default one bad row stops the whole file, so you never end up with half a spreadsheet by accident. Skipping bad rows is a separate button that says how many rows it will import and skip.
+- A mortgage secured on a row that has a problem is held back with that row, so a debt is never imported without what it's secured on.
 - **Names must be unique** (titles, for documents). Importing the same file twice is refused rather than doubling everything, and it's how assets can name contacts and documents unambiguously.
 - A mortgage or loan can name what it's **secured against**: something already in Kinfolio, or another row of the same file.
 - **Dates must be YYYY-MM-DD.** Excel sometimes rewrites dates in your computer's format when it saves a CSV. Kinfolio refuses those rather than guess whether 03/04 is March or April, and says so on the row.

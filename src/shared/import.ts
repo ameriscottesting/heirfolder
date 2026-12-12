@@ -20,9 +20,11 @@ import {
   type DocumentInput,
   type DocumentRecord,
   type DocumentType,
+  type GuideStep,
+  type GuideStepInput,
   type OwnershipType,
 } from './types.js';
-import { validateAsset, validateContact, validateDocument } from './validation.js';
+import { validateAsset, validateContact, validateDocument, validateGuideStep } from './validation.js';
 
 export { CsvError, parseCsv, toCsv } from './csv.js';
 
@@ -33,22 +35,32 @@ export { CsvError, parseCsv, toCsv } from './csv.js';
  * CSV, and reading it needs no dependencies. Reading .xlsx would mean unzipping and parsing XML by hand.
  *
  * Each kind of record has its own template. The flow is always preview first, then commit. Both run
- * the same checks here, and the commit is all-or-nothing: if any row has a problem, nothing is imported.
+ * the same checks here. By default the commit is all-or-nothing: if any row has a problem, nothing is
+ * imported. The owner can instead choose to import only the rows that are ready and skip the rest
+ * (`skipInvalid`); the skipped rows can be downloaded, fixed and imported on their own.
  *
  * Items refer to each other by name: an asset names its contacts, its documents and (for a debt) what
- * it's secured against. So names must be unique, and contacts and documents are imported first.
+ * it's secured against, and a guide step names a contact. So names must be unique, and contacts and
+ * documents are imported first. IMPORT_ORDER is the order the import pages recommend.
  */
 
 /** More rows than anyone needs for a personal register, and a cap on how much work one request can cause. */
 export const IMPORT_MAX_ROWS = 500;
 
-export const IMPORT_KINDS = ['assets', 'contacts', 'documents'] as const;
+export const IMPORT_KINDS = ['assets', 'contacts', 'documents', 'steps'] as const;
 export type ImportKind = (typeof IMPORT_KINDS)[number];
+
+/** Contacts and documents first (others name them), then assets, then the guide's steps. */
+export const IMPORT_ORDER: readonly ImportKind[] = ['contacts', 'documents', 'assets', 'steps'];
+
+/** Where each kind is kept in the vault. */
+export const IMPORT_VAULT_KEY = { assets: 'assets', contacts: 'contacts', documents: 'documents', steps: 'guideSteps' } as const;
 
 export interface ImportItems {
   assets: AssetInput;
   contacts: ContactInput;
   documents: DocumentInput;
+  steps: GuideStepInput;
 }
 export type ImportItem = ImportItems[ImportKind];
 
@@ -68,6 +80,8 @@ export interface ImportVault {
   assets: readonly Pick<Asset, 'id' | 'name' | 'category'>[];
   contacts: readonly Pick<Contact, 'id' | 'name'>[];
   documents: readonly Pick<DocumentRecord, 'id' | 'title'>[];
+  /** Optional, so callers that only import other kinds needn't pass it. */
+  guideSteps?: readonly Pick<GuideStep, 'id' | 'title' | 'order'>[];
 }
 
 type Values = Record<string, string>;
@@ -351,7 +365,52 @@ function readDocument(values: Values): { item: DocumentInput; errors: Errors } {
   return { item, errors };
 }
 
-// ─── The three kinds ──────────────────────────────────────────────────────────
+// ─── Family guide steps ───────────────────────────────────────────────────────
+
+const STEP_COLUMNS: readonly ImportColumn[] = [
+  { key: 'title', header: 'Step', required: true, aliases: ['title', 'name'], help: 'A short instruction, e.g. "Call the UK solicitor". Must be unique.' },
+  { key: 'detail', header: 'Details', required: false, aliases: ['detail', 'description'], help: 'What to do and what to have ready.' },
+  { key: 'order', header: 'Order', required: false, aliases: ['position', 'step number', 'number'], help: 'Whole number: 1 comes first. Blank means after the steps already in Kinfolio, in file order.' },
+  { key: 'contact', header: 'Contact', required: false, aliases: ['contacts', 'who to call'], help: 'The name of one contact already in Kinfolio. Import contacts first.' },
+];
+
+function readStep(values: Values, vault: ImportVault): { item: GuideStepInput; errors: Errors } {
+  const get = (key: string) => (values[key] ?? '').trim();
+  const errors: Errors = {};
+  const orderRaw = get('order');
+  // A blank order is filled in once every row has been read (see numberSteps).
+  let order = 1;
+  if (orderRaw !== '') {
+    order = /^\d+$/.test(orderRaw) ? Number(orderRaw) : NaN;
+    if (Number.isNaN(order)) errors.order = 'Use a whole number, e.g. 3';
+  }
+  let contactId: string | null = null;
+  const contactRaw = get('contact');
+  if (contactRaw) {
+    const names = splitList(contactRaw);
+    if (names.length > 1) errors.contact = 'Name one contact per step';
+    else {
+      const link = linkByName(contactRaw, vault.contacts.map((c) => ({ id: c.id, label: c.name })), 'contact', 'contacts');
+      if (link.error) errors.contact = link.error;
+      else contactId = link.ids[0] ?? null;
+    }
+  }
+  const item: GuideStepInput = { title: get('title'), detail: get('detail'), order, contactId };
+  mergeValidation(errors, validateGuideStep(item), STEP_COLUMNS, { contactId: 'contact' });
+  if (errors.title === undefined && item.title.length > 200) errors.title = 'Keep the step to 200 characters or fewer';
+  return { item, errors };
+}
+
+/** Steps without an order go after everything before them: the steps already in Kinfolio, then earlier rows. */
+function numberSteps(rows: { values: Values; item: GuideStepInput }[], vault: ImportVault): void {
+  let next = Math.max(0, ...(vault.guideSteps ?? []).map((s) => s.order)) + 1;
+  for (const row of rows) {
+    if ((row.values.order ?? '').trim() === '') row.item.order = next++;
+    else if (Number.isInteger(row.item.order)) next = Math.max(next, row.item.order + 1);
+  }
+}
+
+// ─── The four kinds ───────────────────────────────────────────────────────────
 
 const SPECS: { [K in ImportKind]: KindSpec<K> } = {
   assets: {
@@ -404,12 +463,25 @@ const SPECS: { [K in ImportKind]: KindSpec<K> } = {
       { title: '# Example: Property deed', type: 'Deed', country: 'CO', location: 'Example Notary Office', needsApostille: 'No' },
     ],
   },
+  steps: {
+    noun: 'step',
+    columns: STEP_COLUMNS,
+    nameColumn: 'title',
+    fileName: 'kinfolio-steps-template.csv',
+    existingNames: (vault) => (vault.guideSteps ?? []).map((s) => s.title),
+    readRow: (values, _today, vault) => readStep(values, vault),
+    examples: [
+      { title: '# Example: Get copies of the death certificate', order: '1', detail: 'Ask for at least 10 certified copies. Banks and insurers each keep one.' },
+      { title: '# Example: Call the family solicitor', order: '2', detail: 'They hold the will and will explain what happens next. Put the name of a contact already in Kinfolio in the Contact column.' },
+    ],
+  },
 };
 
 export const IMPORT_COLUMNS: { [K in ImportKind]: readonly ImportColumn[] } = {
   assets: ASSET_COLUMNS,
   contacts: CONTACT_COLUMNS,
   documents: DOCUMENT_COLUMNS,
+  steps: STEP_COLUMNS,
 };
 
 export function templateFileName(kind: ImportKind): string {
@@ -537,6 +609,17 @@ export function previewImport<K extends ImportKind>(kind: K, csv: string, vault:
   }
 
   if (kind === 'assets') linkSecuredAgainst(rows as unknown as AssetRowDraft[], vault);
+  if (kind === 'steps') numberSteps(rows as unknown as { values: Values; item: GuideStepInput }[], vault);
+
+  // A debt secured on another row can only be imported with that row. (Debts can only be secured on
+  // assets, which are never secured on anything themselves, so one pass is enough.)
+  const rowsWithErrors = new Set(rows.filter((r) => Object.keys(r.errors).length).map((r) => r.row));
+  for (const row of rows) {
+    const link = row.securedAgainst;
+    if (link && 'row' in link && rowsWithErrors.has(link.row) && !Object.keys(row.errors).length) {
+      row.errors.securedAgainst = `Row ${link.row}, which this is secured against, needs fixing first. Both rows are imported together.`;
+    }
+  }
 
   const result: ImportRow[] = rows.map((row) => {
     const errors = spec.columns.filter((c) => row.errors[c.key]).map((c) => ({ column: c.header, message: row.errors[c.key] }));
@@ -594,16 +677,23 @@ function linkSecuredAgainst(rows: AssetRowDraft[], vault: ImportVault): void {
   }
 }
 
+export interface PlanOptions {
+  /** Import the rows that are ready and leave out the rest, instead of refusing the whole file. */
+  skipInvalid?: boolean;
+}
+
 /**
- * Turn a clean preview into the records to save, with new ids. A debt's link to another row of the file
- * becomes a link to that row's new id. Throws if the preview has any problem: an import is all-or-nothing.
+ * Turn a preview into the records to save, with new ids. A debt's link to another row of the file
+ * becomes a link to that row's new id. By default the preview must have no problems at all (all or
+ * nothing). With `skipInvalid`, only rows without problems are planned, and there must be at least one.
  */
-export function planImport<T extends ImportItem>(preview: ImportPreview<T>, newId: () => string): (T & { id: string })[] {
-  if (preview.fileErrors.length || preview.errorCount || preview.rows.length === 0) {
-    throw new Error('Only a preview with no problems can be imported');
+export function planImport<T extends ImportItem>(preview: ImportPreview<T>, newId: () => string, options: PlanOptions = {}): (T & { id: string })[] {
+  if (preview.fileErrors.length || preview.validCount === 0 || (!options.skipInvalid && preview.errorCount)) {
+    throw new Error(options.skipInvalid ? 'Only a preview with ready rows can be imported' : 'Only a preview with no problems can be imported');
   }
-  const idByRow = new Map(preview.rows.map((r) => [r.row, newId()]));
-  return preview.rows.map((row) => {
+  const ready = preview.rows.filter((r) => r.item !== null);
+  const idByRow = new Map(ready.map((r) => [r.row, newId()]));
+  return ready.map((row) => {
     const planned = { id: idByRow.get(row.row)!, ...row.item! };
     const link = row.securedAgainst;
     if (link) (planned as unknown as AssetInput).securedAgainstId = 'existingId' in link ? link.existingId : idByRow.get(link.row)!;
