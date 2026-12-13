@@ -6,7 +6,7 @@ The goal is to be confident that **the numbers are right, the data stays private
 
 | Layer | Tool | What it proves | Count | Speed |
 |---|---|---|---|---|
-| Unit | `node:test` via `tsx` | Money maths, rounding, currency conversion, net-worth rules, date boundaries, encryption, validation, profiles, the no-vault check, CSV parsing and import rules, the getting-started checklist, profile rename and delete, partial imports and guide-step import, the .exe launcher and how it serves files | 390 | < 1 s |
+| Unit | `node:test` via `tsx` | Money maths, rounding, currency conversion, net-worth rules, date boundaries, encryption, validation, profiles, the no-vault check, CSV parsing and import rules, the getting-started checklist, profile rename and delete, partial imports and guide-step import, the .exe launcher and how it serves files, the API core run with no server and in-memory storage, saves that overlap | 402 | < 1 s |
 | API | Playwright `request` | Auth, profiles, role permissions, every validation rule, referential integrity, security headers, malformed input, spreadsheet import, renaming and deleting profiles, importing only the ready rows | 156 | seconds |
 | Packaged app | Playwright, against the real executable | The single-file Windows app starts with an empty data folder, serves its embedded page, creates the first profile and keeps the vault next to the .exe | 4, on Windows in CI | ~1 min with the build |
 | End to end | Playwright + page objects | Real user journeys in real browsers, as owner and as family, on desktop and mobile | 78 per desktop browser, 12 on mobile, plus 15 setup/baseline/settings tests | ~30 s for the Chromium run |

@@ -224,6 +224,8 @@ test.describe('Deleting a profile', () => {
     await freshProfile.signIn('owner');
     await profileSettings.goto();
     await profileSettings.deleteProfile(freshProfile.name, freshProfile.ownerPassphrase);
+    // Wait for the launch screen first: a tile count of 0 is also true while the delete is still running.
+    await expect(loginPage.tile(DEMO_PROFILE.name)).toBeVisible();
     await expect(loginPage.tile(freshProfile.name)).toHaveCount(0);
 
     // Family's next click finds the session gone.

@@ -10,7 +10,7 @@
 import { rmSync } from 'node:fs';
 import { isAbsolute, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { buildDemoVault, DEMO_PASSPHRASES } from '../src/server/demo-data.js';
+import { buildDemoVault, DEMO_PASSPHRASES } from '../src/core/demo-data.js';
 import { ProfileRegistry } from '../src/server/profiles.js';
 
 const { values } = parseArgs({
@@ -27,7 +27,7 @@ if (values.fresh) {
   rmSync(dataDir, { recursive: true, force: true });
 }
 
-const profile = new ProfileRegistry(dataDir).writeDemo(buildDemoVault(), DEMO_PASSPHRASES);
+const profile = await new ProfileRegistry(dataDir).writeDemo(buildDemoVault(), DEMO_PASSPHRASES);
 console.log(`"${profile.name}" profile written to ${dataDir}`);
 console.log(`  Owner passphrase:       ${DEMO_PASSPHRASES.owner}`);
 console.log(`  Next-of-kin passphrase: ${DEMO_PASSPHRASES.nextOfKin}`);

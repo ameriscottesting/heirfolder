@@ -22,8 +22,8 @@ describe('vault guard', () => {
   const allowedPaths = ['tests/data/factories.ts', 'src/server/profiles.ts', 'docs/DATA-MODEL.md', 'package.json', 'metadata/x.json'];
   for (const path of allowedPaths) test(`allows ${path}`, () => assert.equal(checkPath(path), null));
 
-  test('spots a vault saved under any name', () => {
-    const { file } = createVaultFile('{}', { owner: 'owner-passphrase-1', nextOfKin: 'family-passphrase-1' }, { name: 'scrypt', N: 1024, r: 8, p: 1 });
+  test('spots a vault saved under any name', async () => {
+    const { file } = await createVaultFile('{}', { owner: 'owner-passphrase-1', nextOfKin: 'family-passphrase-1' }, { name: 'scrypt', N: 1024, r: 8, p: 1 });
     assert.match(checkContent(JSON.stringify(file, null, 2)) ?? '', /vault/);
     assert.match(checkContent(JSON.stringify(file)) ?? '', /vault/);
   });

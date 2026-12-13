@@ -1,0 +1,14 @@
+{
+  "//": "The core must run on a phone as well as in Node, so it is checked without Node's types: importing node:* or using Buffer here fails the typecheck.",
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ES2022",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022", "DOM"],
+    "strict": true,
+    "skipLibCheck": true,
+    "types": [],
+    "noEmit": true
+  },
+  "include": ["src/core", "src/shared"]
+}

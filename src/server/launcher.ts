@@ -79,7 +79,7 @@ async function main(): Promise<void> {
   console.log('========');
   try {
     const { profiles } = await startServer({ port, dataDir, publicDir, env });
-    const count = profiles.list().length;
+    const count = (await profiles.list()).length;
     console.log(`Running at ${url}`);
     console.log(`Your data is kept in ${dataDir}`);
     console.log(count ? `${count} ${count === 1 ? 'profile' : 'profiles'} found.` : 'No profiles yet: the page will ask you to create yours.');
