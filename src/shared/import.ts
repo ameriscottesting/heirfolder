@@ -1,5 +1,5 @@
 import { CsvError, parseCsv, toCsv, type CsvRecord } from './csv.js';
-import { parseAmount } from './money.js';
+import { numberStyleExample, parseAmount } from './money.js';
 import { isLiability } from './summary.js';
 import {
   ASSET_CATEGORIES,
@@ -20,6 +20,7 @@ import {
   type DocumentType,
   type GuideStep,
   type GuideStepInput,
+  type NumberStyle,
   type OwnershipType,
 } from './types.js';
 import { validateAsset, validateContact, validateDocument, validateGuideStep } from './validation.js';
@@ -81,6 +82,8 @@ export interface ImportVault {
   documents: readonly Pick<DocumentRecord, 'id' | 'title'>[];
   /** Optional, so callers that only import other kinds needn't pass it. */
   guideSteps?: readonly Pick<GuideStep, 'id' | 'title' | 'order'>[];
+  /** How amounts in the file are written; the dot style (1,234.56) when left out. */
+  settings?: { numberStyle?: NumberStyle };
 }
 
 type Values = Record<string, string>;
@@ -251,15 +254,16 @@ function readAsset(values: Values, today: string, vault: ImportVault): { item: A
   else errors.currency = `"${get('currency')}" isn't a currency code Kinfolio recognises. Use a 3-letter code such as USD, EUR or JPY.`;
 
   const valueRaw = get('value');
-  const valueMinor = valueRaw === '' ? null : parseAmount(valueRaw, currency ?? 'USD');
+  const style = vault.settings?.numberStyle ?? 'dot';
+  const valueMinor = valueRaw === '' ? null : parseAmount(valueRaw, currency ?? 'USD', style);
   if (valueRaw === '') errors.value = 'Value is required';
   else if (valueMinor === null) {
     const digits = minorDigits(currency ?? 'USD');
     errors.value = /^\(.*\)$|^-|^-?\D*-/.test(valueRaw)
       ? 'Enter debts as a positive amount owed, without a minus sign'
       : digits === 0
-        ? `Enter a whole amount like 120,000 (${currencyInfo(currency!)?.name ?? currency} has no decimals)`
-        : digits === 2 ? 'Enter an amount like 1,234.56' : `Enter an amount like 1,234.${'5'.repeat(digits)}`;
+        ? `Enter a whole amount like ${numberStyleExample(style, '120,000')} (${currencyInfo(currency!)?.name ?? currency} has no decimals)`
+        : `Enter an amount like ${numberStyleExample(style, `1,234.${'56'.padEnd(digits, '0')}`)}`;
   }
 
   const ownershipRaw = get('ownership').toLowerCase();

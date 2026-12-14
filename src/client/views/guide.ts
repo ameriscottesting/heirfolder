@@ -57,7 +57,7 @@ export function renderGuide(ctx: Ctx): HTMLElement {
             h('h3', { id: `g-${a.id}` }, h('a', { href: `#/assets/${a.id}` }, a.name)),
             h('p', { className: 'muted' },
               `${CATEGORY_LABELS[a.category]} · ${a.institution}${a.reference ? ` · ${a.reference}` : ''} · `,
-              `${isLiability(a.category) ? 'Owed' : 'Worth'} about ${formatMoney(a.valueMinor, a.currency)}`),
+              `${isLiability(a.category) ? 'Owed' : 'Worth'} about ${formatMoney(a.valueMinor, a.currency, vault.settings.numberStyle ?? 'dot')}`),
             a.beneficiaries ? h('p', {}, h('strong', {}, 'Beneficiaries: '), a.beneficiaries) : null,
             h('p', { className: 'prewrap' }, a.howToClaim || 'No instructions written yet.'),
             contacts.length ? h('p', { className: 'small' }, h('strong', {}, 'Call: '),

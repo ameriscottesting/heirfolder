@@ -19,6 +19,7 @@ Kinfolio is also a showcase for a **Playwright + TypeScript test suite**: 442 un
 
 - **One register for everything:** bank accounts, pensions, property, investments, life insurance, mortgages and loans, in any country and any of about 155 currencies, each item in its own currency (with the right decimals: none for yen, three for Kuwaiti dinars).
 - **Net worth in one currency:** your share of joint items, debts subtracted, totals by country and by type. Life insurance is shown separately as a payout on death.
+- **Amounts written your way:** 1,234.56, 1.234,56 or 1 234,56, for what you see, what you type and the spreadsheets you import.
 - **A family guide:** ordered first steps, then country by country: how to claim each item, who to call and where the papers are. It's printable.
 - **Profiles:** one install can hold several people's records. The launch screen shows a tile per profile, and each profile has its own encrypted vault. The owner can rename a profile or delete it (and its vault) from Settings.
 - **Two passphrases, two roles:** you (the owner) can edit. Your next of kin gets a read-only view.

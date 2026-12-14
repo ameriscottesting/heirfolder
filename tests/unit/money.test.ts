@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
-  applyShare, convertMinor, divRound, formatMoney, hasRate, minorToInput, MissingRateError, parseAmount, parseRate,
+  applyShare, convertMinor, divRound, formatMoney, hasRate, minorToInput, MissingRateError, numberStyleExample, parseAmount, parseRate,
 } from '../../src/shared/money';
-import type { ExchangeRates } from '../../src/shared/types';
+import type { ExchangeRates, NumberStyle } from '../../src/shared/types';
 
 const rates: ExchangeRates = { asOf: '2026-11-28', usdTo: { USD: '1', GBP: '0.79', COP: '4000' } };
 
@@ -163,5 +163,50 @@ describe('currencies with other decimal places', () => {
   test('formatMoney rounds where fewer digits are shown than stored', () => {
     // IQD stores 3 decimals but is written without them.
     assert.equal(formatMoney(1_500, 'IQD'), 'IQD 2');
+  });
+});
+
+describe('number styles', () => {
+  const styled: [string, NumberStyle, string, number][] = [
+    ['1.234,56', 'comma', 'EUR', 1_234_56],
+    ['€1.234.567,8', 'comma', 'EUR', 1_234_567_80],
+    ['COP 4.500.000', 'comma', 'COP', 4_500_000_00],
+    ['120.000', 'comma', 'JPY', 120_000],
+    ['1.234,567', 'comma', 'KWD', 1_234_567],
+    ['1 234,56', 'space', 'EUR', 1_234_56],
+    ['1\u00a0234\u00a0567,89', 'space', 'EUR', 1_234_567_89],
+    ['1\u202f234,5', 'space', 'EUR', 1_234_50],
+    ['42', 'space', 'EUR', 42_00],
+  ];
+  for (const [input, style, currency, expected] of styled) {
+    test(`parseAmount(${JSON.stringify(input)}, ${currency}, ${style}) → ${expected}`, () => assert.equal(parseAmount(input, currency, style), expected));
+  }
+  // The other styles' way of writing is refused rather than misread.
+  for (const [input, style] of [['1,234.56', 'comma'], ['1.234,56', 'dot'], ['1.234,56', 'space'], ['12,345', 'comma'], ['1 234.56', 'space']] as const) {
+    test(`parseAmount refuses ${JSON.stringify(input)} in the ${style} style`, () => assert.equal(parseAmount(input, 'EUR', style), null));
+  }
+
+  test('formatMoney in each style', () => {
+    assert.equal(formatMoney(1_234_567_89, 'EUR', 'dot'), '€1,234,567.89');
+    assert.equal(formatMoney(1_234_567_89, 'EUR', 'comma'), '€1.234.567,89');
+    assert.equal(formatMoney(1_234_567_89, 'EUR', 'space'), '€1 234 567,89');
+    assert.equal(formatMoney(4_500_000_00, 'COP', 'comma'), 'COP 4.500.000');
+    assert.equal(formatMoney(1_500, 'KWD', 'comma'), 'KWD 1,500');
+    assert.equal(formatMoney(-5_00, 'USD', 'comma'), '-$5,00');
+  });
+
+  test('minorToInput round-trips in every style', () => {
+    for (const style of ['dot', 'comma', 'space'] as const) {
+      for (const [n, c] of [[0, 'EUR'], [1_234_56, 'EUR'], [7, 'JPY'], [1_234_567, 'KWD']] as const) {
+        assert.equal(parseAmount(minorToInput(n, c, style), c, style), n, `${n} ${c} ${style}`);
+      }
+    }
+    assert.equal(minorToInput(1_234_56, 'EUR', 'comma'), '1234,56');
+  });
+
+  test('examples for the picker', () => {
+    assert.equal(numberStyleExample('dot'), '1,234,567.89');
+    assert.equal(numberStyleExample('comma'), '1.234.567,89');
+    assert.equal(numberStyleExample('space'), '1 234 567,89');
   });
 });

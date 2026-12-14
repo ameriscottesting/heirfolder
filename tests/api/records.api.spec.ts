@@ -74,6 +74,14 @@ test.describe('Contacts, documents and guide steps', () => {
     expect((await (await owner.get('/api/vault')).json()).rates).toEqual(before);
   });
 
+  test('the number style must be one Kinfolio knows', async ({ owner }) => {
+    const before = (await (await owner.get('/api/vault')).json()).settings;
+    const res = await owner.put('/api/settings', { data: { numberStyle: 'apostrophe' } });
+    expect(res.status()).toBe(422);
+    expect((await res.json()).fields).toEqual({ numberStyle: 'Choose a number style' });
+    expect((await (await owner.get('/api/vault')).json()).settings).toEqual(before);
+  });
+
   test('totals cannot switch to a currency that has no rate', async ({ owner }) => {
     const before = (await (await owner.get('/api/vault')).json()).settings;
     const res = await owner.put('/api/settings', { data: { reportingCurrency: 'CHF' } });

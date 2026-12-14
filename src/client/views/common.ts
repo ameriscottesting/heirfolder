@@ -1,7 +1,7 @@
 import { h } from '../dom.js';
 import { ApiError } from '../api.js';
 import { applyShare, convertMinor, formatMoney, MissingRateError } from '../../shared/money.js';
-import type { Asset, Contact, Country, VaultData } from '../../shared/types.js';
+import type { Asset, Contact, Country, NumberStyle, VaultData } from '../../shared/types.js';
 import { COUNTRY_LIST, CURRENCY_LIST, countryFlag, countryName, currencyName } from '../../shared/world.js';
 import type { Ctx } from '../main.js';
 
@@ -66,6 +66,16 @@ export function humanise(value: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
+/** The vault's number style: 1,234.56 unless the owner chose another. */
+export function numberStyle(vault: VaultData): NumberStyle {
+  return vault.settings.numberStyle ?? 'dot';
+}
+
+/** An amount in its own currency, written in the vault's number style. */
+export function money(amountMinor: number, currency: string, vault: VaultData): string {
+  return formatMoney(amountMinor, currency, numberStyle(vault));
+}
+
 /** Your share of an item, converted to the reporting currency, or null when its currency has no rate yet. */
 export function shareInReporting(asset: Asset, vault: VaultData): number | null {
   try {
@@ -78,7 +88,7 @@ export function shareInReporting(asset: Asset, vault: VaultData): number | null 
 
 export function reportingMoney(amountMinor: number | null, vault: VaultData): string {
   if (amountMinor === null) return 'No exchange rate';
-  return formatMoney(amountMinor, vault.settings.reportingCurrency);
+  return formatMoney(amountMinor, vault.settings.reportingCurrency, numberStyle(vault));
 }
 
 export function pageHeader(title: string, intro?: string, ...actions: Node[]): HTMLElement {

@@ -8,7 +8,7 @@ import { gettingStartedPanel } from './getting-started.js';
 export function renderOverview(ctx: Ctx): HTMLElement {
   const { summary, vault } = ctx;
   const cur = summary.reportingCurrency;
-  const money = (m: number) => formatMoney(m, cur);
+  const money = (m: number) => formatMoney(m, cur, vault.settings.numberStyle ?? 'dot');
   const reviewItems = vault.assets.filter((a) => summary.needsReview.includes(a.id));
 
   const warnings: Node[] = [];

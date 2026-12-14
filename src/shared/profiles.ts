@@ -12,6 +12,8 @@ export interface NewProfileInput {
   familyPassphrase: string;
   /** The currency totals are shown in, e.g. "EUR". Leave out for USD. */
   currency?: string;
+  /** How amounts are written ("dot", "comma" or "space"). Leave out for "dot". */
+  numberStyle?: string;
 }
 
 export const MAX_PROFILE_NAME_LENGTH = 60;

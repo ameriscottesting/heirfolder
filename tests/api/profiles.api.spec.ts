@@ -45,11 +45,11 @@ test.describe('Creating a profile', () => {
     await ctx.dispose();
   });
 
-  test('a new profile can show totals in any currency', async ({ tempProfiles }) => {
-    const profile = await tempProfiles.create({ ...buildProfile(), currency: 'EUR' } as ReturnType<typeof buildProfile>);
+  test('a new profile can show totals in any currency, written its own way', async ({ tempProfiles }) => {
+    const profile = await tempProfiles.create({ ...buildProfile(), currency: 'EUR', numberStyle: 'comma' } as ReturnType<typeof buildProfile>);
     const { ctx } = await signIn(profile.id, profile.ownerPassphrase);
     const vault = await (await ctx.get('/api/vault')).json();
-    expect(vault.settings.reportingCurrency).toBe('EUR');
+    expect(vault.settings).toMatchObject({ reportingCurrency: 'EUR', numberStyle: 'comma' });
     await ctx.dispose();
   });
 
@@ -73,6 +73,7 @@ test.describe('Creating a profile', () => {
     ['a passphrase that is a number', { ownerPassphrase: 1234567890123 }, 'ownerPassphrase'],
     ['an unknown currency', { currency: 'XYZ' }, 'currency'],
     ['a currency in lower case', { currency: 'eur' }, 'currency'],
+    ['an unknown number style', { numberStyle: '1.234,56' }, 'numberStyle'],
   ];
   for (const [label, override, field] of invalid) {
     test(`refuses ${label}`, async ({ anonymous }) => {

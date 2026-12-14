@@ -113,6 +113,38 @@ test('a rate can be added for a currency before anything uses it, then totals sw
   expect((await owner.put('/api/settings', { data: original.settings })).ok()).toBeTruthy();
 });
 
+test('amounts can be written 1.234,56: shown, typed and imported that way', async ({ page, overview, assetForm, assetDetail }) => {
+  await page.goto('/#/settings');
+  await page.getByLabel('Write amounts as').selectOption({ label: '1.234.567,89' });
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  await expect(page.getByRole('status')).toHaveText('Settings saved.');
+  const ids: string[] = [];
+  try {
+    await overview.goto();
+    // Dots for thousands, a comma before the cents (earlier tests changed the rates, so not an exact figure).
+    await expect(overview.netWorth).toHaveText(/\$\d{1,3}(\.\d{3})+,\d{2}$/);
+
+    await assetForm.gotoNew();
+    const name = `Cuenta en pesos ${uid()}`;
+    await assetForm.fill({ name, category: 'Savings', country: '🇨🇴 Colombia', institution: 'Banco Andino', value: '12.000.000,50' });
+    await assetForm.submitAdd.click();
+    await expect(assetDetail.heading).toHaveText(name);
+    ids.push(page.url().split('/').pop()!);
+    await expect(assetDetail.detail('Value')).toContainText('COP 12.000.001');
+    await expect(assetDetail.detail('Your share in USD')).toHaveText('$3.000,00');
+
+    // Editing shows the amount the same way, ready to change.
+    await page.goto(`/#/assets/${ids[0]}/edit`);
+    await expect(assetForm.field('value')).toHaveValue('12000000,50');
+    await assetForm.fill({ value: '1,234.56' });
+    await assetForm.submitSave.click();
+    await expect(assetForm.errorFor('value')).toHaveText('Enter an amount like 1.234,56');
+  } finally {
+    for (const id of ids) await owner.delete(`/api/assets/${id}`);
+    expect((await owner.put('/api/settings', { data: { ...(original.settings as object), numberStyle: 'dot' } })).ok()).toBeTruthy();
+  }
+});
+
 test('totals can be shown in yen, without decimals', async ({ page, overview }) => {
   expect((await owner.put('/api/rates', { data: { ...(original.rates as object), usdTo: { ...(original.rates as { usdTo: object }).usdTo, JPY: '150' } } })).ok()).toBeTruthy();
   await page.goto('/#/settings');

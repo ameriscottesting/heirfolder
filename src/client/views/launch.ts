@@ -3,6 +3,7 @@ import { buildForm, h, mount, showErrors } from '../dom.js';
 import type { DriveVault, DriveVaults } from '../../shared/sync.js';
 import { initials, MIN_PASSPHRASE_LENGTH, validateNewProfile, validateProfileName, type ProfileInfo } from '../../shared/profiles.js';
 import { CURRENCY_LIST, localCurrency } from '../../shared/world.js';
+import type { NumberStyle } from '../../shared/types.js';
 
 /**
  * The launch screen: a tile per profile, then that profile's passphrase.
@@ -149,6 +150,20 @@ function guessCurrency(): string {
   return 'USD';
 }
 
+/** How this browser or phone writes 1234.5: "1.234,5" → comma, "1 234,5" → space, otherwise dot. Changeable in Settings. */
+function guessNumberStyle(): NumberStyle {
+  try {
+    const parts = new Intl.NumberFormat(navigator.language).formatToParts(1234.5);
+    const decimal = parts.find((p) => p.type === 'decimal')?.value;
+    const group = parts.find((p) => p.type === 'group')?.value;
+    if (decimal === ',' && group === '.') return 'comma';
+    if (decimal === ',' && group && /\s/.test(group)) return 'space';
+  } catch {
+    // Fall through to the default.
+  }
+  return 'dot';
+}
+
 function renderCreateProfile(app: HTMLElement, onSignedIn: SignedIn, profiles: ProfileInfo[], notice = ''): void {
   const first = profiles.length === 0;
   document.title = `${first ? 'Create your profile' : 'Add a profile'} · Kinfolio`;
@@ -187,6 +202,7 @@ function renderCreateProfile(app: HTMLElement, onSignedIn: SignedIn, profiles: P
         ownerPassphrase: String(data.get('ownerPassphrase') ?? ''),
         familyPassphrase: String(data.get('familyPassphrase') ?? ''),
         currency: String(data.get('currency') ?? 'USD'),
+        numberStyle: guessNumberStyle(),
       };
       const errors = validateNewProfile(input, profiles.map((p) => p.name));
       if (Object.keys(errors).length) return showErrors(el, 'Some fields need attention', errors);

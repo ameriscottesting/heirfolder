@@ -1,4 +1,4 @@
-import type { VaultData } from '../shared/types.js';
+import type { NumberStyle, VaultData } from '../shared/types.js';
 
 /**
  * A new vault's rates are dated long ago on purpose, so the "rates are out of date" warning shows
@@ -12,10 +12,10 @@ export const PLACEHOLDER_RATES_DATE = '2000-01-01';
  * but USD's: rates for the currencies you use arrive on the first sign-in (on Windows) or are
  * typed in under Settings. Until then, items in another currency are listed as left out of totals.
  */
-export function buildEmptyVault(ownerName: string, reportingCurrency = 'USD'): VaultData {
+export function buildEmptyVault(ownerName: string, reportingCurrency = 'USD', numberStyle: NumberStyle = 'dot'): VaultData {
   return {
     schemaVersion: 1,
-    settings: { ownerName, reportingCurrency, reviewIntervalDays: 180, rateMaxAgeDays: 30 },
+    settings: { ownerName, reportingCurrency, numberStyle, reviewIntervalDays: 180, rateMaxAgeDays: 30 },
     rates: { asOf: PLACEHOLDER_RATES_DATE, usdTo: { USD: '1' } },
     assets: [],
     contacts: [],
