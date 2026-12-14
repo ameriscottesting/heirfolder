@@ -236,4 +236,6 @@ export interface RateUpdateStatus {
   source: string | null;
   /** A plain-language explanation, shown in Settings. */
   message: string;
+  /** Currencies in use that the service has no rate for and that have no saved rate either. */
+  missing?: string[];
 }

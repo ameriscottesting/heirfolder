@@ -74,6 +74,10 @@ export async function startServer({ port, dataDir, publicDir, env = process.env 
         timeoutMs: ratesTimeoutMs,
         today,
         getRates: () => store.read().rates,
+        getCurrencies: () => {
+          const { rates, assets, settings } = store.read();
+          return [...Object.keys(rates.usdTo), ...assets.map((a) => a.currency), settings.reportingCurrency];
+        },
         saveRates: (rates) => store.update((d) => void (d.rates = rates)),
       }),
   });

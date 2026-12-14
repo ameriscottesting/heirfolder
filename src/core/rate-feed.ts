@@ -2,10 +2,10 @@ import { toRateString } from '../shared/money.js';
 import type { ExchangeRates } from '../shared/types.js';
 
 /**
- * Fetches current exchange rates from a public rate service.
+ * Fetches current exchange rates from a public rate service, for the currencies a vault uses.
  *
  * The default is Frankfurter (https://frankfurter.dev): free, no API key, no quota, open source,
- * with rates from central banks (COP comes from Banco de la República). The URL is configurable,
+ * with rates for 200+ currencies from central banks and other official sources. The URL is configurable,
  * and two response shapes are understood, so you can point Kinfolio at a self-hosted Frankfurter
  * or at ExchangeRate-API's open endpoint without code changes:
  *
@@ -13,9 +13,8 @@ import type { ExchangeRates } from '../shared/types.js';
  * - Classic object form: { "base": "USD", "date": "2026-12-11", "rates": { "GBP": 0.79, "COP": 4012.5 } }
  *   (Frankfurter v1 uses this; ExchangeRate-API uses "base_code" and "time_last_update_unix" instead.)
  */
-export const DEFAULT_RATES_URL = 'https://api.frankfurter.dev/v2/rates?base=USD&quotes=GBP,COP';
+export const DEFAULT_RATES_URL = 'https://api.frankfurter.dev/v2/rates?base=USD';
 
-const NEEDED = ['GBP', 'COP'] as const;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 export class RateFetchError extends Error {}
@@ -26,10 +25,30 @@ export interface FetchRatesOptions {
   fetchImpl?: typeof fetch;
 }
 
-export async function fetchUsdRates(url: string, { timeoutMs = 5_000, fetchImpl = fetch }: FetchRatesOptions = {}): Promise<ExchangeRates> {
+/**
+ * The service URL asking for just these currencies: Frankfurter's `quotes` parameter is set (or
+ * replaced) to the list. Services that ignore it, like ExchangeRate-API, simply send every rate.
+ */
+export function urlFor(url: string, currencies: readonly string[]): string {
+  const u = new URL(url);
+  u.searchParams.delete('symbols');
+  u.searchParams.set('quotes', [...currencies].sort().join(','));
+  return u.toString().replace(/%2C/g, ',');
+}
+
+/**
+ * Fetch today's rates for the given currencies (USD is always 1 and needn't be asked for).
+ * A currency the service doesn't have is simply left out of the result; the caller compares
+ * with what it asked for. Throws RateFetchError if the service has none of them.
+ */
+export async function fetchUsdRates(
+  url: string,
+  currencies: readonly string[],
+  { timeoutMs = 5_000, fetchImpl = fetch }: FetchRatesOptions = {},
+): Promise<ExchangeRates> {
   let res: Response;
   try {
-    res = await fetchImpl(url, {
+    res = await fetchImpl(urlFor(url, currencies), {
       headers: { Accept: 'application/json' },
       signal: AbortSignal.timeout(timeoutMs),
       redirect: 'follow',
@@ -48,16 +67,23 @@ export async function fetchUsdRates(url: string, { timeoutMs = 5_000, fetchImpl 
   } catch {
     throw new RateFetchError("The rate service sent something that isn't JSON");
   }
-  return parseUsdRates(body);
+  return parseUsdRates(body, currencies);
 }
 
-/** Turn a rate service response into vault rates, or throw RateFetchError explaining what's wrong. */
-export function parseUsdRates(body: unknown): ExchangeRates {
+/**
+ * Turn a rate service response into vault rates for the wanted currencies, or throw
+ * RateFetchError explaining what's wrong. Wanted currencies the response lacks are left out;
+ * other currencies in the response are ignored.
+ */
+export function parseUsdRates(body: unknown, wanted: readonly string[]): ExchangeRates {
   const { rates, dates } = Array.isArray(body) ? readRows(body) : readObject(body);
   const usdTo: ExchangeRates['usdTo'] = { USD: '1' };
-  for (const c of NEEDED) {
+  const found = wanted.filter((c) => c !== 'USD' && rates[c] !== undefined);
+  if (wanted.some((c) => c !== 'USD') && found.length === 0) {
+    throw new RateFetchError(`The rate service didn't include ${wanted.filter((c) => c !== 'USD').join(', ')}`);
+  }
+  for (const c of found) {
     const value = rates[c];
-    if (value === undefined) throw new RateFetchError(`The rate service didn't include ${c}`);
     try {
       usdTo[c] = toRateString(value);
     } catch (err) {
@@ -66,11 +92,11 @@ export function parseUsdRates(body: unknown): ExchangeRates {
   }
   // Rows can carry different dates (a source that didn't publish today carries its last rate
   // forward). Use the oldest, so the stale-rates warning is never too optimistic.
-  const asOfs = NEEDED.map((c) => dates[c]);
+  const asOfs = found.map((c) => dates[c]);
   if (asOfs.some((d) => d === undefined || !DATE.test(d))) {
     throw new RateFetchError("The rate service didn't say which date its rates are for");
   }
-  return { asOf: (asOfs as string[]).sort()[0], usdTo };
+  return { asOf: (asOfs as string[]).sort()[0] ?? '', usdTo };
 }
 
 type Parsed = { rates: Record<string, number>; dates: Record<string, string> };

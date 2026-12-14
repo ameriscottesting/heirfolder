@@ -160,20 +160,22 @@ For each one:
 
 ## Exchange rates
 
-When the owner signs in, Kinfolio fetches current USD→GBP and USD→COP rates from
-[Frankfurter](https://frankfurter.dev): free, no API key, central-bank data (COP comes from Banco de la República).
+When the owner signs in, Kinfolio fetches current rates from US dollars to each currency the vault uses
+(its items, its saved rates and its totals currency) from [Frankfurter](https://frankfurter.dev): free,
+no API key, 200+ currencies from central banks and other official sources.
 
 - Sign-in waits at most 5 seconds for it. If the service is down or sends something odd, sign-in still works, your saved rates are kept, and **Settings** says what went wrong. The usual "rates are out of date" warning appears once they pass the age you set.
-- Fetched rates only replace saved ones when they're for a later date, so rates you type in by hand aren't overwritten with older ones.
+- Fetched rates only replace saved ones when they're for a later date, so rates you type in by hand aren't overwritten with older ones. A currency that has no rate yet gets one straight away.
+- If the service has no rate for a currency you use, **Settings** names it and you type that one in; later updates keep it.
 - **Settings → Update rates now** fetches again on demand. You can still type rates in yourself.
 - Family sign-ins never fetch rates.
 
 | Setting | Default | |
 | --- | --- | --- |
-| `KINFOLIO_RATES_URL` | `https://api.frankfurter.dev/v2/rates?base=USD&quotes=GBP,COP` | Any service that returns Frankfurter v2 rows or a `{ base, date, rates }` object, for example `https://open.er-api.com/v6/latest/USD` ([ExchangeRate-API](https://www.exchangerate-api.com/docs/free), which asks for a credit link). Set to `off` to turn automatic rates off. |
+| `KINFOLIO_RATES_URL` | `https://api.frankfurter.dev/v2/rates?base=USD` | Kinfolio adds `quotes=` with the currencies it needs. Any service that returns Frankfurter v2 rows or a `{ base, date, rates }` object, for example `https://open.er-api.com/v6/latest/USD` ([ExchangeRate-API](https://www.exchangerate-api.com/docs/free), which asks for a credit link). Set to `off` to turn automatic rates off. |
 | `KINFOLIO_RATES_TIMEOUT_MS` | `5000` | How long sign-in waits for the rate service. |
 
-The only thing sent to the rate service is that URL. No vault data ever leaves your computer.
+The only thing sent to the rate service is that URL, which lists the currency codes you use. No vault data ever leaves your computer.
 
 ## Google Drive sync
 
