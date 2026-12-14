@@ -6,11 +6,14 @@ import { APP_ID } from '../wdio.conf.js';
  * carries the version from the git tag. Everything else is the same code the debug build's
  * tests cover; this proves the release build itself (signing, no shrinking surprises) works.
  */
-const text = (fragment: string) => $(`android=new UiSelector().textContains("${fragment}")`);
+// The page's text as Android sees it. A phrase can appear more than once (the page's title and its
+// heading both say "Create your profile"), so take the first match.
+const text = (fragment: string) => $(`android=new UiSelector().textContains("${fragment}").instance(0)`);
 
 describe('Kinfolio release APK', () => {
   it('starts on the first-run screen', async () => {
     await expect(text('Create your profile')).toBeDisplayed({ wait: 60_000 });
+    await expect(text('kept on this device')).toBeDisplayed();
     expect(await browser.queryAppState(APP_ID)).toBe(4);
   });
 
