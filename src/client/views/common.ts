@@ -2,7 +2,7 @@ import { h } from '../dom.js';
 import { ApiError } from '../api.js';
 import { applyShare, convertMinor, formatMoney, MissingRateError } from '../../shared/money.js';
 import type { Asset, Contact, Country, VaultData } from '../../shared/types.js';
-import { COUNTRY_LIST, CURRENCY_LIST, countryFlag, countryName } from '../../shared/world.js';
+import { COUNTRY_LIST, CURRENCY_LIST, countryFlag, countryName, currencyName } from '../../shared/world.js';
 import type { Ctx } from '../main.js';
 
 export function countryLabel(code: Country): string {
@@ -14,13 +14,52 @@ export function countriesUsed(records: readonly { country: Country }[]): Country
   return [...new Set(records.map((r) => r.country))].sort((a, b) => countryName(a).localeCompare(countryName(b), 'en'));
 }
 
-/** Options for a country picker: every country, A to Z. */
-export const COUNTRY_OPTIONS = COUNTRY_LIST.map((c) => ({ value: c.code, label: countryLabel(c.code) }));
+/**
+ * The country most of the vault's items are in (the first one listed wins a tie), used as the
+ * default for new records. An empty vault falls back to the US, as before.
+ */
+export function homeCountry(vault: VaultData): Country {
+  const counts = new Map<Country, number>();
+  for (const a of vault.assets) counts.set(a.country, (counts.get(a.country) ?? 0) + 1);
+  let best: Country = 'US';
+  let most = 0;
+  for (const [country, n] of counts) if (n > most) [best, most] = [country, n];
+  return best;
+}
 
-/** Options for a currency picker: every currency, by code. */
-export const CURRENCY_OPTIONS = [...CURRENCY_LIST]
-  .sort((a, b) => a.code.localeCompare(b.code))
-  .map((c) => ({ value: c.code, label: `${c.code} · ${c.name}` }));
+/** Countries this vault already uses anywhere: items, contacts or documents. */
+export function vaultCountries(vault: VaultData): Country[] {
+  return countriesUsed([...vault.assets, ...vault.contacts, ...vault.documents]);
+}
+
+/** Currencies this vault already uses: saved rates, items, and the totals currency. */
+export function vaultCurrencies(vault: VaultData): string[] {
+  return [...new Set([...Object.keys(vault.rates.usdTo), ...vault.assets.map((a) => a.currency), vault.settings.reportingCurrency])].sort();
+}
+
+/** Options for a country picker: the vault's own countries first, then every country, A to Z. */
+export function countryOptions(vault: VaultData): { value: string; label: string; group?: string }[] {
+  const used = vaultCountries(vault);
+  if (!used.length) return COUNTRY_LIST.map((c) => ({ value: c.code, label: countryLabel(c.code) }));
+  return [
+    ...used.map((code) => ({ value: code, label: countryLabel(code), group: 'In this vault' })),
+    ...COUNTRY_LIST.filter((c) => !used.includes(c.code)).map((c) => ({ value: c.code, label: countryLabel(c.code), group: 'All countries' })),
+  ];
+}
+
+export function currencyLabel(code: string): string {
+  return `${code} · ${currencyName(code)}`;
+}
+
+/** Options for a currency picker: the vault's own currencies first, then every currency, by code. */
+export function currencyOptions(vault: VaultData): { value: string; label: string; group?: string }[] {
+  const used = vaultCurrencies(vault);
+  return [
+    ...used.map((code) => ({ value: code, label: currencyLabel(code), group: 'In use' })),
+    ...[...CURRENCY_LIST].sort((a, b) => a.code.localeCompare(b.code)).filter((c) => !used.includes(c.code))
+      .map((c) => ({ value: c.code, label: currencyLabel(c.code), group: 'All currencies' })),
+  ];
+}
 
 export function humanise(value: string): string {
   const s = value.replace(/_/g, ' ');

@@ -1,9 +1,10 @@
 import { api, ApiError } from '../api.js';
 import { buildForm, h, infoTip, showErrors } from '../dom.js';
 import type { Currency, RateUpdateStatus } from '../../shared/types.js';
-import { currencyName } from '../../shared/world.js';
+import { CURRENCY_LIST, currencyName } from '../../shared/world.js';
+import { hasRate } from '../../shared/money.js';
 import type { Ctx } from '../main.js';
-import { CURRENCY_OPTIONS, pageHeader } from './common.js';
+import { currencyLabel, pageHeader, vaultCurrencies } from './common.js';
 import { profilePanel } from './profile-settings.js';
 import { syncPanel } from './sync-settings.js';
 import { isChecklistHidden, setChecklistHidden } from './getting-started.js';
@@ -25,19 +26,38 @@ export function renderSettings(ctx: Ctx): HTMLElement {
       hint: vault.rates.usdTo[c] ? currencyName(c) : `${currencyName(c)}: no rate yet, so items in ${c} are left out of totals`,
       ...(i === 0 ? { info: 'How many units of each currency one US dollar buys. Kinfolio converts every amount through US dollars. Clear a box to drop a currency you no longer use.' } : {}),
     })),
+    {
+      name: 'addCurrency', label: 'Add a currency', type: 'select', filterable: true,
+      info: 'Add a rate before you switch totals to a new currency, or before adding items in it.',
+      options: [
+        { value: '', label: 'Choose a currency…' },
+        ...CURRENCY_LIST.filter((c) => c.code !== 'USD' && !rateCurrencies.includes(c.code))
+          .sort((a, b) => a.code.localeCompare(b.code))
+          .map((c) => ({ value: c.code, label: currencyLabel(c.code) })),
+      ],
+    },
+    { name: 'addRate', label: 'Its rate per 1 USD', hint: 'e.g. 0.92 for euros', showWhen: (d) => String(d.get('addCurrency') ?? '') !== '' },
     { name: 'asOf', label: 'Rates as of', type: 'date' },
-  ], { ...vault.rates.usdTo, asOf: vault.rates.asOf }, 'Save rates', async (data, el) => {
+  ], { ...vault.rates.usdTo, asOf: vault.rates.asOf, addCurrency: '' }, 'Save rates', async (data, el) => {
+    const added = String(data.get('addCurrency') ?? '');
+    const usdTo: Record<string, string> = { USD: '1' };
+    for (const c of rateCurrencies) {
+      const value = String(data.get(c) ?? '').trim();
+      if (value) usdTo[c] = value;
+    }
+    if (added) {
+      const rate = String(data.get('addRate') ?? '').trim();
+      if (!rate) return showErrors(el, 'Some fields need attention', { addRate: `Enter how many ${added} one US dollar buys` });
+      usdTo[added] = rate;
+    }
     try {
-      const usdTo: Record<string, string> = { USD: '1' };
-      for (const c of rateCurrencies) {
-        const value = String(data.get(c) ?? '').trim();
-        if (value) usdTo[c] = value;
-      }
       await api.saveRates({ asOf: String(data.get('asOf')), usdTo });
       ctx.go('#/settings', 'Exchange rates saved.');
     } catch (err) {
-      if (err instanceof ApiError) showErrors(el, err.message, err.fields);
-      else showErrors(el, 'Could not save.');
+      if (err instanceof ApiError) {
+        const { [added]: addedError, ...rest } = err.fields;
+        showErrors(el, err.message, added && addedError ? { ...rest, addRate: addedError } : err.fields);
+      } else showErrors(el, 'Could not save.');
     }
   });
 
@@ -69,7 +89,10 @@ export function renderSettings(ctx: Ctx): HTMLElement {
 
   const settingsForm = buildForm('settings-form', [
     { name: 'ownerName', label: 'Your name', required: true },
-    { name: 'reportingCurrency', label: 'Show totals in', type: 'select', info: 'The currency for net worth and every total. Each item still keeps its own currency.', options: CURRENCY_OPTIONS },
+    { name: 'reportingCurrency', label: 'Show totals in', type: 'select', 
+      info: 'The currency for net worth and every total. Each item still keeps its own currency. Only currencies with an exchange rate are listed: add one above to show totals in it.',
+      options: vaultCurrencies(vault).filter((c) => hasRate(vault.rates, c) || c === vault.settings.reportingCurrency)
+        .map((c) => ({ value: c, label: currencyLabel(c) })) },
     { name: 'reviewIntervalDays', label: 'Flag items not reviewed for (days)', type: 'number', step: '1', info: 'Items whose "Last reviewed on" date is older than this get a Review tag, so balances and contacts don\'t quietly go out of date.' },
     { name: 'rateMaxAgeDays', label: 'Flag exchange rates older than (days)', type: 'number', step: '1', info: 'When the saved rates are older than this, the overview warns that totals may be off.' },
   ], { ...vault.settings }, 'Save settings', async (data, el) => {

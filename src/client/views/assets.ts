@@ -1,6 +1,6 @@
 import { api, ApiError } from '../api.js';
 import { buildForm, emptyState, h, showErrors, type FieldSpec } from '../dom.js';
-import { formatMoney, minorToInput, parseAmount } from '../../shared/money.js';
+import { formatMoney, hasRate, minorToInput, parseAmount } from '../../shared/money.js';
 import { localCurrency, minorDigits } from '../../shared/world.js';
 import { isLiability } from '../../shared/summary.js';
 import {
@@ -15,8 +15,9 @@ import {
 import type { Ctx } from '../main.js';
 import {
   contactCard,
-  COUNTRY_OPTIONS,
-  CURRENCY_OPTIONS,
+  countryOptions,
+  homeCountry,
+  currencyOptions,
   countriesUsed,
   countryLabel,
   deleteControl,
@@ -209,7 +210,7 @@ export function renderAssetForm(ctx: Ctx, id?: string): HTMLElement {
   if (id && !existing) return notFound(ctx, 'Item', '#/assets');
 
   const defaults: Partial<Asset> = {
-    category: 'bank_account', country: 'US', currency: vault.settings.reportingCurrency, ownership: 'sole', ownershipPercent: 100,
+    category: 'bank_account', country: homeCountry(vault), currency: localCurrency(homeCountry(vault)) ?? vault.settings.reportingCurrency, ownership: 'sole', ownershipPercent: 100,
     valuedOn: today, lastReviewedOn: today, status: 'active', contactIds: [], documentIds: [],
   };
   const values: Record<string, unknown> = { ...defaults, ...existing };
@@ -219,10 +220,10 @@ export function renderAssetForm(ctx: Ctx, id?: string): HTMLElement {
   const fields: FieldSpec[] = [
     { name: 'name', label: 'Name', required: true, hint: 'Something your family will recognise, e.g. "Medellín apartment".' },
     { name: 'category', label: 'Type', type: 'select', required: true, options: ASSET_CATEGORIES.map((c) => ({ value: c, label: CATEGORY_LABELS[c] })) },
-    { name: 'country', label: 'Country', type: 'select', required: true, options: COUNTRY_OPTIONS },
+    { name: 'country', label: 'Country', type: 'select', required: true, filterable: true, options: countryOptions(vault) },
     { name: 'institution', label: 'Institution', hint: 'Bank, pension provider, insurer or registry.' },
-    { name: 'currency', label: 'Currency', type: 'select', required: true, options: CURRENCY_OPTIONS },
-    { name: 'value', label: 'Current value', required: true, hint: 'For debts, the amount still owed. For life insurance, the death benefit. e.g. 250,000.00' },
+    { name: 'currency', label: 'Currency', type: 'select', required: true, filterable: true, options: currencyOptions(vault) },
+    { name: 'value', label: 'Current value', required: true, hint: 'For debts, the amount still owed. For life insurance, the death benefit. e.g. 250,000.00. Use a dot for decimals.' },
     { name: 'valuedOn', label: 'Value checked on', type: 'date', required: true, info: 'The date of the statement or valuation the amount comes from, so your family knows how current it is.' },
     { name: 'ownership', label: 'Ownership', type: 'select', info: 'Joint, trust and company items count toward your net worth at your share only.', options: OWNERSHIP_TYPES.map((o) => ({ value: o, label: humanise(o) })) },
     { name: 'ownershipPercent', label: 'Your share (%)', type: 'number', step: '0.01', info: 'Between 0.01 and 100. A joint account held equally with one other person is 50.', showWhen: (d) => d.get('ownership') !== 'sole' },
@@ -290,9 +291,34 @@ export function renderAssetForm(ctx: Ctx, id?: string): HTMLElement {
   }, [linkButton(existing ? `#/assets/${existing.id}` : '#/assets', 'Cancel')]);
 
   // Pick the local currency when the country changes, as most items are held in it.
+  const currencySelect = form.querySelector<HTMLSelectElement>('[name="currency"]')!;
+  // Under the currency: what to type for it, and a warning when totals can't include it yet.
+  const currencyNote = h('p', { className: 'hint', 'data-testid': 'currency-note', 'aria-live': 'polite' });
+  currencySelect.closest('.field')!.querySelector('.error')!.before(currencyNote);
+  const describeCurrency = () => {
+    const code = currencySelect.value;
+    const digits = minorDigits(code);
+    const typing = digits === 0 ? `${code} has no decimals: type whole amounts, e.g. 120,000.`
+      : digits === 3 ? `${code} has three decimals, e.g. 1,234.500.` : '';
+    const noRate = hasRate(vault.rates, code) ? ''
+      : `There is no exchange rate for ${code} yet, so this item won't count in your totals until you add one in Settings.`;
+    currencyNote.textContent = [typing, noRate].filter(Boolean).join(' ');
+    currencyNote.className = noRate ? 'hint warning-text' : 'hint';
+  };
+  currencySelect.addEventListener('change', describeCurrency);
+  describeCurrency();
+
   form.querySelector<HTMLSelectElement>('[name="country"]')!.addEventListener('change', (e) => {
     const local = localCurrency((e.target as HTMLSelectElement).value as Country);
-    if (local) form.querySelector<HTMLSelectElement>('[name="currency"]')!.value = local;
+    if (!local) return;
+    // The local currency may be filtered out of the list right now: clear the filter first.
+    const filter = currencySelect.parentElement!.querySelector<HTMLInputElement>('.select-filter');
+    if (filter?.value) {
+      filter.value = '';
+      filter.dispatchEvent(new Event('input'));
+    }
+    currencySelect.value = local;
+    describeCurrency();
   });
 
   return h('section', {},

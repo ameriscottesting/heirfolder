@@ -97,7 +97,10 @@ export interface FieldSpec {
   type?: 'text' | 'textarea' | 'select' | 'date' | 'number' | 'email' | 'tel' | 'checkbox' | 'multiselect' | 'file';
   /** For a file field: which files to offer, e.g. ".json". */
   accept?: string;
-  options?: { value: string; label: string }[];
+  /** Options with a group are shown under that heading (an <optgroup>), in the order the groups first appear. */
+  options?: { value: string; label: string; group?: string }[];
+  /** For a long select (every country, every currency): a box above it that narrows the list as you type. */
+  filterable?: boolean;
   hint?: string;
   /** A longer explanation behind an info icon next to the label. */
   info?: string;
@@ -126,11 +129,9 @@ export function buildForm(
       control = h('textarea', { id: inputId, name: f.name, rows: 4, 'aria-describedby': describedBy }, String(current ?? ''));
     } else if (f.type === 'select' || f.type === 'multiselect') {
       const selected = new Set(Array.isArray(current) ? current.map(String) : [String(current ?? '')]);
-      control = h(
-        'select',
-        { id: inputId, name: f.name, multiple: f.type === 'multiselect', 'aria-describedby': describedBy },
-        (f.options ?? []).map((o) => h('option', { value: o.value, selected: selected.has(o.value) }, o.label)),
-      );
+      const select = h('select', { id: inputId, name: f.name, multiple: f.type === 'multiselect', 'aria-describedby': describedBy });
+      fillOptions(select, f.options ?? [], selected);
+      control = f.filterable ? filterableSelect(select, f.label, f.options ?? []) : select;
     } else if (f.type === 'file') {
       control = h('input', { id: inputId, name: f.name, type: 'file', accept: f.accept ?? '', 'aria-describedby': describedBy });
     } else if (f.type === 'checkbox') {
@@ -145,7 +146,7 @@ export function buildForm(
         'aria-describedby': describedBy,
       });
     }
-    if (f.required) control.setAttribute('aria-required', 'true');
+    if (f.required) (control.querySelector('select') ?? control).setAttribute('aria-required', 'true');
     const row = h(
       'div',
       { className: `field field-${f.type ?? 'text'}`, 'data-field': f.name },
@@ -183,6 +184,68 @@ export function buildForm(
   return form;
 }
 
+type Option = { value: string; label: string; group?: string };
+
+/** Puts options into a select, under <optgroup>s where they have groups, keeping the given values selected. */
+function fillOptions(select: HTMLSelectElement, options: Option[], selected: Set<string>): void {
+  const groups = new Map<string, HTMLOptGroupElement>();
+  const nodes: Node[] = [];
+  for (const o of options) {
+    const option = h('option', { value: o.value, selected: selected.has(o.value) }, o.label);
+    if (!o.group) {
+      nodes.push(option);
+      continue;
+    }
+    let group = groups.get(o.group);
+    if (!group) {
+      group = h('optgroup', { label: o.group });
+      groups.set(o.group, group);
+      nodes.push(group);
+    }
+    group.append(option);
+  }
+  select.replaceChildren(...nodes);
+}
+
+/**
+ * A select with a filter box above it. Typing narrows the options to those whose label contains
+ * what was typed (accents and case ignored); the chosen option always stays, so the form value
+ * never changes behind your back. The options are rebuilt rather than hidden, because Safari
+ * ignores hidden <option>s.
+ */
+function filterableSelect(select: HTMLSelectElement, label: string, options: Option[]): HTMLElement {
+  const fold = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const filter = h('input', {
+    type: 'search',
+    className: 'select-filter',
+    placeholder: 'Type to filter',
+    autocomplete: 'off',
+    'aria-label': `Filter ${label.toLowerCase()} list`,
+    'aria-controls': select.id,
+  });
+  const count = h('p', { className: 'hint select-count', 'aria-live': 'polite' });
+  filter.addEventListener('input', () => {
+    const wanted = fold(filter.value.trim());
+    const chosen = select.value;
+    const shown = options.filter((o) => o.value === chosen || !wanted || fold(o.label).includes(wanted) || fold(o.value) === wanted);
+    fillOptions(select, shown, new Set([chosen]));
+    count.textContent = wanted ? `${shown.length} of ${options.length} shown` : '';
+  });
+  // Enter in the filter picks the first match instead of submitting the form.
+  filter.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const wanted = fold(filter.value.trim());
+    const first = [...select.options].find((o) => fold(o.text).includes(wanted) || fold(o.value) === wanted);
+    if (first && first.value !== select.value) {
+      select.value = first.value;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    select.focus();
+  });
+  return h('div', { className: 'filterable' }, filter, select, count);
+}
+
 export function clearErrors(form: HTMLFormElement): void {
   form.querySelectorAll('.error').forEach((e) => (e.textContent = ''));
   form.querySelectorAll('[aria-invalid]').forEach((e) => e.removeAttribute('aria-invalid'));
@@ -196,7 +259,7 @@ export function showErrors(form: HTMLFormElement, message: string, fields: Recor
     const row = form.querySelector(`[data-field="${name}"]`);
     if (!row) continue;
     row.querySelector('.error')!.textContent = error;
-    row.querySelector('input, select, textarea')?.setAttribute('aria-invalid', 'true');
+    row.querySelector('select, textarea, input:not(.select-filter)')?.setAttribute('aria-invalid', 'true');
   }
   (form.querySelector('[aria-invalid="true"]') as HTMLElement | null)?.focus();
 }

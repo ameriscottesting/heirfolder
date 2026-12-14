@@ -2,6 +2,7 @@ import { api, ApiError, isServerless, type SessionInfo } from '../api.js';
 import { buildForm, h, mount, showErrors } from '../dom.js';
 import type { DriveVault, DriveVaults } from '../../shared/sync.js';
 import { initials, MIN_PASSPHRASE_LENGTH, validateNewProfile, validateProfileName, type ProfileInfo } from '../../shared/profiles.js';
+import { CURRENCY_LIST, localCurrency } from '../../shared/world.js';
 
 /**
  * The launch screen: a tile per profile, then that profile's passphrase.
@@ -134,6 +135,20 @@ function renderUnlock(app: HTMLElement, onSignedIn: SignedIn, profiles: ProfileI
   form.querySelector('input')!.focus();
 }
 
+/** The currency of the country this browser or phone is set to (es-CO → COP), or USD. */
+function guessCurrency(): string {
+  for (const tag of navigator.languages ?? [navigator.language]) {
+    try {
+      const region = new Intl.Locale(tag).maximize().region;
+      const local = region && localCurrency(region === 'GB' ? 'UK' : region);
+      if (local) return local;
+    } catch {
+      // Not a tag Intl understands: try the next one.
+    }
+  }
+  return 'USD';
+}
+
 function renderCreateProfile(app: HTMLElement, onSignedIn: SignedIn, profiles: ProfileInfo[], notice = ''): void {
   const first = profiles.length === 0;
   document.title = `${first ? 'Create your profile' : 'Add a profile'} · Kinfolio`;
@@ -155,14 +170,23 @@ function renderCreateProfile(app: HTMLElement, onSignedIn: SignedIn, profiles: P
         hint: 'For your next of kin: a read-only view. Write it down and keep it with your will.',
         info: 'Whoever signs in with this passphrase can read everything in this profile but cannot change anything. Kinfolio cannot recover a forgotten passphrase.',
       },
+      {
+        name: 'currency',
+        label: 'Show totals in',
+        type: 'select',
+        filterable: true,
+        hint: 'Net worth and every total use this currency. Each item keeps its own. You can change it later in Settings.',
+        options: [...CURRENCY_LIST].sort((a, b) => a.code.localeCompare(b.code)).map((c) => ({ value: c.code, label: `${c.code} · ${c.name}` })),
+      },
     ],
-    {},
+    { currency: guessCurrency() },
     'Create profile',
     async (data, el) => {
       const input = {
         name: String(data.get('name') ?? '').trim(),
         ownerPassphrase: String(data.get('ownerPassphrase') ?? ''),
         familyPassphrase: String(data.get('familyPassphrase') ?? ''),
+        currency: String(data.get('currency') ?? 'USD'),
       };
       const errors = validateNewProfile(input, profiles.map((p) => p.name));
       if (Object.keys(errors).length) return showErrors(el, 'Some fields need attention', errors);

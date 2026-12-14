@@ -59,6 +59,16 @@ export class AssetFormPage {
     return this.form.getByLabel(LABELS[name], { exact: true });
   }
 
+  /** The "type to filter" box above a long list (country or currency). */
+  filterFor(name: 'country' | 'currency'): Locator {
+    return this.form.getByRole('searchbox', { name: `Filter ${LABELS[name].toLowerCase()} list` });
+  }
+
+  /** What to type for the chosen currency, and whether totals can include it yet. */
+  get currencyNote(): Locator {
+    return this.form.getByTestId('currency-note');
+  }
+
   /** The inline error message under a field. */
   errorFor(name: keyof typeof LABELS): Locator {
     const formField: Record<string, string> = { securedAgainst: 'securedAgainstId', contacts: 'contactIds' };

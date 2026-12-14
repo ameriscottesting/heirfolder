@@ -10,6 +10,8 @@ export interface NewProfileInput {
   name: string;
   ownerPassphrase: string;
   familyPassphrase: string;
+  /** The currency totals are shown in, e.g. "EUR". Leave out for USD. */
+  currency?: string;
 }
 
 export const MAX_PROFILE_NAME_LENGTH = 60;
