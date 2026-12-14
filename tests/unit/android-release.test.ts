@@ -32,7 +32,7 @@ describe('Android release version from the git tag', () => {
     });
   }
 
-  for (const bad of ['v1.2', 'v1.2.3-beta', 'v1.100.0', 'v1.0.100', 'v1.2.3.4', 'v1']) {
+  for (const bad of ['v.1.1.0', 'v1.2', 'v1.2.3-beta', 'v1.100.0', 'v1.0.100', 'v1.2.3.4', 'v1']) {
     test(`${bad} is refused rather than built as a dev version`, () => {
       assert.throws(() => androidVersion(bad), /release tag like v1\.2\.3/);
     });

@@ -1,5 +1,8 @@
 name: Windows app
 
+# Release tags look like v1.2.3: a mistyped one (v.1.2.3, v1.2) fails the Android build rather than
+# publishing an APK with no version.
+#
 # Builds Kinfolio.exe (one file, via Node's single executable applications), tests the real .exe
 # in a browser, and keeps it as a downloadable artifact. Pushing a tag like v0.2.0 also builds the
 # signed Android APK and publishes both as a GitHub Release.
@@ -97,7 +100,8 @@ jobs:
 
       - name: Build the release APK
         run: |
-          npx tsx scripts/android-release.ts version "$GITHUB_REF_NAME" | tee "$RUNNER_TEMP/version.env"
+          npx tsx scripts/android-release.ts version "$GITHUB_REF_NAME" > "$RUNNER_TEMP/version.env"
+          cat "$RUNNER_TEMP/version.env"
           set -a && . "$RUNNER_TEMP/version.env" && set +a
           cd mobile
           npm ci
