@@ -6,7 +6,7 @@ import { STORAGE_STATE } from '../support/constants';
 /**
  * Every screen fits a phone: nothing is wider than the screen, so nothing needs scrolling
  * sideways. On a phone, data tables turn into one card per row, each value labelled with its
- * column name. Runs in Chromium, Firefox and WebKit at the widths of a small and a large phone.
+ * column name. Runs in Chromium, Firefox and WebKit at 320, 360 and 412 px (320 is what the Android emulator reports).
  */
 
 const OWNER_PAGES = [
@@ -42,7 +42,7 @@ async function expectFits(page: Page, hash: string): Promise<void> {
   expect(result.page, `${hash}: scrolls sideways`).toBeLessThanOrEqual(result.screen);
 }
 
-for (const width of [360, 412]) {
+for (const width of [320, 360, 412]) {
   test.describe(`On a ${width}px wide phone`, () => {
     test.use({ viewport: { width, height: 800 } });
 
