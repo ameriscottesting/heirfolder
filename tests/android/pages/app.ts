@@ -79,6 +79,16 @@ export class KinfolioApp {
     return $(`.profile-tile*=${name}`);
   }
 
+  /** Open a screen of the app by its address, e.g. #/assets. */
+  async go(hash: string): Promise<void> {
+    await browser.execute((h) => { location.hash = h; }, hash);
+  }
+
+  /** How wide the page is compared with the screen: wider means it scrolls sideways. */
+  async pageWidth(): Promise<{ page: number; screen: number }> {
+    return browser.execute(() => ({ page: document.documentElement.scrollWidth, screen: document.documentElement.clientWidth }));
+  }
+
   async expectHeading(level: number, text: string): Promise<void> {
     await expect(this.heading(level, text)).toBeDisplayed();
   }

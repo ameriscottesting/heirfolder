@@ -114,7 +114,7 @@ export function renderDocuments(ctx: Ctx): HTMLElement {
       : null,
     vault.documents.length
       ? h('div', { className: 'table-wrap' },
-        h('table', { className: 'table', 'aria-label': 'Documents' },
+        h('table', { className: 'table stack', 'aria-label': 'Documents' },
           h('thead', {}, h('tr', {},
             h('th', { scope: 'col' }, 'Document'), h('th', { scope: 'col' }, 'Type'), h('th', { scope: 'col' }, 'Country'),
             h('th', { scope: 'col' }, 'Where it is'), h('th', { scope: 'col' }, 'Apostille?'),
@@ -123,11 +123,11 @@ export function renderDocuments(ctx: Ctx): HTMLElement {
           h('tbody', {}, vault.documents.map((d) =>
             h('tr', {},
               h('th', { scope: 'row' }, d.title, d.notes ? h('p', { className: 'muted small' }, d.notes) : null),
-              h('td', {}, humanise(d.type)),
-              h('td', {}, countryLabel(d.country)),
-              h('td', { className: 'prewrap' }, d.location),
-              h('td', {}, d.needsApostille ? 'Needed' : 'No'),
-              ctx.isOwner ? h('td', {}, h('a', { href: `#/documents/${d.id}/edit`, 'aria-label': `Edit ${d.title}` }, 'Edit')) : null,
+              h('td', { 'data-label': 'Type' }, humanise(d.type)),
+              h('td', { 'data-label': 'Country' }, countryLabel(d.country)),
+              h('td', { className: 'prewrap', 'data-label': 'Where it is' }, d.location),
+              h('td', { 'data-label': 'Apostille?' }, d.needsApostille ? 'Needed' : 'No'),
+              ctx.isOwner ? h('td', { className: 'row-actions' }, h('a', { href: `#/documents/${d.id}/edit`, 'aria-label': `Edit ${d.title}` }, 'Edit')) : null,
             ))),
         ))
       : null,
