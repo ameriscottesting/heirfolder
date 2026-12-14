@@ -168,9 +168,19 @@ export interface ExchangeRates {
   usdTo: Record<Currency, string>;
 }
 
+/**
+ * How amounts are written: "dot" 1,234.56 (US, UK, Mexico…), "comma" 1.234,56 (Colombia, Spain,
+ * Germany, Brazil…), "space" 1 234,56 (France, Sweden, Poland…). Used for showing amounts, typing
+ * them and reading them from spreadsheets. Exchange rates are always written with a dot.
+ */
+export const NUMBER_STYLES = ['dot', 'comma', 'space'] as const;
+export type NumberStyle = (typeof NUMBER_STYLES)[number];
+
 export interface Settings {
   ownerName: string;
   reportingCurrency: Currency;
+  /** Missing in vaults made before it existed, which means "dot". */
+  numberStyle?: NumberStyle;
   /** Records not reviewed within this many days are flagged as out of date. */
   reviewIntervalDays: number;
   /** Rates older than this many days are flagged as stale. */

@@ -52,7 +52,7 @@ An ordered list of first things to do (`order`, `title`, `detail`, optional `con
 
 ## Settings and exchange rates
 
-- `ownerName`, `reportingCurrency`, `reviewIntervalDays` (default 180), `rateMaxAgeDays` (default 30).
+- `ownerName`, `reportingCurrency`, `numberStyle` (`dot` 1,234.56, `comma` 1.234,56 or `space` 1 234,56; missing means `dot`; used for showing, typing and importing amounts, never for exchange rates), `reviewIntervalDays` (default 180), `rateMaxAgeDays` (default 30).
 - `rates`: how many units of each currency you use one US dollar buys (USD is always `"1"`), plus the date the rates were taken. An item whose currency has no rate is left out of totals, and the overview names it, until a rate is added. Totals can only be switched to a currency that has a rate. Totals are flagged when rates are older than `rateMaxAgeDays`.
 - Rates are fetched automatically when the owner signs in (see the README). Fetched rates are rounded half away from zero to 6 decimal places, and `asOf` is the service's own date for them (the oldest, if currencies were published on different days). Only the currencies the vault uses are asked for. They replace the saved rates only when `asOf` is later; a currency with no saved rate gets the fetched one whatever the date; and rates for currencies the service didn't send are kept.
 

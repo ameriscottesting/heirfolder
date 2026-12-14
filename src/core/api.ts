@@ -14,7 +14,7 @@ import {
   validateGuideStep,
   type FieldErrors,
 } from '../shared/validation.js';
-import type { Role, VaultData } from '../shared/types.js';
+import { NUMBER_STYLES, type NumberStyle, type Role, type VaultData } from '../shared/types.js';
 import { isCurrencyCode } from '../shared/world.js';
 import { SYNC_CHOICES, type SyncChoice } from '../shared/sync.js';
 
@@ -227,11 +227,13 @@ export function createApi({ profiles, today, rateUpdaterFor, sync, newId = () =>
           familyPassphrase: typeof body.familyPassphrase === 'string' ? body.familyPassphrase : '',
         };
         const currency = body.currency === undefined ? 'USD' : body.currency;
-        if (!isCurrencyCode(currency)) {
-          throw new ApiError(422, 'Some fields need attention', { currency: 'Choose a currency' });
-        }
+        const numberStyle = body.numberStyle === undefined ? 'dot' : body.numberStyle;
+        const fields: FieldErrors = {};
+        if (!isCurrencyCode(currency)) fields.currency = 'Choose a currency';
+        if (!(NUMBER_STYLES as readonly unknown[]).includes(numberStyle)) fields.numberStyle = 'Choose a number style';
+        if (Object.keys(fields).length) throw new ApiError(422, 'Some fields need attention', fields);
         try {
-          return json(201, await profiles.create(input, buildEmptyVault(input.name.trim(), currency)));
+          return json(201, await profiles.create(input, buildEmptyVault(input.name.trim(), currency as string, numberStyle as NumberStyle)));
         } catch (err) {
           if (err instanceof ProfileValidationError) throw new ApiError(422, err.message, err.fields);
           if (err instanceof TooManyProfilesError) throw new ApiError(409, err.message);
@@ -370,9 +372,10 @@ export function createApi({ profiles, today, rateUpdaterFor, sync, newId = () =>
       const { store } = requireRole(req, 'owner');
       const body = await req.body();
       const current = store.read().settings;
-      const next = { ...current, ...pick(body, current) };
+      const next = { ...current, ...pick(body, { numberStyle: 'dot' as NumberStyle, ...current }) };
       const errors: FieldErrors = {};
       if (typeof next.ownerName !== 'string' || !next.ownerName.trim()) errors.ownerName = 'Name is required';
+      if (next.numberStyle !== undefined && !(NUMBER_STYLES as readonly unknown[]).includes(next.numberStyle)) errors.numberStyle = 'Choose a number style';
       if (!isCurrencyCode(next.reportingCurrency)) errors.reportingCurrency = 'Choose a currency';
       else if (next.reportingCurrency !== current.reportingCurrency && !hasRate(store.read().rates, next.reportingCurrency)) {
         errors.reportingCurrency = `Add an exchange rate for ${next.reportingCurrency} first, so totals can be shown in it`;

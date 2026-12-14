@@ -1,6 +1,6 @@
 import { api, ApiError } from '../api.js';
 import { buildForm, emptyState, h, showErrors, type FieldSpec } from '../dom.js';
-import { formatMoney, hasRate, minorToInput, parseAmount } from '../../shared/money.js';
+import { formatMoney, hasRate, minorToInput, numberStyleExample, parseAmount } from '../../shared/money.js';
 import { localCurrency, minorDigits } from '../../shared/world.js';
 import { isLiability } from '../../shared/summary.js';
 import {
@@ -16,6 +16,7 @@ import type { Ctx } from '../main.js';
 import {
   contactCard,
   countryOptions,
+  numberStyle,
   homeCountry,
   currencyOptions,
   countriesUsed,
@@ -63,7 +64,7 @@ export function renderAssetList(ctx: Ctx): HTMLElement {
           h('td', { 'data-label': 'Type' }, CATEGORY_LABELS[a.category]),
           h('td', { 'data-label': 'Country' }, countryLabel(a.country)),
           h('td', { 'data-label': 'Institution' }, a.institution),
-          h('td', { className: 'num', 'data-label': 'Value' }, formatMoney(a.valueMinor, a.currency)),
+          h('td', { className: 'num', 'data-label': 'Value' }, formatMoney(a.valueMinor, a.currency, numberStyle(vault))),
           h('td', { className: `num ${isLiability(a.category) ? 'debt-text' : ''}`, 'data-label': `Your share (${vault.settings.reportingCurrency})` },
             `${isLiability(a.category) && shareInReporting(a, vault) !== null ? '−' : ''}${reportingMoney(shareInReporting(a, vault), vault)}`),
         ),
@@ -154,7 +155,7 @@ export function renderAssetDetail(ctx: Ctx, id: string): HTMLElement {
         h('h2', {}, 'Details'),
         h('dl', { className: 'dl' },
           detailRow(isLiability(asset.category) ? 'Amount owed' : 'Value',
-            `${formatMoney(asset.valueMinor, asset.currency)} (as of ${asset.valuedOn})`),
+            `${formatMoney(asset.valueMinor, asset.currency, numberStyle(vault))} (as of ${asset.valuedOn})`),
           detailRow(`Your share in ${vault.settings.reportingCurrency}`, reportingMoney(shareInReporting(asset, vault), vault)),
           detailRow('Ownership', share),
           detailRow('Co-owners', asset.coOwners),
@@ -214,7 +215,7 @@ export function renderAssetForm(ctx: Ctx, id?: string): HTMLElement {
     valuedOn: today, lastReviewedOn: today, status: 'active', contactIds: [], documentIds: [],
   };
   const values: Record<string, unknown> = { ...defaults, ...existing };
-  values.value = existing ? minorToInput(existing.valueMinor, existing.currency) : '';
+  values.value = existing ? minorToInput(existing.valueMinor, existing.currency, numberStyle(vault)) : '';
   values.securedAgainstId = existing?.securedAgainstId ?? '';
 
   const fields: FieldSpec[] = [
@@ -223,7 +224,7 @@ export function renderAssetForm(ctx: Ctx, id?: string): HTMLElement {
     { name: 'country', label: 'Country', type: 'select', required: true, filterable: true, options: countryOptions(vault) },
     { name: 'institution', label: 'Institution', hint: 'Bank, pension provider, insurer or registry.' },
     { name: 'currency', label: 'Currency', type: 'select', required: true, filterable: true, options: currencyOptions(vault) },
-    { name: 'value', label: 'Current value', required: true, hint: 'For debts, the amount still owed. For life insurance, the death benefit. e.g. 250,000.00. Use a dot for decimals.' },
+    { name: 'value', label: 'Current value', required: true, hint: `For debts, the amount still owed. For life insurance, the death benefit. e.g. ${numberStyleExample(numberStyle(vault), '250,000.00')}` },
     { name: 'valuedOn', label: 'Value checked on', type: 'date', required: true, info: 'The date of the statement or valuation the amount comes from, so your family knows how current it is.' },
     { name: 'ownership', label: 'Ownership', type: 'select', info: 'Joint, trust and company items count toward your net worth at your share only.', options: OWNERSHIP_TYPES.map((o) => ({ value: o, label: humanise(o) })) },
     { name: 'ownershipPercent', label: 'Your share (%)', type: 'number', step: '0.01', info: 'Between 0.01 and 100. A joint account held equally with one other person is 50.', showWhen: (d) => d.get('ownership') !== 'sole' },
@@ -247,12 +248,12 @@ export function renderAssetForm(ctx: Ctx, id?: string): HTMLElement {
 
   const form = buildForm('asset-form', fields, values, existing ? 'Save changes' : 'Add item', async (data, el) => {
     const currency = String(data.get('currency'));
-    const valueMinor = parseAmount(String(data.get('value') ?? ''), currency);
+    const valueMinor = parseAmount(String(data.get('value') ?? ''), currency, numberStyle(vault));
     if (valueMinor === null) {
       const digits = minorDigits(currency);
       return showErrors(el, 'Some fields need attention', {
-        value: digits === 0 ? `Enter a whole amount like 120,000 (${currency} has no decimals)`
-          : digits === 2 ? 'Enter an amount like 1,234.56' : `Enter an amount like 1,234.${'5'.repeat(digits)}`,
+        value: digits === 0 ? `Enter a whole amount like ${numberStyleExample(numberStyle(vault), '120,000')} (${currency} has no decimals)`
+          : `Enter an amount like ${numberStyleExample(numberStyle(vault), `1,234.${'56'.padEnd(digits, '0')}`)}`,
       });
     }
     const ownership = String(data.get('ownership')) as Asset['ownership'];
@@ -298,8 +299,9 @@ export function renderAssetForm(ctx: Ctx, id?: string): HTMLElement {
   const describeCurrency = () => {
     const code = currencySelect.value;
     const digits = minorDigits(code);
-    const typing = digits === 0 ? `${code} has no decimals: type whole amounts, e.g. 120,000.`
-      : digits === 3 ? `${code} has three decimals, e.g. 1,234.500.` : '';
+    const style = numberStyle(vault);
+    const typing = digits === 0 ? `${code} has no decimals: type whole amounts, e.g. ${numberStyleExample(style, '120,000')}.`
+      : digits === 3 ? `${code} has three decimals, e.g. ${numberStyleExample(style, '1,234.500')}.` : '';
     const noRate = hasRate(vault.rates, code) ? ''
       : `There is no exchange rate for ${code} yet, so this item won't count in your totals until you add one in Settings.`;
     currencyNote.textContent = [typing, noRate].filter(Boolean).join(' ');

@@ -607,3 +607,21 @@ describe('importing family guide steps', () => {
     assert.deepEqual(previewSteps([buildStepRow({ detail: '' })]).rows[0].errors, []);
   });
 });
+
+describe('previewImport: amounts in the vault\'s number style', () => {
+  const inStyle = (numberStyle: 'comma' | 'space', value: string, currency = 'EUR') =>
+    previewRows([buildImportRow({ country: 'ES', currency, value })], { ...VAULT, settings: { numberStyle } }).rows[0];
+
+  test('1.234,56 is read as 1234.56 when the vault writes amounts that way', () => {
+    const row = inStyle('comma', '1.234,56');
+    assert.deepEqual(row.errors, []);
+    assert.equal((row.item as { valueMinor: number }).valueMinor, 1_234_56);
+  });
+  test('1 234,56 in the space style', () => {
+    assert.equal((inStyle('space', '1 234,56').item as { valueMinor: number }).valueMinor, 1_234_56);
+  });
+  test('the error shows an example in the same style', () => {
+    assert.equal(inStyle('comma', '1,234.56').errors[0].message, 'Enter an amount like 1.234,56');
+    assert.match(inStyle('comma', '1.500,50', 'JPY').errors[0].message, /whole amount like 120\.000/);
+  });
+});

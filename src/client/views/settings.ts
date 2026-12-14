@@ -1,8 +1,8 @@
 import { api, ApiError } from '../api.js';
 import { buildForm, h, infoTip, showErrors } from '../dom.js';
-import type { Currency, RateUpdateStatus } from '../../shared/types.js';
+import { NUMBER_STYLES, type Currency, type NumberStyle, type RateUpdateStatus } from '../../shared/types.js';
 import { CURRENCY_LIST, currencyName } from '../../shared/world.js';
-import { hasRate } from '../../shared/money.js';
+import { hasRate, numberStyleExample } from '../../shared/money.js';
 import type { Ctx } from '../main.js';
 import { currencyLabel, pageHeader, vaultCurrencies } from './common.js';
 import { profilePanel } from './profile-settings.js';
@@ -12,6 +12,11 @@ import { gettingStarted } from '../../shared/getting-started.js';
 
 export function renderSettings(ctx: Ctx): HTMLElement {
   const { vault } = ctx;
+  // Rates are stored with a dot. Someone who writes 1.234,56 may well type 0,92: read it as 0.92.
+  const asRate = (typed: string) => {
+    const t = typed.trim();
+    return vault.settings.numberStyle && vault.settings.numberStyle !== 'dot' && /^\d+,\d+$/.test(t) ? t.replace(',', '.') : t;
+  };
 
   // A rate for every currency that is saved, used by an item, or used for totals. USD is always 1.
   const rateCurrencies = [...new Set([
@@ -42,11 +47,11 @@ export function renderSettings(ctx: Ctx): HTMLElement {
     const added = String(data.get('addCurrency') ?? '');
     const usdTo: Record<string, string> = { USD: '1' };
     for (const c of rateCurrencies) {
-      const value = String(data.get(c) ?? '').trim();
+      const value = asRate(String(data.get(c) ?? ''));
       if (value) usdTo[c] = value;
     }
     if (added) {
-      const rate = String(data.get('addRate') ?? '').trim();
+      const rate = asRate(String(data.get('addRate') ?? ''));
       if (!rate) return showErrors(el, 'Some fields need attention', { addRate: `Enter how many ${added} one US dollar buys` });
       usdTo[added] = rate;
     }
@@ -93,13 +98,19 @@ export function renderSettings(ctx: Ctx): HTMLElement {
       info: 'The currency for net worth and every total. Each item still keeps its own currency. Only currencies with an exchange rate are listed: add one above to show totals in it.',
       options: vaultCurrencies(vault).filter((c) => hasRate(vault.rates, c) || c === vault.settings.reportingCurrency)
         .map((c) => ({ value: c, label: currencyLabel(c) })) },
+    {
+      name: 'numberStyle', label: 'Write amounts as', type: 'select',
+      info: 'How amounts are shown, typed and read from spreadsheets. Exchange rates are always written with a dot, e.g. 0.92.',
+      options: NUMBER_STYLES.map((style) => ({ value: style, label: numberStyleExample(style) })),
+    },
     { name: 'reviewIntervalDays', label: 'Flag items not reviewed for (days)', type: 'number', step: '1', info: 'Items whose "Last reviewed on" date is older than this get a Review tag, so balances and contacts don\'t quietly go out of date.' },
     { name: 'rateMaxAgeDays', label: 'Flag exchange rates older than (days)', type: 'number', step: '1', info: 'When the saved rates are older than this, the overview warns that totals may be off.' },
-  ], { ...vault.settings }, 'Save settings', async (data, el) => {
+  ], { numberStyle: 'dot', ...vault.settings }, 'Save settings', async (data, el) => {
     try {
       await api.saveSettings({
         ownerName: String(data.get('ownerName')).trim(),
         reportingCurrency: String(data.get('reportingCurrency')) as Currency,
+        numberStyle: String(data.get('numberStyle')) as NumberStyle,
         reviewIntervalDays: Number(data.get('reviewIntervalDays')),
         rateMaxAgeDays: Number(data.get('rateMaxAgeDays')),
       });

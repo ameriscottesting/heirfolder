@@ -1,4 +1,4 @@
-import type { Currency, ExchangeRates } from './types.js';
+import type { Currency, ExchangeRates, NumberStyle } from './types.js';
 import { displayDigits, minorDigits } from './world.js';
 
 /**
@@ -100,45 +100,72 @@ export function applyShare(amountMinor: number, percent: number): number {
   return Number(divRound(BigInt(amountMinor) * scaledPercent, 10_000n));
 }
 
+/** The thousands separator and decimal mark of each number style. */
+export const NUMBER_STYLE_MARKS: Record<NumberStyle, { group: string; decimal: string }> = {
+  dot: { group: ',', decimal: '.' },
+  comma: { group: '.', decimal: ',' },
+  space: { group: ' ', decimal: ',' },
+};
+
+/** How each style writes 1234567.89, for pickers and hints. */
+export function numberStyleExample(style: NumberStyle, amount = '1,234,567.89'): string {
+  return swapMarks(amount, style);
+}
+
+/** Rewrite a number written "1,234.56" in the given style. */
+function swapMarks(text: string, style: NumberStyle): string {
+  if (style === 'dot') return text;
+  const { group, decimal } = NUMBER_STYLE_MARKS[style];
+  return text.replace(/[,.]/g, (m) => (m === ',' ? group : decimal));
+}
+
 /**
  * Parse a user-typed amount ("1,234.56", "£1,234", "COP 4,500,000", "¥120,000") into minor units of
- * the given currency. Accepts digits with optional comma thousands separators and no more decimal
- * places than the currency has (2 for most, none for JPY, 3 for KWD). Returns null for anything
- * ambiguous or invalid (e.g. "4.500.000", "-5", "12.345" in USD) rather than guessing.
+ * the given currency, in the given number style ("1.234,56" for comma, "1 234,56" for space).
+ * Accepts digits with optional thousands separators and no more decimal places than the currency
+ * has (2 for most, none for JPY, 3 for KWD). Returns null for anything ambiguous or invalid
+ * (e.g. "4.500.000" or "12.345" in the dot style, "-5") rather than guessing.
  */
-export function parseAmount(input: string, currency: Currency): number | null {
+export function parseAmount(input: string, currency: Currency, style: NumberStyle = 'dot'): number | null {
   const digits = minorDigits(currency);
-  const cleaned = input.trim()
+  const { group, decimal } = NUMBER_STYLE_MARKS[style];
+  let cleaned = input.trim()
     // A leading currency code ("COP 4,500,000", "usd5") and/or symbol ("£", "US$", "R$", "€").
     .replace(/^[A-Za-z]{3}(?=[\s\d])\s*/, '')
     .replace(/^[A-Za-z]{0,2}[^\w\s\-(),.]{1,2}\s*/, '');
-  const fraction = digits > 0 ? `(\\.\\d{1,${digits}})?` : '';
-  if (!new RegExp(`^(\\d{1,3}(,\\d{3})+|\\d+)${fraction}$`).test(cleaned)) return null;
-  const [whole, frac = ''] = cleaned.replace(/,/g, '').split('.');
+  // Spreadsheets and phones write the space style with a no-break or narrow no-break space.
+  if (style === 'space') cleaned = cleaned.replace(/[\u00a0\u202f]/g, ' ');
+  const g = group === '.' ? '\\.' : group;
+  const d = decimal === '.' ? '\\.' : decimal;
+  const fraction = digits > 0 ? `(${d}\\d{1,${digits}})?` : '';
+  if (!new RegExp(`^(\\d{1,3}(${g}\\d{3})+|\\d+)${fraction}$`).test(cleaned)) return null;
+  const [whole, frac = ''] = cleaned.split(group).join('').split(decimal);
   const minor = Number(whole) * 10 ** digits + Number(frac.padEnd(digits, '0') || '0');
   return Number.isSafeInteger(minor) ? minor : null;
 }
 
-/** Turn minor units back into an editable string, e.g. 123456 USD → "1234.56", 120000 JPY → "120000". */
-export function minorToInput(amountMinor: number, currency: Currency): string {
+/** Turn minor units back into an editable string, e.g. 123456 USD → "1234.56" ("1234,56" in the comma style), 120000 JPY → "120000". */
+export function minorToInput(amountMinor: number, currency: Currency, style: NumberStyle = 'dot'): string {
   const digits = minorDigits(currency);
   const sign = amountMinor < 0 ? '-' : '';
   const abs = Math.abs(amountMinor);
   if (digits === 0) return `${sign}${abs}`;
   const unit = 10 ** digits;
-  return `${sign}${Math.floor(abs / unit)}.${String(abs % unit).padStart(digits, '0')}`;
+  return `${sign}${Math.floor(abs / unit)}${NUMBER_STYLE_MARKS[style].decimal}${String(abs % unit).padStart(digits, '0')}`;
 }
 
 /**
  * Display an amount, e.g. formatMoney(123456, 'GBP') → "£1,234.56", formatMoney(450000000, 'COP') →
  * "COP 4,500,000", formatMoney(120000, 'JPY') → "¥120,000", formatMoney(1500, 'KWD') → "KWD 1.500".
+ * In the comma style "€1.234,56", in the space style "€1 234,56". The symbol stays in front either
+ * way, so amounts line up the same whatever the style.
  */
-export function formatMoney(amountMinor: number, currency: Currency): string {
+export function formatMoney(amountMinor: number, currency: Currency, style: NumberStyle = 'dot'): string {
   const stored = minorDigits(currency);
   const shown = Math.min(displayDigits(currency), stored);
   const drop = 10n ** BigInt(stored - shown);
   const roundedMinor = Number(divRound(BigInt(amountMinor), drop) * drop);
-  return new Intl.NumberFormat('en-US', {
+  const text = new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency,
     currencyDisplay: currency === 'COP' ? 'code' : 'symbol',
@@ -147,4 +174,5 @@ export function formatMoney(amountMinor: number, currency: Currency): string {
   })
     .format(roundedMinor / 10 ** stored)
     .replace(/\u00a0/g, ' ');
+  return swapMarks(text, style);
 }

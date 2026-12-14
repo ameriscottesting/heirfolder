@@ -11,7 +11,7 @@ import {
   type ImportRow,
 } from '../../shared/import.js';
 import { formatMoney } from '../../shared/money.js';
-import { CATEGORY_LABELS, type AssetInput, type ContactInput, type Country, type DocumentInput, type GuideStepInput } from '../../shared/types.js';
+import { CATEGORY_LABELS, type AssetInput, type NumberStyle, type ContactInput, type Country, type DocumentInput, type GuideStepInput } from '../../shared/types.js';
 import type { Ctx } from '../main.js';
 import { countryLabel, humanise, pageHeader } from './common.js';
 
@@ -26,7 +26,7 @@ interface KindView {
   intro: string;
   noun: [singular: string, plural: string];
   /** Extra preview columns after Row and Name: heading, then the cell for a row. */
-  columns: [string, (row: ImportRow) => string, className?: string][];
+  columns: [string, (row: ImportRow, style: NumberStyle) => string, className?: string][];
 }
 
 const country = (row: ImportRow) => (row.item ? countryLabel((row.item as { country: Country }).country) : row.values.country ?? '');
@@ -41,7 +41,7 @@ const VIEWS: Record<ImportKind, KindView> = {
     columns: [
       ['Type', (r) => (r.item ? CATEGORY_LABELS[(r.item as AssetInput).category] : r.values.category ?? '')],
       ['Country', country],
-      ['Value', (r) => (r.item ? formatMoney((r.item as AssetInput).valueMinor, (r.item as AssetInput).currency) : r.values.value ?? ''), 'num'],
+      ['Value', (r, style) => (r.item ? formatMoney((r.item as AssetInput).valueMinor, (r.item as AssetInput).currency, style) : r.values.value ?? ''), 'num'],
     ],
   },
   contacts: {
@@ -206,7 +206,7 @@ export function renderImport(ctx: Ctx, kind: ImportKind): HTMLElement {
         ? h('p', { className: 'muted small', 'data-testid': 'import-ignored' },
           `Ignored ${preview.ignoredColumns.length === 1 ? 'column' : 'columns'}: ${preview.ignoredColumns.join(', ')}.`)
         : null,
-      preview.rows.length ? previewTable(preview, view) : null,
+      preview.rows.length ? previewTable(preview, view, ctx.vault.settings.numberStyle ?? 'dot') : null,
       ready ? h('div', { className: 'actions' }, importButton) : null,
     ];
     resultArea.replaceChildren(...parts.filter((p): p is Node => p !== null));
@@ -265,7 +265,7 @@ export function renderImport(ctx: Ctx, kind: ImportKind): HTMLElement {
   );
 }
 
-function previewTable(preview: ImportPreview, view: KindView): HTMLElement {
+function previewTable(preview: ImportPreview, view: KindView, style: NumberStyle): HTMLElement {
   return h('div', { className: 'table-wrap' },
     h('table', { className: 'table', 'aria-label': 'Rows to import' },
       h('thead', {}, h('tr', {},
@@ -277,7 +277,7 @@ function previewTable(preview: ImportPreview, view: KindView): HTMLElement {
       h('tbody', {}, preview.rows.map((row) => h('tr', { className: row.errors.length ? 'has-errors' : '' },
         h('td', {}, String(row.row)),
         h('th', { scope: 'row' }, row.values.name || row.values.title || '(no name)'),
-        view.columns.map(([, cell, className]) => h('td', { className }, cell(row))),
+        view.columns.map(([, cell, className]) => h('td', { className }, cell(row, style))),
         h('td', {},
           row.errors.length
             ? h('ul', { className: 'error-list' }, row.errors.map((e) => h('li', {}, h('strong', {}, `${e.column}: `), e.message)))
