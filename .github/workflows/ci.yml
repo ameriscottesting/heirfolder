@@ -105,6 +105,12 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+          # Keep Gradle's downloads between runs. Without it every build fetches ~40 build-tool
+          # files from Maven Central, which has started answering "429 Too Many Requests".
+          cache: gradle
+          cache-dependency-path: |
+            mobile/android/**/*.gradle*
+            mobile/android/**/gradle-wrapper.properties
 
       - name: Build the serverless web app
         run: |
