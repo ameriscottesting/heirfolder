@@ -137,4 +137,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" Kinfolio.exe Kinfolio.apk --repo "$GITHUB_REPOSITORY" --title "Kinfolio $TAG" --generate-notes
+        # A release made on GitHub's Releases page already exists when its tag starts this workflow:
+        # then the two files are added to it instead.
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$TAG" Kinfolio.exe Kinfolio.apk --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" Kinfolio.exe Kinfolio.apk --repo "$GITHUB_REPOSITORY" --title "Kinfolio $TAG" --generate-notes
+          fi
