@@ -26,7 +26,8 @@ async function overflow(page: Page): Promise<{ page: number; screen: number; sti
       return false;
     };
     const sticking = Array.from(document.querySelectorAll('main *, header *'))
-      .filter((el) => el.getBoundingClientRect().right > screen + 1 && !scrollsItself(el))
+      // A list box's options are drawn inside the box (Firefox still reports their full width).
+      .filter((el) => el.tagName !== 'OPTION' && el.getBoundingClientRect().right > screen + 1 && !scrollsItself(el))
       .slice(0, 5)
       .map((el) => `${el.tagName.toLowerCase()}${el.className ? `.${String(el.className).split(' ').join('.')}` : ''}: ${el.textContent?.trim().slice(0, 40)}`);
     return { page: document.documentElement.scrollWidth, screen, sticking };
@@ -73,7 +74,8 @@ test.describe('Tables on a phone', () => {
     const table = page.getByRole('table', { name: 'Assets and debts' });
     // Still a real table for screen readers; the column headings are only hidden from view.
     await expect(table.getByRole('columnheader', { name: 'Institution' })).toBeAttached();
-    await expect(table.locator('thead')).not.toBeInViewport();
+    const headings = await table.locator('thead').boundingBox();
+    expect(headings!.height).toBeLessThanOrEqual(1);
     const flat = table.getByRole('row').filter({ has: page.getByRole('link', { name: 'Manchester flat', exact: true }) });
     const labels = await flat.locator('td').evaluateAll((cells) =>
       cells.map((c) => `${getComputedStyle(c, '::before').content.replace(/"/g, '')}: ${c.textContent}`));
