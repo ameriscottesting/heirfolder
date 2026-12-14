@@ -2,6 +2,7 @@ import { WrongPassphraseError } from './crypto.js';
 import { buildEmptyVault } from './empty-vault.js';
 import { ProfileNotFoundError, ProfileRegistry, ProfileValidationError, TooManyProfilesError } from './profiles.js';
 import type { RateUpdater } from './rate-updater.js';
+import { SyncError, type SyncEngine } from './sync.js';
 import type { VaultStore } from './vault-store.js';
 import { buildTemplateCsv, IMPORT_VAULT_KEY, isImportKind, planImport, previewImport, templateFileName } from '../shared/import.js';
 import { parseRate } from '../shared/money.js';
@@ -14,6 +15,7 @@ import {
   type FieldErrors,
 } from '../shared/validation.js';
 import { CURRENCIES, type Role, type VaultData } from '../shared/types.js';
+import { SYNC_CHOICES, type SyncChoice } from '../shared/sync.js';
 
 /**
  * Kinfolio's API, with no web server attached.
@@ -37,6 +39,8 @@ export interface ApiRequest {
    * Throws ApiError for a body that isn't a JSON object.
    */
   body: () => Promise<Record<string, unknown>>;
+  /** Where the app is being used from, e.g. http://localhost:4310. Google's sign-in page sends the browser back here. */
+  origin?: string;
 }
 
 export interface ApiResponse {
@@ -71,6 +75,8 @@ export interface ApiOptions {
   rateUpdaterFor?: (store: VaultStore) => RateUpdater;
   /** Makes ids for new records. Defaults to random UUIDs. */
   newId?: () => string;
+  /** Google Drive sync. Optional, so the app also runs without it. */
+  sync?: SyncEngine;
 }
 
 export type Api = (req: ApiRequest) => Promise<ApiResponse>;
@@ -181,7 +187,7 @@ interface SignedIn {
   profileId: string;
 }
 
-export function createApi({ profiles, today, rateUpdaterFor, newId = () => crypto.randomUUID() }: ApiOptions): Api {
+export function createApi({ profiles, today, rateUpdaterFor, sync, newId = () => crypto.randomUUID() }: ApiOptions): Api {
   const specs = buildSpecs(today);
   const rateUpdaters = new WeakMap<VaultStore, RateUpdater>();
   const rateUpdaterOf = (store: VaultStore): RateUpdater | undefined => {
@@ -273,6 +279,9 @@ export function createApi({ profiles, today, rateUpdaterFor, newId = () => crypt
         }
         const store = await profiles.store(id);
         if (!store) throw new ApiError(404, 'That profile does not exist');
+        // Open the latest copy: fetch it from Google Drive first if the profile is synced. Waits at most
+        // a few seconds and never fails the sign-in.
+        await sync?.beforeSignIn(id);
         try {
           const { token, role } = await store.signIn(passphrase);
           // One session per browser: signing in to a profile ends any session this browser had before,
@@ -358,6 +367,19 @@ export function createApi({ profiles, today, rateUpdaterFor, newId = () => crypt
       assertValid(errors);
       await store.update((d) => void (d.settings = next));
       return json(200, next);
+    }
+
+    // Google Drive sync, for the profile that's open. Owner only: the family view is read-only.
+    if (path === '/api/sync' || path.startsWith('/api/sync/')) {
+      const { profileId } = requireRole(req, 'owner');
+      if (!sync) throw new ApiError(404, 'Google Drive sync is not available');
+      try {
+        return await syncRoute(req, sync, profileId);
+      } catch (err) {
+        if (err instanceof SyncError) throw new ApiError(err.status, err.message);
+        if (err instanceof TooManyProfilesError) throw new ApiError(409, err.message);
+        throw err;
+      }
     }
 
     // Spreadsheet import: /api/import/{assets|contacts|documents|steps}[/template|/preview]
@@ -448,6 +470,46 @@ export function createApi({ profiles, today, rateUpdaterFor, newId = () => crypt
       throw new ApiError(405, 'Method not allowed');
     }
 
+    throw new ApiError(404, 'Not found');
+  }
+
+  async function syncRoute(req: ApiRequest, sync: SyncEngine, profileId: string): Promise<ApiResponse> {
+    const { method, path } = req;
+    if (path === '/api/sync' && method === 'GET') return json(200, await sync.status(profileId));
+    if (path === '/api/sync' && method === 'DELETE') {
+      await sync.disconnect();
+      return json(200, await sync.status(profileId));
+    }
+    if (path === '/api/sync/connect' && method === 'POST') {
+      if (!req.origin) throw new ApiError(400, 'Connect from the Kinfolio window');
+      return json(200, { url: await sync.connectUrl(req.origin) });
+    }
+    if (path === '/api/sync/profile' && method === 'POST') {
+      await sync.enable(profileId);
+      return json(200, await sync.status(profileId));
+    }
+    if (path === '/api/sync/profile' && method === 'DELETE') {
+      await sync.disable(profileId);
+      return json(200, await sync.status(profileId));
+    }
+    if (path === '/api/sync/now' && method === 'POST') {
+      await sync.sync(profileId);
+      return json(200, await sync.status(profileId));
+    }
+    if (path === '/api/sync/resolve' && method === 'POST') {
+      const { choice } = await req.body();
+      if (!SYNC_CHOICES.includes(choice as SyncChoice)) {
+        throw new ApiError(422, 'Choose which copy to keep', { choice: 'Choose "device", "drive" or "both"' });
+      }
+      const { added } = await sync.resolve(profileId, choice as SyncChoice);
+      // Keeping the Drive copy may have signed everyone out (it was a different vault).
+      const signedIn = profiles.findSession(req.session) !== null;
+      return {
+        status: 200,
+        body: { ...(await sync.status(profileId)), ...(added ? { added } : {}), signedOut: !signedIn },
+        ...(signedIn ? {} : { session: null }),
+      };
+    }
     throw new ApiError(404, 'Not found');
   }
 

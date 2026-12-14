@@ -4,6 +4,7 @@ import { DEMO_PASSPHRASES } from './demo-data.js';
 import { VaultStore } from './vault-store.js';
 import {
   confirmsName,
+  MAX_PROFILE_NAME_LENGTH,
   profileSlug,
   validateNewProfile,
   validateProfileName,
@@ -70,6 +71,14 @@ export interface ProfileRegistryOptions {
   idleTimeoutMs?: number;
 }
 
+/** Where a profile's vault is kept. */
+export interface ProfileFile {
+  id: string;
+  name: string;
+  /** The vault's file name in storage. */
+  file: string;
+}
+
 export class ProfileRegistry {
   private readonly stores = new Map<string, VaultStore>();
   private readonly kdf: KdfParams;
@@ -79,6 +88,8 @@ export class ProfileRegistry {
    */
   private changing: Promise<unknown> = Promise.resolve();
   readonly maxProfiles: number;
+  /** Called after any profile's vault is saved. */
+  onSaved: ((profileId: string) => void) | null = null;
 
   constructor(
     private readonly storage: Storage,
@@ -157,8 +168,45 @@ export class ProfileRegistry {
     const raced = this.stores.get(id);
     if (raced) return raced;
     const store = new VaultStore(this.storage, this.engine, entry.file, this.options.idleTimeoutMs);
+    store.onSaved = () => this.onSaved?.(id);
     this.stores.set(id, store);
     return store;
+  }
+
+  /** A profile's id, name and vault file name, or undefined if there's no such profile. */
+  async file(id: string): Promise<ProfileFile | undefined> {
+    const entry = (await this.load()).find((p) => p.id === id);
+    return entry && { id: entry.id, name: entry.name, file: entry.file };
+  }
+
+  /**
+   * Add a profile holding a vault file the owner already has, e.g. the Google Drive copy kept when a
+   * sync conflict is settled with "keep both". Unlike importVault this asks for no passphrase: it's
+   * only called for a signed-in owner. The name is made unique by adding a number if needed.
+   */
+  adopt(name: string, vault: string): Promise<ProfileInfo> {
+    return this.exclusive(async () => {
+      const parsed = parseVaultFile(vault);
+      if (typeof parsed === 'string') throw new Error(parsed);
+      const profiles = await this.load();
+      if (profiles.length >= this.maxProfiles) {
+        throw new TooManyProfilesError(`Kinfolio holds up to ${this.maxProfiles} profiles`);
+      }
+      const names = new Set(profiles.map((p) => p.name.toLowerCase()));
+      const max = MAX_PROFILE_NAME_LENGTH;
+      let unique = name.slice(0, max);
+      for (let n = 2; names.has(unique.toLowerCase()); n++) unique = `${name.slice(0, max - 6)} (${n})`;
+      const taken = new Set(profiles.map((p) => p.id));
+      let id = profileSlug(unique, taken);
+      while (await this.storage.exists(`${id}.kinfolio.json`)) {
+        taken.add(id);
+        id = profileSlug(unique, taken);
+      }
+      const entry: ProfileEntry = { id, name: unique, file: `${id}.kinfolio.json` };
+      await this.storage.write(entry.file, JSON.stringify(parsed, null, 2));
+      await this.save([...profiles, entry]);
+      return { id, name: unique };
+    });
   }
 
   /** Which profile and role a session token belongs to, if any. */

@@ -1,0 +1,437 @@
+import { parseVaultFile, type VaultFile } from './crypto.js';
+import { DriveClient, DriveError, type DriveClientOptions, type DriveFile, type TokenSource } from './drive.js';
+import type { ProfileRegistry } from './profiles.js';
+import type { Storage } from './storage.js';
+import type { ProfileSyncStatus, SyncChoice, SyncStatus } from '../shared/sync.js';
+
+/**
+ * Keeps a profile's encrypted vault file in step with a copy in the owner's Google Drive, so the
+ * PC and the phone open the same vault.
+ *
+ * Only the encrypted file ever leaves the device: Google sees the same unreadable file that sits in
+ * the data folder. Sync works on whole files. For each synced profile Kinfolio remembers the Drive
+ * revision and the file's fingerprint (SHA-256) as they were at the last sync, and compares:
+ *
+ *   changed here | changed in Drive | what happens
+ *   no           | no               | nothing
+ *   yes          | no               | this copy is uploaded
+ *   no           | yes              | the Drive copy is downloaded and replaces this one
+ *   yes          | yes              | a conflict: nothing is overwritten until the owner chooses
+ *
+ * A conflict is settled by keeping this device's copy, keeping the Drive copy, or keeping both (the
+ * Drive copy becomes a separate profile). Merging the two record by record comes later.
+ *
+ * What Kinfolio remembers is kept in sync.json next to the vaults. It holds Drive file ids and
+ * fingerprints, nothing secret.
+ */
+
+export const SYNC_FILE = 'sync.json';
+
+/** The Google account Kinfolio syncs with. The desktop signs in through the browser; a phone natively. */
+export interface DriveAccount {
+  /** True once someone has signed in (a refresh token is saved). */
+  connected(): Promise<boolean>;
+  /** An access token for Drive. Throws DriveError(401) if the account isn't connected any more. */
+  token: TokenSource;
+  /** The address of Google's sign-in page, to send the browser to. `returnTo` is Kinfolio's own address. */
+  connectUrl?(returnTo: string): Promise<string>;
+  /** Sign out: forget (and revoke) the saved token. */
+  disconnect(): Promise<void>;
+  /** Why the last sign-in didn't work, if it didn't. */
+  lastError?(): string | null;
+}
+
+interface SyncEntry {
+  fileId: string;
+  /** The Drive revision at the last sync. null: never synced (linked to a file already in Drive). */
+  baseRevision: string | null;
+  /** SHA-256 of this device's file at the last sync. */
+  baseHash: string | null;
+  lastSyncedAt: string | null;
+  /** Set while both copies have changed, until the owner chooses. */
+  conflict: { driveModifiedTime: string } | null;
+  /** The last problem, shown in Settings. Cleared by the next sync that works. */
+  error: string | null;
+}
+
+interface SyncFile {
+  version: 1;
+  account: string | null;
+  profiles: Record<string, SyncEntry>;
+}
+
+export interface SyncEngineOptions {
+  storage: Storage;
+  profiles: ProfileRegistry;
+  account: DriveAccount;
+  drive?: DriveClientOptions;
+  /** Wait this long after a save before uploading, so a burst of edits is uploaded once. */
+  pushDelayMs?: number;
+  /** The longest sign-in waits for the latest copy from Drive. */
+  pullTimeoutMs?: number;
+  now?: () => Date;
+}
+
+export class SyncError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export async function sha256(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** Same key slots means the same vault (with the same passphrases), so one copy may replace the other. */
+function sameVault(a: VaultFile, b: VaultFile): boolean {
+  return JSON.stringify(a.keySlots) === JSON.stringify(b.keySlots);
+}
+
+function describe(err: unknown): string {
+  if (err instanceof DriveError) {
+    if (err.status === 0) return "Couldn't reach Google Drive. Kinfolio will try again.";
+    if (err.status === 401) return 'Google sign-in has expired. Connect Google Drive again.';
+    if (err.status === 403) return `Google Drive refused: ${err.message}`;
+    if (err.temporary) return 'Google Drive is having problems. Kinfolio will try again.';
+    return `Google Drive answered: ${err.message}`;
+  }
+  if (err instanceof SyncError) return err.message;
+  return 'Sync failed unexpectedly.';
+}
+
+export class SyncEngine {
+  private readonly drive: DriveClient;
+  private readonly storage: Storage;
+  private readonly profiles: ProfileRegistry;
+  private readonly account: DriveAccount;
+  private readonly pushDelayMs: number;
+  private readonly pullTimeoutMs: number;
+  private readonly now: () => Date;
+  /** Sync jobs run one at a time, so two can't upload or replace the same file at once. */
+  private queue: Promise<unknown> = Promise.resolve();
+  private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
+  private folderId: string | null = null;
+
+  constructor(options: SyncEngineOptions) {
+    this.storage = options.storage;
+    this.profiles = options.profiles;
+    this.account = options.account;
+    this.drive = new DriveClient(options.account.token, options.drive);
+    this.pushDelayMs = options.pushDelayMs ?? 3_000;
+    this.pullTimeoutMs = options.pullTimeoutMs ?? 5_000;
+    this.now = options.now ?? (() => new Date());
+    // Upload after every save, once things go quiet.
+    this.profiles.onSaved = (id) => this.schedule(id);
+  }
+
+  private exclusive<T>(work: () => Promise<T>): Promise<T> {
+    const run = this.queue.then(work);
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
+
+  private async load(): Promise<SyncFile> {
+    const text = await this.storage.read(SYNC_FILE);
+    if (text === null) return { version: 1, account: null, profiles: {} };
+    const parsed = JSON.parse(text) as SyncFile;
+    return { version: 1, account: parsed.account ?? null, profiles: parsed.profiles ?? {} };
+  }
+
+  private async save(state: SyncFile): Promise<void> {
+    await this.storage.write(SYNC_FILE, JSON.stringify(state, null, 2));
+  }
+
+  private async entry(profileId: string): Promise<SyncEntry | undefined> {
+    return (await this.load()).profiles[profileId];
+  }
+
+  private async put(profileId: string, entry: SyncEntry | null): Promise<void> {
+    const state = await this.load();
+    if (entry) state.profiles[profileId] = entry;
+    else delete state.profiles[profileId];
+    await this.save(state);
+  }
+
+  async status(profileId: string): Promise<SyncStatus> {
+    const state = await this.load();
+    const connected = await this.account.connected();
+    return {
+      connected,
+      account: connected ? state.account : null,
+      connectError: this.account.lastError?.() ?? null,
+      canConnect: !!this.account.connectUrl,
+      profile: this.profileStatus(state.profiles[profileId], connected),
+    };
+  }
+
+  private profileStatus(entry: SyncEntry | undefined, connected: boolean): ProfileSyncStatus {
+    if (!entry) return { state: 'off', lastSyncedAt: null, message: 'This profile is kept on this device only.' };
+    const base = { lastSyncedAt: entry.lastSyncedAt };
+    if (!connected) return { ...base, state: 'error', message: 'Connect Google Drive to keep syncing this profile.' };
+    if (entry.conflict) {
+      return {
+        ...base,
+        state: 'conflict',
+        message: 'This profile was changed here and in Google Drive since the last sync. Choose which copy to keep.',
+        driveModifiedTime: entry.conflict.driveModifiedTime,
+      };
+    }
+    if (entry.error) return { ...base, state: 'error', message: entry.error };
+    return { ...base, state: 'synced', message: 'Synced with Google Drive.' };
+  }
+
+  /** The URL of Google's sign-in page (desktop). */
+  async connectUrl(returnTo: string): Promise<string> {
+    if (!this.account.connectUrl) throw new SyncError(404, 'Sign in to Google from the app instead');
+    return this.account.connectUrl(returnTo);
+  }
+
+  /** Called once sign-in has worked: remember which Google account it is. */
+  async connected(): Promise<void> {
+    const email = await this.drive.accountEmail().catch(() => null);
+    await this.exclusive(async () => {
+      const state = await this.load();
+      state.account = email;
+      // Problems from before (an expired sign-in, say) may be gone now.
+      for (const entry of Object.values(state.profiles)) entry.error = null;
+      await this.save(state);
+    });
+  }
+
+  /** Sign out of Google. Every profile stays on this device; their Drive copies stay in Drive. */
+  disconnect(): Promise<void> {
+    return this.exclusive(async () => {
+      for (const timer of this.timers.values()) clearTimeout(timer);
+      this.timers.clear();
+      await this.account.disconnect();
+      this.folderId = null;
+      await this.save({ version: 1, account: null, profiles: {} });
+    });
+  }
+
+  private async folder(): Promise<string> {
+    this.folderId ??= await this.drive.folder();
+    return this.folderId;
+  }
+
+  private async requireConnected(): Promise<void> {
+    if (!(await this.account.connected())) throw new SyncError(409, 'Connect Google Drive first');
+  }
+
+  /** Start syncing a profile: upload it, or link it to the copy already in Drive. */
+  enable(profileId: string): Promise<ProfileSyncStatus> {
+    return this.exclusive(async () => {
+      await this.requireConnected();
+      if (await this.entry(profileId)) return this.syncLocked(profileId);
+      const profile = await this.profiles.file(profileId);
+      if (!profile) throw new SyncError(404, 'That profile does not exist');
+      const text = await this.storage.read(profile.file);
+      if (text === null) throw new SyncError(404, 'That profile has no vault file');
+      const folder = await this.folder();
+      const existing = (await this.drive.list(folder)).find((f) => f.name === profile.file);
+      if (existing) {
+        // A copy from earlier (or from another device): compare before anything is overwritten.
+        await this.put(profileId, { fileId: existing.id, baseRevision: null, baseHash: null, lastSyncedAt: null, conflict: null, error: null });
+        return this.syncLocked(profileId);
+      }
+      const created = await this.drive.create(folder, profile.file, text, { kinfolioProfile: profile.name });
+      await this.put(profileId, {
+        fileId: created.id,
+        baseRevision: created.headRevisionId,
+        baseHash: await sha256(text),
+        lastSyncedAt: this.now().toISOString(),
+        conflict: null,
+        error: null,
+      });
+      return this.profileStatus(await this.entry(profileId), true);
+    });
+  }
+
+  /** Stop syncing a profile. Its copy in Drive is left where it is. */
+  disable(profileId: string): Promise<void> {
+    return this.exclusive(async () => {
+      clearTimeout(this.timers.get(profileId));
+      this.timers.delete(profileId);
+      await this.put(profileId, null);
+    });
+  }
+
+  /** Sync one profile now. Problems are recorded in its status, not thrown. */
+  sync(profileId: string): Promise<ProfileSyncStatus> {
+    return this.exclusive(() => this.syncLocked(profileId));
+  }
+
+  /** Before someone signs in: fetch the latest copy from Drive, but never wait too long or fail sign-in. */
+  async beforeSignIn(profileId: string): Promise<void> {
+    if (!(await this.entry(profileId))) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      this.sync(profileId).catch(() => undefined),
+      new Promise((resolve) => (timer = setTimeout(resolve, this.pullTimeoutMs))),
+    ]);
+    clearTimeout(timer);
+  }
+
+  /** Upload a profile a little while after it was saved. */
+  private schedule(profileId: string): void {
+    clearTimeout(this.timers.get(profileId));
+    const timer = setTimeout(() => {
+      this.timers.delete(profileId);
+      void this.sync(profileId).catch(() => undefined);
+    }, this.pushDelayMs);
+    // Don't keep a Node process alive just for this.
+    (timer as { unref?: () => void }).unref?.();
+    this.timers.set(profileId, timer);
+  }
+
+  /** Wait for any upload that's waiting for things to go quiet (for tests and shutting down). */
+  async flush(): Promise<void> {
+    const ids = [...this.timers.keys()];
+    for (const id of ids) clearTimeout(this.timers.get(id));
+    this.timers.clear();
+    for (const id of ids) await this.sync(id);
+  }
+
+  private async syncLocked(profileId: string): Promise<ProfileSyncStatus> {
+    const entry = await this.entry(profileId);
+    if (!entry) return this.profileStatus(undefined, await this.account.connected());
+    if (!(await this.account.connected())) return this.profileStatus(entry, false);
+    if (!(await this.profiles.file(profileId))) {
+      // The profile was deleted here. Stop syncing it; the Drive copy stays.
+      await this.put(profileId, null);
+      return this.profileStatus(undefined, true);
+    }
+    try {
+      await this.compare(profileId, entry);
+      entry.error = null;
+    } catch (err) {
+      entry.error = describe(err);
+    }
+    // compare() may have replaced the entry (a new Drive file id); keep its changes.
+    const latest = (await this.entry(profileId)) ?? entry;
+    latest.error = entry.error;
+    await this.put(profileId, latest);
+    return this.profileStatus(latest, true);
+  }
+
+  private async compare(profileId: string, entry: SyncEntry): Promise<void> {
+    const profile = await this.profiles.file(profileId);
+    if (!profile) throw new SyncError(404, 'That profile does not exist');
+    const local = await this.storage.read(profile.file);
+    if (local === null) throw new SyncError(404, 'That profile has no vault file');
+    const localHash = await sha256(local);
+    const remote = await this.drive.get(entry.fileId);
+
+    if (!remote) {
+      // The Drive copy was deleted (or put in the bin). This device's copy is the only one: upload it again.
+      const created = await this.drive.create(await this.folder(), profile.file, local, { kinfolioProfile: profile.name });
+      await this.markSynced(profileId, entry, created, localHash);
+      return;
+    }
+
+    const localChanged = localHash !== entry.baseHash;
+    const remoteChanged = remote.headRevisionId !== entry.baseRevision;
+    if (!localChanged && !remoteChanged) {
+      if (entry.conflict) await this.markSynced(profileId, entry, remote, localHash);
+      return;
+    }
+    if (localChanged && !remoteChanged) {
+      const updated = await this.drive.update(entry.fileId, local);
+      await this.markSynced(profileId, entry, updated, localHash);
+      return;
+    }
+
+    const text = await this.drive.download(entry.fileId);
+    const remoteHash = await sha256(text);
+    if (remoteHash === localHash) {
+      // Both sides hold the same file (say, it was copied by hand): nothing to do.
+      await this.markSynced(profileId, entry, remote, localHash);
+      return;
+    }
+    const remoteVault = parseVaultFile(text);
+    if (typeof remoteVault === 'string') throw new SyncError(422, "The copy in Google Drive isn't a Kinfolio vault. Nothing was changed here.");
+    const localVault = JSON.parse(local) as VaultFile;
+
+    if (localChanged || !sameVault(localVault, remoteVault)) {
+      entry.conflict = { driveModifiedTime: remote.modifiedTime };
+      await this.put(profileId, entry);
+      return;
+    }
+
+    // Only Drive changed: take its copy, unless this device saved in the meantime.
+    const store = await this.profiles.store(profileId);
+    if (!store) throw new SyncError(404, 'That profile does not exist');
+    const result = await store.replaceFile(text, async (current) => current !== null && (await sha256(current)) === localHash);
+    if (result === 'replaced') await this.markSynced(profileId, entry, remote, remoteHash);
+    else if (result === 'other-vault') {
+      entry.conflict = { driveModifiedTime: remote.modifiedTime };
+      await this.put(profileId, entry);
+    }
+    // 'changed': saved here while downloading. The next sync sees both changed.
+  }
+
+  private async markSynced(profileId: string, entry: SyncEntry, file: DriveFile, hash: string): Promise<void> {
+    Object.assign(entry, {
+      fileId: file.id,
+      baseRevision: file.headRevisionId,
+      baseHash: hash,
+      lastSyncedAt: this.now().toISOString(),
+      conflict: null,
+      error: null,
+    } satisfies Partial<SyncEntry>);
+    await this.put(profileId, entry);
+  }
+
+  /**
+   * Settle a conflict:
+   *  - "device": upload this device's copy over the Drive copy (Drive keeps the old one as a revision).
+   *  - "drive":  replace this device's copy with the Drive copy. Anyone signed in is signed out if the
+   *              Drive copy is a different vault.
+   *  - "both":   the Drive copy becomes a new profile on this device, then this device's copy is uploaded.
+   * Returns the new profile when keeping both.
+   */
+  resolve(profileId: string, choice: SyncChoice): Promise<{ status: ProfileSyncStatus; added?: { id: string; name: string } }> {
+    return this.exclusive(async () => {
+      await this.requireConnected();
+      const entry = await this.entry(profileId);
+      if (!entry?.conflict) throw new SyncError(409, 'There is no conflict to settle');
+      const profile = await this.profiles.file(profileId);
+      const store = await this.profiles.store(profileId);
+      if (!profile || !store) throw new SyncError(404, 'That profile does not exist');
+      let added: { id: string; name: string } | undefined;
+      try {
+        if (choice === 'drive') {
+          const text = await this.drive.download(entry.fileId);
+          if (typeof parseVaultFile(text) === 'string') throw new SyncError(422, "The copy in Google Drive isn't a Kinfolio vault");
+          const remote = await this.drive.get(entry.fileId);
+          if (!remote) throw new SyncError(409, 'The copy in Google Drive is gone');
+          if ((await store.replaceFile(text)) === 'other-vault') {
+            // A different vault: sign everyone out so it opens with its own passphrases.
+            store.close();
+            await store.replaceFile(text);
+          }
+          await this.markSynced(profileId, entry, remote, await sha256(text));
+        } else {
+          if (choice === 'both') {
+            const text = await this.drive.download(entry.fileId);
+            if (typeof parseVaultFile(text) === 'string') throw new SyncError(422, "The copy in Google Drive isn't a Kinfolio vault");
+            added = await this.profiles.adopt(`${profile.name} (Drive copy)`, text);
+          }
+          const local = await this.storage.read(profile.file);
+          if (local === null) throw new SyncError(404, 'That profile has no vault file');
+          const updated = await this.drive.update(entry.fileId, local);
+          await this.markSynced(profileId, entry, updated, await sha256(local));
+        }
+      } catch (err) {
+        entry.error = describe(err);
+        await this.put(profileId, entry);
+        throw new SyncError(err instanceof SyncError ? err.status : 502, describe(err));
+      }
+      return { status: this.profileStatus(entry, true), added };
+    });
+  }
+}

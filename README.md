@@ -38,11 +38,12 @@ See **[docs/TEST-STRATEGY.md](docs/TEST-STRATEGY.md)** for the full strategy. Hi
 - **Table-driven API tests** for 20 validation rules, every protected endpoint and every forbidden write.
 - **Security checks:** XSS, mass assignment, prototype pollution, path traversal, cookie flags, forged sessions, encryption tamper detection.
 - **Deterministic time:** the server's clock is frozen during tests, so date rules never flake.
+- **Google Drive sync tested offline:** a fake Google checks PKCE, expires and revokes tokens, keeps file revisions and injects failures on demand, so two-device sync, conflicts and outages are all tested without touching the internet.
 - **Project pipeline:** `setup → baseline → parallel browsers → global-state teardown` keeps parallel tests isolated.
 - **CI:** type-check, unit tests and a secret scan, then Chromium, Firefox and WebKit in parallel jobs. Reports are merged into one HTML report and published to GitHub Pages, with traces, screenshots and video on failure.
 
 ```bash
-npm run test:unit      # 442 unit tests, about 2 seconds
+npm run test:unit      # 503 unit tests, about 2 seconds
 npm run test:api       # API tests
 npm run test:e2e       # Chromium end-to-end tests
 npm run test:smoke     # @smoke-tagged tests only
@@ -86,7 +87,7 @@ Build it yourself with `npm run build:exe` (makes `dist/Kinfolio.exe` on Windows
 - is left out of Android's cloud backup and device-to-device transfer
 - can open a vault file copied over from the PC (**Open a vault file** on the launch screen; this works on the PC too)
 
-Google Drive sync between the PC and the phone comes next. CI builds a debug APK on every pull request (download it from the run's artifacts) and tests it on an Android emulator with Appium.
+Google Drive sync on the phone comes next (the PC side is done, see below). CI builds a debug APK on every pull request (download it from the run's artifacts) and tests it on an Android emulator with Appium.
 
 ```bash
 cd mobile && npm install      # needs Node 24, JDK 21 and the Android SDK
@@ -171,6 +172,16 @@ When the owner signs in, Kinfolio fetches current USD→GBP and USD→COP rates 
 
 The only thing sent to the rate service is that URL. No vault data ever leaves your computer.
 
+## Google Drive sync
+
+Kinfolio can keep a profile's vault in a **Kinfolio** folder in your Google Drive, so your phone can open the same profile. Set-up is a one-time job in the Google Cloud console: see **[docs/GOOGLE-SETUP.md](docs/GOOGLE-SETUP.md)**. Then, in **Settings → Google Drive sync**, choose **Connect Google Drive**, sign in, and choose **Sync this profile**.
+
+- Only the **encrypted** vault file goes to Drive, exactly as it sits in `data/`. Google can't read it, and your passphrases never leave the computer.
+- Kinfolio asks for the narrowest Drive permission (`drive.file`): it can only see files it created, nothing else in your Drive.
+- After each change Kinfolio uploads the vault a few seconds later. Before you sign in, it fetches the latest copy (waiting at most 5 seconds). **Sync now** does both at any time.
+- If the profile changed on both devices since the last sync, nothing is overwritten. Settings shows a conflict and you choose: keep this computer's copy, keep the Drive copy, or keep both (the Drive copy becomes a separate profile). Drive keeps earlier versions of the file as well.
+- The Google sign-in is saved in `data/google-token.json`, readable only by your Windows account. **Disconnect Google Drive** revokes it with Google and deletes it. Like everything in `data/`, it is never committed: CI also refuses any Google client file or token, by name or content.
+
 ## How the data is protected
 
 The vault is encrypted with **AES-256-GCM** using a random data key. That key is wrapped twice, once with a key derived from each passphrase using **scrypt**. Either passphrase can open the vault, and which one opened it decides the role. The role is bound into the encryption, so relabelling a key slot doesn't turn the family passphrase into the owner's. Decrypted data is only held in memory while someone is signed in, and sessions expire after 15 minutes idle.
@@ -185,7 +196,7 @@ src/client/    the web app: plain TypeScript, no framework; local*.ts runs it wi
 mobile/        the Android app (Capacitor) around the serverless build
 scripts/       create a demo vault or your real one
 tests/         unit, api, e2e, local (serverless), android (Appium), page objects, fixtures
-docs/          data model and test strategy
+docs/          data model, test strategy, Google set-up
 ```
 
 Everything the API does (who may do what, validation, every change to the vault, the encrypted file format) lives in `src/core`, which takes plain request objects and has no Node imports (a separate type-check enforces that). The desktop server in `src/server` is a thin layer that adds HTTP, cookies and files on disk. That split is what will let an Android build run the same core with no server.

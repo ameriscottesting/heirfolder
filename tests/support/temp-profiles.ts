@@ -17,8 +17,11 @@ export interface TempProfile {
 export class TempProfiles {
   private readonly created: TempProfile[] = [];
 
+  /** `baseURL`: which Kinfolio server (the sync tests have their own). */
+  constructor(private readonly baseURL = BASE_URL) {}
+
   async create(input = buildProfile()): Promise<TempProfile> {
-    const api = await request.newContext({ baseURL: BASE_URL, storageState: NO_SESSION });
+    const api = await request.newContext({ baseURL: this.baseURL, storageState: NO_SESSION });
     const res = await api.post('/api/profiles', { data: input });
     expect(res.status(), await res.text()).toBe(201);
     const profile = { ...input, ...((await res.json()) as { id: string; name: string }) };
@@ -34,7 +37,7 @@ export class TempProfiles {
 
   async cleanup(): Promise<void> {
     for (const profile of this.created.splice(0)) {
-      const api = await request.newContext({ baseURL: BASE_URL, storageState: NO_SESSION });
+      const api = await request.newContext({ baseURL: this.baseURL, storageState: NO_SESSION });
       const session = await api.post('/api/session', { data: { profileId: profile.id, passphrase: profile.ownerPassphrase } });
       // 404: the test already deleted it.
       if (session.status() !== 404) {

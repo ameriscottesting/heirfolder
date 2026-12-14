@@ -4,6 +4,7 @@ import { CURRENCIES, type Currency, type RateUpdateStatus } from '../../shared/t
 import type { Ctx } from '../main.js';
 import { pageHeader } from './common.js';
 import { profilePanel } from './profile-settings.js';
+import { syncPanel } from './sync-settings.js';
 import { isChecklistHidden, setChecklistHidden } from './getting-started.js';
 import { gettingStarted } from '../../shared/getting-started.js';
 
@@ -97,6 +98,7 @@ export function renderSettings(ctx: Ctx): HTMLElement {
         autoPanel, ratesForm),
       h('div', {},
         h('div', { className: 'panel' }, h('h2', {}, 'Preferences'), settingsForm),
+        syncPanel(ctx),
         profilePanel(ctx),
       ),
     ),

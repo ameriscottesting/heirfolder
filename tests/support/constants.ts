@@ -32,3 +32,15 @@ export const FAKE_RATES_URL = `${FAKE_RATES_ORIGIN}/v2/rates?base=USD&quotes=GBP
 /** The serverless build (dist/local, built by npm run build:local) is served as plain files here. */
 export const LOCAL_PORT = 4397;
 export const LOCAL_URL = `http://localhost:${LOCAL_PORT}`;
+
+/**
+ * Google Drive sync tests run against their own Kinfolio server and their own fake Google
+ * (tests/support/fake-google-server.ts), because connecting a Google account is a setting for the
+ * whole app: it would get in the way of the other tests running at the same time.
+ */
+export const SYNC_PORT = 4396;
+export const SYNC_URL = `http://localhost:${SYNC_PORT}`;
+export const SYNC_DATA_DIR = '.tmp/sync-data';
+export const FAKE_GOOGLE_PORT = 4395;
+export const FAKE_GOOGLE_URL = `http://127.0.0.1:${FAKE_GOOGLE_PORT}`;
+export const FAKE_GOOGLE_CLIENT_ID = 'kinfolio-tests.apps.googleusercontent.com';
