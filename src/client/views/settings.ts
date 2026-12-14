@@ -66,7 +66,7 @@ export function renderSettings(ctx: Ctx): HTMLElement {
   const refreshButton = h('button', { type: 'button' }, 'Update rates now');
   const autoPanel = h('div', { className: 'notice rate-auto', 'data-testid': 'rates-auto' }, autoStatus, refreshButton);
   const showStatus = (status: RateUpdateStatus | null) => {
-    autoPanel.className = status?.state === 'failed' ? 'notice rate-auto warning' : 'notice rate-auto';
+    autoPanel.className = status?.state === 'failed' || status?.missing?.length ? 'notice rate-auto warning' : 'notice rate-auto';
     autoStatus.textContent = status ? status.message : 'Automatic exchange rates are not available.';
     refreshButton.hidden = !status || status.state === 'off';
   };

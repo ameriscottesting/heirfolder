@@ -5,6 +5,8 @@ export interface RateUpdaterOptions extends FetchRatesOptions {
   /** The rate service URL, or null when automatic rates are turned off. */
   url: string | null;
   getRates: () => ExchangeRates;
+  /** The currencies the vault uses (items, saved rates, totals), so only those are fetched. */
+  getCurrencies: () => string[];
   saveRates: (rates: ExchangeRates) => void | Promise<void>;
   /** Today's date as YYYY-MM-DD (the app's clock, so tests can freeze it). */
   today: () => string;
@@ -44,22 +46,37 @@ export class RateUpdater {
   }
 
   private async run(url: string): Promise<RateUpdateStatus> {
-    const { getRates, saveRates, today, now = () => new Date(), timeoutMs, fetchImpl } = this.options;
-    const finish = (state: RateUpdateStatus['state'], message: string) =>
-      (this.current = { state, checkedAt: now().toISOString(), source: this.source, message });
+    const { getRates, getCurrencies, saveRates, today, now = () => new Date(), timeoutMs, fetchImpl } = this.options;
+    const finish = (state: RateUpdateStatus['state'], message: string, missing: string[] = []) =>
+      (this.current = { state, checkedAt: now().toISOString(), source: this.source, message, missing });
     try {
-      const fetched = await fetchUsdRates(url, { timeoutMs, fetchImpl });
+      const wanted = [...new Set(getCurrencies())].filter((c) => c !== 'USD').sort();
+      if (!wanted.length) return finish('current', 'Only US dollars are in use, so there are no rates to fetch.');
+      const fetched = await fetchUsdRates(url, wanted, { timeoutMs, fetchImpl });
       if (fetched.asOf > today()) {
         throw new RateFetchError(`The rate service sent rates dated ${fetched.asOf}, which is in the future`);
       }
       const saved = getRates();
-      if (fetched.asOf <= saved.asOf) {
-        return finish('current', `Checked ${this.source}: no newer rates than the ones from ${saved.asOf}.`);
+      const missing = wanted.filter((c) => !(c in fetched.usdTo));
+      const noRateYet = missing.filter((c) => !saved.usdTo[c]);
+      const missingNote = noRateYet.length
+        ? ` ${this.source} has no rate for ${noRateYet.join(', ')}: type ${noRateYet.length === 1 ? 'it' : 'them'} in under Exchange rates.`
+        : missing.length ? ` ${this.source} has no rate for ${missing.join(', ')}, so your own ${missing.length === 1 ? 'rate is' : 'rates are'} kept.` : '';
+
+      if (fetched.asOf > saved.asOf) {
+        // Newer rates: take them all, keeping rates for currencies the service didn't send
+        // (typed in by hand), so an update never drops a currency you use.
+        await saveRates({ asOf: fetched.asOf, usdTo: { ...saved.usdTo, ...fetched.usdTo } });
+        return finish('updated', `Updated from ${this.source} with rates from ${fetched.asOf}.${missingNote}`, noRateYet);
       }
-      // Keep rates for currencies the service didn't send (ones typed in by hand), so an update
-      // never drops a currency you use.
-      await saveRates({ asOf: fetched.asOf, usdTo: { ...saved.usdTo, ...fetched.usdTo } });
-      return finish('updated', `Updated from ${this.source} with rates from ${fetched.asOf}.`);
+      // Not newer, but it may have rates for currencies that had none (an item in a new currency
+      // since the last update). Add just those; never replace a saved rate with an older one.
+      const added = Object.keys(fetched.usdTo).filter((c) => c !== 'USD' && !saved.usdTo[c]);
+      if (added.length) {
+        await saveRates({ asOf: saved.asOf, usdTo: { ...saved.usdTo, ...Object.fromEntries(added.map((c) => [c, fetched.usdTo[c]])) } });
+        return finish('updated', `Added rates for ${added.join(', ')} from ${this.source}.${missingNote}`, noRateYet);
+      }
+      return finish('current', `Checked ${this.source}: no newer rates than the ones from ${saved.asOf}.${missingNote}`, noRateYet);
     } catch (err) {
       const reason = err instanceof RateFetchError ? err.message : 'Something went wrong while fetching rates';
       let kept = 'Your saved rates are still in use.';

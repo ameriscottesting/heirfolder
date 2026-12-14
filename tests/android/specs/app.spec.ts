@@ -1,4 +1,4 @@
-import { $, browser, expect } from '@wdio/globals';
+import { $, $$, browser, expect } from '@wdio/globals';
 import { KinfolioApp, LaunchScreen } from '../pages/app.js';
 import { APP_ID } from '../wdio.conf.js';
 
@@ -57,6 +57,35 @@ describe('Kinfolio on Android', () => {
     await app.go('#/assets');
     await expect($('td[data-label="Institution"]')).toHaveText('Oficina de Registro de Instrumentos Públicos');
     await app.go('#/overview');
+  });
+
+  it('holds an item in yen: left out of totals until a rate is typed in, then counted', async () => {
+    await app.go('#/assets/new');
+    await app.field('asset-form-name').setValue('Yokohama savings');
+    await app.field('asset-form-category').selectByAttribute('value', 'savings');
+    // The filter narrows 250 countries down to Japan; picking it switches the currency to yen.
+    await $('[data-field="country"] .select-filter').setValue('japan');
+    await expect($$('#asset-form-country option')).toBeElementsArrayOfSize(2);
+    await app.field('asset-form-country').selectByAttribute('value', 'JP');
+    await expect(app.field('asset-form-currency')).toHaveValue('JPY');
+    await expect($('[data-testid="currency-note"]')).toHaveText(expect.stringContaining('JPY has no decimals'));
+    await app.field('asset-form-value').setValue('1,500,000');
+    await app.button('Add item').click();
+    await app.expectHeading(1, 'Yokohama savings');
+    await expect($('dd*=¥1,500,000')).toBeDisplayed();
+
+    // A new profile on the phone has no rates yet, so the overview names what it can't count.
+    await app.go('#/overview');
+    await expect($('[data-testid="missing-rates"]')).toHaveText(expect.stringContaining('No exchange rate for COP, JPY.'));
+    await app.go('#/settings');
+    await app.field('rates-form-COP').setValue('4000');
+    await app.field('rates-form-JPY').setValue('150');
+    await app.button('Save rates').click();
+    await app.go('#/overview');
+    await app.expectHeading(1, 'Overview');
+    await expect($('[data-testid="missing-rates"]')).not.toBeDisplayed();
+    // COP 1,650,000,000 at 4,000 = $412,500; ¥1,500,000 at 150 = $10,000.
+    await expect($('[data-testid="net-worth"]')).toHaveText(expect.stringContaining('$422,500.00'));
   });
 
   it('locks when the app goes to the background', async () => {

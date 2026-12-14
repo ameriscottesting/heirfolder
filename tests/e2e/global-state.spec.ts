@@ -3,7 +3,7 @@ import { test, expect } from '../fixtures';
 import { LoginPage, SettingsPage } from '../pages';
 import { buildAsset, uid } from '../data/factories';
 import { BASE_URL, DEMO_PROFILE, FAKE_RATES_ORIGIN, PASSPHRASES, STORAGE_STATE } from '../support/constants';
-import { frankfurterRows, type RateScenario } from '../support/fake-rates-server';
+import { frankfurterRows, ratesRows, type RateScenario } from '../support/fake-rates-server';
 
 /**
  * These tests change settings every other test relies on, so they run last, one at a
@@ -185,6 +185,30 @@ test.describe('automatic exchange rates', () => {
     await context.close();
   });
 
+  test('fetches a rate for every currency in use, and names one the service lacks', async ({ settings }) => {
+    const ids: string[] = [];
+    for (const [currency, country] of [['EUR', 'FR'], ['XCG', 'CW']]) {
+      const res = await owner.post('/api/assets', { data: buildAsset({ name: `Rates ${currency} ${uid()}`, country, currency, valueMinor: 100_00 }) });
+      expect(res.status()).toBe(201);
+      ids.push((await res.json()).id);
+    }
+    try {
+      await answer({ status: 200, body: ratesRows('2026-11-30', { GBP: 0.7421, COP: 3876, EUR: 0.9213, CHF: 0.88 }) });
+      const res = await owner.post('/api/rates/refresh');
+      const { status, rates } = await res.json();
+      // Asked for exactly the currencies in use, not every currency the service has.
+      expect((await (await fakeRates.get('/__hits')).json()).lastQuotes).toEqual(['COP', 'EUR', 'GBP', 'XCG']);
+      expect(rates).toEqual({ asOf: '2026-11-30', usdTo: { USD: '1', GBP: '0.7421', COP: '3876', EUR: '0.9213' } });
+      expect(status).toMatchObject({ state: 'updated', missing: ['XCG'] });
+
+      await settings.goto();
+      await expect(settings.autoRates).toHaveClass(/warning/);
+      await expect(settings.autoRatesStatus).toContainText('has no rate for XCG: type it in under Exchange rates');
+    } finally {
+      for (const id of ids) await owner.delete(`/api/assets/${id}`);
+    }
+  });
+
   test('a slow rate service does not hold up sign-in for long', async ({ browser }) => {
     await answer({ ...fresh, delayMs: 10_000 });
     const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
@@ -228,9 +252,10 @@ test.describe('automatic exchange rates', () => {
     res = await owner.post('/api/rates/refresh');
     expect((await res.json()).status).toMatchObject({ state: 'failed', message: expect.stringContaining('in the future') });
 
-    await answer({ status: 200, body: [{ date: '2026-11-30', base: 'USD', quote: 'GBP', rate: 0.74 }] });
+    // An answer without a single currency asked for is a failure (one missing currency is not).
+    await answer({ status: 200, body: '[]' });
     res = await owner.post('/api/rates/refresh');
-    expect((await res.json()).status).toMatchObject({ state: 'failed', message: expect.stringContaining("didn't include COP") });
+    expect((await res.json()).status).toMatchObject({ state: 'failed', message: expect.stringContaining("didn't include COP, GBP") });
 
     const status = await (await owner.get('/api/rates/status')).json();
     expect(status).toMatchObject({ state: 'failed', source: new URL(FAKE_RATES_ORIGIN).host });
