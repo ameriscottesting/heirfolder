@@ -2,7 +2,9 @@ import { parseVaultFile, type VaultFile } from './crypto.js';
 import { DriveClient, DriveError, type DriveClientOptions, type DriveFile, type TokenSource } from './drive.js';
 import type { ProfileRegistry } from './profiles.js';
 import type { Storage } from './storage.js';
-import type { DriveVaults, ProfileSyncStatus, SyncChoice, SyncStatus } from '../shared/sync.js';
+import type { DriveVaults, MergePreview, ProfileSyncStatus, SyncChoice, SyncStatus } from '../shared/sync.js';
+import { applyChoices, mergeVaults, type MergePlan, type MergeSide } from '../shared/merge.js';
+import type { VaultData } from '../shared/types.js';
 import type { ProfileInfo } from '../shared/profiles.js';
 
 /**
@@ -459,14 +461,58 @@ export class SyncEngine {
   }
 
   /**
+   * Work out a record-by-record merge of this device's copy and the Drive copy. Needs the owner
+   * signed in (the copies are decrypted in memory to compare them). Nothing is saved.
+   */
+  private async prepareMerge(profileId: string, entry: SyncEntry): Promise<{ plan: MergePlan; device: VaultData; drive: VaultData }> {
+    const store = await this.profiles.store(profileId);
+    if (!store) throw new SyncError(404, 'That profile does not exist');
+    let device: VaultData;
+    try {
+      device = store.read();
+    } catch {
+      throw new SyncError(409, 'Sign in as the owner to merge');
+    }
+    const text = await this.drive.download(entry.fileId);
+    const drive = await store.openCopy(text);
+    if (!drive) throw new SyncError(409, "The Google Drive copy is a different vault, so it can't be merged. Keep one copy, or keep both.");
+    // The copy both sides last had, from Drive's revision history, if Drive still keeps it.
+    const baseText = entry.baseRevision ? await this.drive.downloadRevision(entry.fileId, entry.baseRevision) : null;
+    const base = baseText ? await store.openCopy(baseText) : null;
+    return { plan: mergeVaults(base, device, drive), device, drive };
+  }
+
+  /** What merging would do. Throws SyncError if there's no conflict, or the copies can't be merged. */
+  mergePreview(profileId: string): Promise<MergePreview> {
+    return this.exclusive(async () => {
+      await this.requireConnected();
+      const entry = await this.entry(profileId);
+      if (!entry?.conflict) throw new SyncError(409, 'There is no conflict to settle');
+      try {
+        const { plan } = await this.prepareMerge(profileId, entry);
+        return { conflicts: plan.conflicts, fromDevice: plan.fromDevice, fromDrive: plan.fromDrive, threeWay: plan.threeWay };
+      } catch (err) {
+        if (err instanceof SyncError) throw err;
+        throw new SyncError(502, describe(err));
+      }
+    });
+  }
+
+  /**
    * Settle a conflict:
    *  - "device": upload this device's copy over the Drive copy (Drive keeps the old one as a revision).
    *  - "drive":  replace this device's copy with the Drive copy. Anyone signed in is signed out if the
    *              Drive copy is a different vault.
    *  - "both":   the Drive copy becomes a new profile on this device, then this device's copy is uploaded.
+   *  - "merge":  both copies' changes, record by record; `picks` chooses a version of each record
+   *              changed on both sides (every one needs a pick). The result is saved here and uploaded.
    * Returns the new profile when keeping both.
    */
-  resolve(profileId: string, choice: SyncChoice): Promise<{ status: ProfileSyncStatus; added?: { id: string; name: string } }> {
+  resolve(
+    profileId: string,
+    choice: SyncChoice,
+    picks: Record<string, MergeSide> = {},
+  ): Promise<{ status: ProfileSyncStatus; added?: { id: string; name: string }; linksRemoved?: number }> {
     return this.exclusive(async () => {
       await this.requireConnected();
       const entry = await this.entry(profileId);
@@ -475,8 +521,23 @@ export class SyncEngine {
       const store = await this.profiles.store(profileId);
       if (!profile || !store) throw new SyncError(404, 'That profile does not exist');
       let added: { id: string; name: string } | undefined;
+      let linksRemoved: number | undefined;
       try {
-        if (choice === 'drive') {
+        if (choice === 'merge') {
+          const { plan, device, drive } = await this.prepareMerge(profileId, entry);
+          let merged: { data: VaultData; linksRemoved: number };
+          try {
+            merged = applyChoices(plan, device, drive, picks);
+          } catch (err) {
+            throw new SyncError(422, (err as Error).message);
+          }
+          linksRemoved = merged.linksRemoved;
+          await store.update((d) => void Object.assign(d, merged.data));
+          const local = await this.storage.read(profile.file);
+          if (local === null) throw new SyncError(404, 'That profile has no vault file');
+          const updated = await this.drive.update(entry.fileId, local);
+          await this.markSynced(profileId, entry, updated, await sha256(local));
+        } else if (choice === 'drive') {
           const text = await this.drive.download(entry.fileId);
           if (typeof parseVaultFile(text) === 'string') throw new SyncError(422, "The copy in Google Drive isn't a Kinfolio vault");
           const remote = await this.drive.get(entry.fileId);
@@ -499,11 +560,13 @@ export class SyncEngine {
           await this.markSynced(profileId, entry, updated, await sha256(local));
         }
       } catch (err) {
+        // A merge that needs more picks, or can't be done, isn't a sync problem: the conflict stands.
+        if (err instanceof SyncError && (err.status === 422 || err.status === 409)) throw err;
         entry.error = describe(err);
         await this.put(profileId, entry);
         throw new SyncError(err instanceof SyncError ? err.status : 502, describe(err));
       }
-      return { status: this.profileStatus(entry, true), added };
+      return { status: this.profileStatus(entry, true), added, linksRemoved };
     });
   }
 }

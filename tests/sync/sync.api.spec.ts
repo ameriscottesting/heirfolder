@@ -150,8 +150,8 @@ test.describe('conflicts', () => {
     expect(status.profile.driveModifiedTime).toMatch(/^\d{4}-/);
   });
 
-  test('the choice must be one of the three', async ({ owner }) => {
-    const res = await owner.post('/api/sync/resolve', { data: { choice: 'merge' } });
+  test('the choice must be one of the four', async ({ owner }) => {
+    const res = await owner.post('/api/sync/resolve', { data: { choice: 'overwrite' } });
     expect(res.status()).toBe(422);
     expect((await res.json()).fields.choice).toBeTruthy();
   });
@@ -167,6 +167,45 @@ test.describe('conflicts', () => {
     const names = (await vaultOf(owner)).assets.map((a) => a.name);
     expect(names).toContain('Added on the phone');
     expect(names).not.toContain('Added on the PC');
+  });
+
+  test('merge: both new assets are kept, with nothing to choose', async ({ owner, google, profile }) => {
+    const preview = await (await owner.get('/api/sync/merge')).json();
+    expect(preview).toMatchObject({ conflicts: [], fromDevice: 1, fromDrive: 1, threeWay: true });
+    const res = await owner.post('/api/sync/resolve', { data: { choice: 'merge' } });
+    expect(res.status(), await res.text()).toBe(200);
+    expect(await res.json()).toMatchObject({ profile: { state: 'synced' }, linksRemoved: 0 });
+    const names = (await vaultOf(owner)).assets.map((a) => a.name);
+    expect(names).toEqual(expect.arrayContaining(['Added on the PC', 'Added on the phone']));
+    expect((await google.vaultFile(profile.id))!.content).toBe(await localVault(profile.id));
+  });
+
+  test('merge: a record changed on both sides needs a pick, and picks are checked', async ({ owner, google, profile }) => {
+    // Settle the first conflict, then make one on the same record.
+    await owner.post('/api/sync/resolve', { data: { choice: 'merge' } });
+    const mine = (await vaultOf(owner)).assets.find((a) => a.name === 'Added on the phone')!;
+    await google.editOnAnotherDevice(profile.id, profile.ownerPassphrase, (d) => void (d.assets.find((a) => a.id === mine.id)!.notes = 'Phone notes'));
+    expect((await owner.put(`/api/assets/${mine.id}`, { data: { ...mine, id: undefined, notes: 'PC notes' } })).status()).toBe(200);
+    expect((await (await owner.post('/api/sync/now')).json()).profile.state).toBe('conflict');
+
+    const { conflicts } = await (await owner.get('/api/sync/merge')).json();
+    expect(conflicts).toEqual([expect.objectContaining({ key: `assets:${mine.id}`, label: 'Added on the phone', differences: [{ field: 'notes', device: 'PC notes', drive: 'Phone notes' }] })]);
+
+    const noPick = await owner.post('/api/sync/resolve', { data: { choice: 'merge' } });
+    expect(noPick.status()).toBe(422);
+    expect((await noPick.json()).error).toContain('Choose a version for: Added on the phone');
+    const badPick = await owner.post('/api/sync/resolve', { data: { choice: 'merge', picks: { [`assets:${mine.id}`]: 'both' } } });
+    expect(badPick.status()).toBe(422);
+    expect((await syncStatus(owner)).profile.state).toBe('conflict');
+
+    const ok = await owner.post('/api/sync/resolve', { data: { choice: 'merge', picks: { [`assets:${mine.id}`]: 'drive' } } });
+    expect(ok.status()).toBe(200);
+    expect((await vaultOf(owner)).assets.find((a) => a.id === mine.id)!.notes).toBe('Phone notes');
+  });
+
+  test('merge needs a conflict', async ({ owner }) => {
+    await owner.post('/api/sync/resolve', { data: { choice: 'device' } });
+    expect((await owner.get('/api/sync/merge')).status()).toBe(409);
   });
 
   test('keep both: the Drive copy becomes another profile', async ({ owner, profile }) => {

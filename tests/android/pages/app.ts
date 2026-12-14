@@ -13,9 +13,24 @@ export class KinfolioApp {
       async () => (await browser.getContexts()).some((c) => String(typeof c === 'string' ? c : c.id).startsWith('WEBVIEW')),
       { timeout: 60_000, timeoutMsg: 'The app’s WebView never appeared' },
     );
+    // After the app comes back from the background, an old WebView context can still be listed
+    // for a moment: the newest one is last.
     const contexts = await browser.getContexts();
-    const webview = contexts.map((c) => (typeof c === 'string' ? c : c.id)).find((c) => c.startsWith('WEBVIEW'))!;
-    await browser.switchContext(webview);
+    const webviews = contexts.map((c) => (typeof c === 'string' ? c : c.id)).filter((c) => c.startsWith('WEBVIEW'));
+    await browser.switchContext(webviews[webviews.length - 1]);
+    await browser.waitUntil(
+      async () => (await browser.execute(() => document.readyState)) === 'complete',
+      { timeout: 30_000, timeoutMsg: 'The app’s page never finished loading' },
+    );
+  }
+
+  /** Wait until Android reports the app in the foreground (state 4), bringing it back if needed. */
+  async foreground(): Promise<void> {
+    await browser.waitUntil(async () => {
+      if ((await browser.queryAppState(APP_ID)) === 4) return true;
+      await browser.activateApp(APP_ID);
+      return false;
+    }, { timeout: 30_000, interval: 1_000, timeoutMsg: 'Kinfolio never came back to the foreground' });
   }
 
   async native(): Promise<void> {
@@ -31,6 +46,7 @@ export class KinfolioApp {
   async backgroundAndReturn(seconds = 2): Promise<void> {
     await this.native();
     await browser.execute('mobile: backgroundApp', { seconds });
+    await this.foreground();
     await this.web();
   }
 
@@ -39,6 +55,7 @@ export class KinfolioApp {
     await this.native();
     await browser.terminateApp(APP_ID);
     await browser.activateApp(APP_ID);
+    await this.foreground();
     await this.web();
   }
 

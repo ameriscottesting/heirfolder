@@ -54,7 +54,7 @@ test('a conflict offers three choices, and "Keep both" adds the Drive copy as a 
   await page.reload();
   const conflict = page.getByTestId('sync-conflict');
   await expect(conflict).toContainText('Nothing has been overwritten');
-  await expect(conflict.getByRole('button')).toHaveText(['Keep this computer’s copy', 'Keep the Google Drive copy', 'Keep both']);
+  await expect(conflict.getByRole('button')).toHaveText(['Merge both copies…', 'Keep this computer’s copy', 'Keep the Google Drive copy', 'Keep both']);
   await expect(page.getByRole('button', { name: 'Sync now' })).toHaveCount(0);
   await conflict.getByRole('button', { name: 'Keep both' }).click();
   await expect(page.getByRole('status')).toHaveText(`Kept both. The Google Drive copy is now the profile ${profile.name} (Drive copy).`);
@@ -64,6 +64,38 @@ test('a conflict offers three choices, and "Keep both" adds the Drive copy as a 
   const copy = tiles.find((t) => t.name === `${profile.name} (Drive copy)`)!;
   await signIn(page.request, { ...profile, id: copy.id });
   expect((await page.request.delete(`/api/profiles/${copy.id}`, { data: { ownerPassphrase: profile.ownerPassphrase, confirmName: copy.name } })).status()).toBe(204);
+});
+
+test('merge both copies, choosing a version where the same record changed on both', async ({ page, profile, owner, google }) => {
+  void owner;
+  await connectAndSync(page, profile);
+  // Different changes on each side, plus the owner's name changed on both.
+  await google.editOnAnotherDevice(profile.id, profile.ownerPassphrase, (d) => {
+    d.settings.ownerName = 'Name from the phone';
+    d.assets.push({ ...buildAsset({ name: 'Phone asset' }), id: 'phone-asset' });
+  });
+  await page.request.put('/api/settings', { data: { ownerName: 'Name from the PC' } });
+  await page.request.post('/api/assets', { data: buildAsset({ name: 'PC asset' }) });
+  await page.getByRole('button', { name: 'Sync now' }).click();
+  await page.goto('/#/overview');
+  await page.goto('/#/settings');
+
+  await page.getByRole('button', { name: 'Merge both copies…' }).click();
+  await expect(page.getByTestId('merge-summary')).toHaveText(
+    '1 change from Google Drive and 1 from this computer will be kept. 1 record was changed on both: choose which version to keep.',
+  );
+  const conflict = page.getByTestId('merge-conflict');
+  await expect(page.getByRole('group', { name: 'Preferences: Preferences' })).toHaveAttribute('data-testid', 'merge-conflict');
+  const row = conflict.getByRole('row', { name: /ownerName/ });
+  await expect(row.getByRole('cell')).toHaveText(['Name from the PC', 'Name from the phone']);
+  await expect(conflict.getByLabel('This computer')).toBeChecked();
+  await conflict.getByLabel('Google Drive').check();
+  await page.getByRole('button', { name: 'Merge and sync' }).click();
+  await expect(page.getByRole('status')).toHaveText('Merged both copies and saved the result to Google Drive.');
+  await expect(page.getByLabel('Your name')).toHaveValue('Name from the phone');
+  await page.goto('/#/assets');
+  await expect(page.getByRole('link', { name: 'PC asset' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Phone asset' })).toBeVisible();
 });
 
 test('refusing on Google\'s page shows why, and Kinfolio stays disconnected', async ({ page, profile, owner, google }) => {

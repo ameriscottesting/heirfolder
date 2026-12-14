@@ -528,17 +528,26 @@ export function createApi({ profiles, today, rateUpdaterFor, sync, newId = () =>
       await sync.sync(profileId);
       return json(200, await sync.status(profileId));
     }
+    if (path === '/api/sync/merge' && method === 'GET') return json(200, await sync.mergePreview(profileId));
     if (path === '/api/sync/resolve' && method === 'POST') {
-      const { choice } = await req.body();
+      const { choice, picks } = await req.body();
       if (!SYNC_CHOICES.includes(choice as SyncChoice)) {
-        throw new ApiError(422, 'Choose which copy to keep', { choice: 'Choose "device", "drive" or "both"' });
+        throw new ApiError(422, 'Choose which copy to keep', { choice: 'Choose "device", "drive", "both" or "merge"' });
       }
-      const { added } = await sync.resolve(profileId, choice as SyncChoice);
+      const cleanPicks: Record<string, 'device' | 'drive'> = Object.create(null);
+      if (picks !== undefined) {
+        if (typeof picks !== 'object' || picks === null || Array.isArray(picks)) throw new ApiError(400, '"picks" must be an object');
+        for (const [key, side] of Object.entries(picks)) {
+          if (side !== 'device' && side !== 'drive') throw new ApiError(422, 'Each pick must be "device" or "drive"', { picks: key });
+          cleanPicks[key] = side;
+        }
+      }
+      const { added, linksRemoved } = await sync.resolve(profileId, choice as SyncChoice, cleanPicks);
       // Keeping the Drive copy may have signed everyone out (it was a different vault).
       const signedIn = profiles.findSession(req.session) !== null;
       return {
         status: 200,
-        body: { ...(await sync.status(profileId)), ...(added ? { added } : {}), signedOut: !signedIn },
+        body: { ...(await sync.status(profileId)), ...(added ? { added } : {}), ...(linksRemoved !== undefined ? { linksRemoved } : {}), signedOut: !signedIn },
         ...(signedIn ? {} : { session: null }),
       };
     }
