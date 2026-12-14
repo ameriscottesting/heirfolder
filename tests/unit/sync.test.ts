@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import type { KdfParams, VaultFile } from '../../src/core/crypto';
+import type { VaultData } from '../../src/shared/types';
 import { buildDemoVault, DEMO_PASSPHRASES } from '../../src/core/demo-data';
 import { DRIVE_FOLDER_NAME, DriveError } from '../../src/core/drive';
 import { ProfileRegistry } from '../../src/core/profiles';
@@ -337,6 +338,91 @@ describe('conflicts', () => {
     await pc.sync.resolve('demo', 'drive');
     assert.throws(() => store.read(), /locked/);
     await (await pc.profiles.store('demo'))!.signIn('someone-else-pass');
+  });
+});
+
+describe('merging record by record', () => {
+  /** PC and phone each change something different (or the same thing), then the phone syncs. */
+  async function conflictedWith(pcChange: (v: VaultData) => void, phoneChange: (v: VaultData) => void) {
+    const pc = await pcWithSyncedDemo();
+    const phone = await phoneLinkedTo(pc);
+    await (await signIn(pc)).update(pcChange);
+    await pc.sync.sync('demo');
+    const phoneStore = await signIn(phone);
+    await phoneStore.update(phoneChange);
+    assert.equal((await phone.sync.sync('demo')).state, 'conflict');
+    return { pc, phone, phoneStore };
+  }
+
+  test('different records changed: both changes kept, nothing to choose, and the result is synced', async () => {
+    const { pc, phone, phoneStore } = await conflictedWith(
+      (v) => void (v.assets[0].notes = 'From the PC'),
+      (v) => void (v.assets[1].notes = 'From the phone'),
+    );
+    const preview = await phone.sync.mergePreview('demo');
+    assert.deepEqual(preview, { conflicts: [], fromDevice: 1, fromDrive: 1, threeWay: true });
+    const { status } = await phone.sync.resolve('demo', 'merge');
+    assert.equal(status.state, 'synced');
+    assert.equal(phoneStore.read().assets[0].notes, 'From the PC');
+    assert.equal(phoneStore.read().assets[1].notes, 'From the phone');
+    assert.equal(driveVault().content, await localVault(phone));
+    // And the PC gets the merged copy on its next sync.
+    await pc.sync.sync('demo');
+    const pcData = (await signIn(pc)).read();
+    assert.equal(pcData.assets[1].notes, 'From the phone');
+  });
+
+  test('the same record changed on both: a choice is needed, and the chosen version is kept', async () => {
+    const { phone, phoneStore } = await conflictedWith(
+      (v) => void (v.assets[0].name = 'PC name'),
+      (v) => void (v.assets[0].name = 'Phone name'),
+    );
+    const { conflicts } = await phone.sync.mergePreview('demo');
+    assert.equal(conflicts.length, 1);
+    assert.deepEqual(conflicts[0].differences, [{ field: 'name', device: 'Phone name', drive: 'PC name' }]);
+    await assert.rejects(phone.sync.resolve('demo', 'merge'), (err: SyncError) => err.status === 422);
+    assert.equal((await phone.sync.status('demo')).profile.state, 'conflict', 'still waiting for a choice');
+    await phone.sync.resolve('demo', 'merge', { [conflicts[0].key]: 'drive' });
+    assert.equal(phoneStore.read().assets[0].name, 'PC name');
+  });
+
+  test('uses the last shared version from Drive\'s history, so a deletion on one side wins', async () => {
+    let removed = '';
+    const { phone, phoneStore } = await conflictedWith(
+      (v) => void (removed = v.documents.pop()!.id),
+      (v) => void (v.assets[0].notes = 'Phone edit'),
+    );
+    await phone.sync.resolve('demo', 'merge');
+    assert.ok(!phoneStore.read().documents.some((d) => d.id === removed));
+  });
+
+  test('if Drive dropped that version, it merges two-way: nothing is deleted', async () => {
+    let removed = '';
+    const { phone, phoneStore } = await conflictedWith(
+      (v) => void (removed = v.documents.pop()!.id),
+      (v) => void (v.assets[0].notes = 'Phone edit'),
+    );
+    google.forgetHistory();
+    const preview = await phone.sync.mergePreview('demo');
+    assert.equal(preview.threeWay, false);
+    await phone.sync.resolve('demo', 'merge', Object.fromEntries(preview.conflicts.map((c) => [c.key, 'device' as const])));
+    assert.ok(phoneStore.read().documents.some((d) => d.id === removed));
+  });
+
+  test('needs the owner signed in', async () => {
+    const { phone, phoneStore } = await conflictedWith((v) => void (v.assets[0].notes = 'a'), (v) => void (v.assets[1].notes = 'b'));
+    phoneStore.close();
+    await assert.rejects(phone.sync.mergePreview('demo'), (err: SyncError) => err.status === 409 && /Sign in/.test(err.message));
+  });
+
+  test('a different vault in Drive can\'t be merged', async () => {
+    const pc = await pcWithSyncedDemo();
+    await signIn(pc);
+    const other = device();
+    await other.profiles.create({ name: 'Demo', ownerPassphrase: 'someone-else-pass', familyPassphrase: 'someone-else-fam' }, buildDemoVault());
+    google.editRemote(driveVault().id, await localVault(other));
+    await pc.sync.sync('demo');
+    await assert.rejects(pc.sync.mergePreview('demo'), (err: SyncError) => err.status === 409 && /different vault/.test(err.message));
   });
 });
 

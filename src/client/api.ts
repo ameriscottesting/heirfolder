@@ -15,7 +15,7 @@ import type {
   VaultData,
 } from '../shared/types.js';
 import type { DeleteProfileInput, ImportVaultInput, NewProfileInput, ProfileInfo } from '../shared/profiles.js';
-import type { DriveVaults, SyncChoice, SyncStatus } from '../shared/sync.js';
+import type { DriveVaults, MergePreview, SyncChoice, SyncStatus } from '../shared/sync.js';
 import { buildTemplateCsv, type ImportKind, type ImportPreview, type ImportRow } from '../shared/import.js';
 
 export interface ImportResult {
@@ -136,8 +136,9 @@ export const api = {
   startSync: () => call<SyncStatus>('POST', '/api/sync/profile'),
   stopSync: () => call<SyncStatus>('DELETE', '/api/sync/profile'),
   syncNow: () => call<SyncStatus>('POST', '/api/sync/now'),
-  resolveSync: (choice: SyncChoice) =>
-    call<SyncStatus & { added?: ProfileInfo; signedOut: boolean }>('POST', '/api/sync/resolve', { choice }),
+  mergePreview: () => call<MergePreview>('GET', '/api/sync/merge'),
+  resolveSync: (choice: SyncChoice, picks?: Record<string, 'device' | 'drive'>) =>
+    call<SyncStatus & { added?: ProfileInfo; signedOut: boolean; linksRemoved?: number }>('POST', '/api/sync/resolve', picks ? { choice, picks } : { choice }),
 };
 
 /**

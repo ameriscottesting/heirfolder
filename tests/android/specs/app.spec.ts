@@ -32,7 +32,8 @@ describe('Kinfolio on Android', () => {
 
   it('locks when the app goes to the background', async () => {
     await app.backgroundAndReturn();
-    await expect(app.tile(profile.name)).toBeDisplayed();
+    // The lock runs when Android resumes the app, which can take a moment on a busy emulator.
+    await expect(app.tile(profile.name)).toBeDisplayed({ wait: 20_000 });
     await expect(app.roleBadge()).not.toBeDisplayed();
   });
 

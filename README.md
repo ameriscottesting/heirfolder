@@ -180,7 +180,8 @@ Kinfolio can keep a profile's vault in a **Kinfolio** folder in your Google Driv
 - Only the **encrypted** vault file goes to Drive, exactly as it sits in `data/`. Google can't read it, and your passphrases never leave the computer.
 - Kinfolio asks for the narrowest Drive permission (`drive.file`): it can only see files it created, nothing else in your Drive.
 - After each change Kinfolio uploads the vault a few seconds later. Before you sign in, it fetches the latest copy (waiting at most 5 seconds). **Sync now** does both at any time.
-- If the profile changed on both devices since the last sync, nothing is overwritten. Settings shows a conflict and you choose: keep this computer's copy, keep the Drive copy, or keep both (the Drive copy becomes a separate profile). Drive keeps earlier versions of the file as well.
+- If the profile changed on both devices since the last sync, nothing is overwritten. Settings shows a conflict and you choose: merge both copies, keep this computer's copy, keep the Drive copy, or keep both (the Drive copy becomes a separate profile). Drive keeps earlier versions of the file as well.
+- **Merge both copies** works record by record. Kinfolio fetches the version both devices last shared from Drive's history, keeps every record added, changed or deleted on only one side, and asks you only about records changed on both, showing the two versions side by side. Links to anything that was deleted are tidied away. If Drive no longer has that shared version, nothing deleted is lost: every record that differs asks for a choice instead.
 - The Google sign-in is saved in `data/google-token.json`, readable only by your Windows account. **Disconnect Google Drive** revokes it with Google and deletes it. Like everything in `data/`, it is never committed: CI also refuses any Google client file or token, by name or content.
 
 ## How the data is protected

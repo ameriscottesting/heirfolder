@@ -20,6 +20,7 @@ import type { AddressInfo, Socket } from 'node:net';
  *   POST   /__google/fail {status, times, match?}  answer the next `times` Drive/token requests
  *                                            (whose path contains `match`) with `status`; status 0 drops the connection
  *   PATCH  /__google/settings {deny?, grantedScope?, delayMs?}
+ *   POST   /__google/forget-history          Drive drops old revisions (only current versions are left)
  *   POST   /__google/expire-access           every access token stops working (Kinfolio must renew)
  *   POST   /__google/revoke-all              every refresh token stops working (sign-in expired)
  *   GET    /__google/stats                   request counts
@@ -79,6 +80,8 @@ export interface FakeGoogle {
   /** Another device saves this file: new content, new revision. */
   editRemote: (id: string, content: string) => FakeFile;
   trash: (id: string) => void;
+  /** Drive drops every old revision (keeps only each file's current one). */
+  forgetHistory: () => void;
   fail: (status: number, times?: number, match?: string) => void;
   set: (settings: Partial<FakeGoogleSettings>) => void;
   expireAccessTokens: () => void;
@@ -158,12 +161,15 @@ export async function startFakeGoogle(port = 0): Promise<FakeGoogle> {
   let granted = false;
   let clock = Date.parse('2026-12-01T09:00:00Z');
   const sockets = new Set<Socket>();
+  /** Every revision's content, by file and revision id, like Drive's revision history. */
+  let history = new Map<string, string>();
 
   const tick = () => new Date((clock += 1000)).toISOString();
   const newRevision = (file: FakeFile) => {
     file.revisions++;
     file.headRevisionId = `rev-${file.id.slice(0, 6)}-${file.revisions}`;
     file.modifiedTime = tick();
+    history.set(`${file.id}/${file.headRevisionId}`, file.content);
   };
   const issueAccessToken = () => {
     const token = `ya29.fake-${randomUUID()}`;
@@ -197,6 +203,7 @@ export async function startFakeGoogle(port = 0): Promise<FakeGoogle> {
       return send(res, 204);
     }
     if (path === '/settings' && req.method === 'PATCH') return void (fake.set(body as Partial<FakeGoogleSettings>), send(res, 204));
+    if (path === '/forget-history' && req.method === 'POST') return void (fake.forgetHistory(), send(res, 204));
     if (path === '/expire-access' && req.method === 'POST') return void (fake.expireAccessTokens(), send(res, 204));
     if (path === '/revoke-all' && req.method === 'POST') return void (fake.revokeAll(), send(res, 204));
     if (path === '/stats' && req.method === 'GET') return send(res, 200, stats);
@@ -264,6 +271,14 @@ export async function startFakeGoogle(port = 0): Promise<FakeGoogle> {
       newRevision(file);
       files.set(file.id, file);
       return send(res, 200, view(file, fields));
+    }
+
+    const revisionMatch = /^\/drive\/v3\/files\/([^/]+)\/revisions\/([^/]+)$/.exec(path);
+    if (revisionMatch && req.method === 'GET' && url.searchParams.get('alt') === 'media') {
+      const content = history.get(`${revisionMatch[1]}/${revisionMatch[2]}`);
+      if (content === undefined) return driveError(res, 404, 'Revision not found');
+      stats.downloads++;
+      return send(res, 200, content, 'application/json');
     }
 
     const fileMatch = /^\/drive\/v3\/files\/([^/]+)$/.exec(path);
@@ -404,6 +419,7 @@ export async function startFakeGoogle(port = 0): Promise<FakeGoogle> {
         file.modifiedTime = tick();
       }
     },
+    forgetHistory: () => void (history = new Map([...history].filter(([key]) => [...files.values()].some((f) => key === `${f.id}/${f.headRevisionId}`)))),
     fail: (status, times = 1, match = '') => void failures.push({ status, times, match }),
     set: (s) => void (settings = { ...settings, ...s }),
     expireAccessTokens: () => void (accessTokens = new Set()),
@@ -415,6 +431,7 @@ export async function startFakeGoogle(port = 0): Promise<FakeGoogle> {
     stats: () => ({ ...stats }),
     reset: () => {
       files = new Map();
+      history = new Map();
       codes.clear();
       accessTokens = new Set();
       refreshTokens = new Set();

@@ -256,3 +256,8 @@ input[type="file"] { font: inherit; }
 .import-choice ul { margin: 0 0 0.75rem; padding-left: 1.1rem; display: grid; gap: 0.35rem; }
 .import-order ol { margin: 0 0 0.5rem; padding-left: 1.4rem; display: grid; gap: 0.25rem; }
 .import-result .panel .error-list { margin-bottom: 1rem; }
+.merge-conflict { border: 1px solid var(--line); border-radius: 8px; padding: 0.75rem 1rem; margin: 0.75rem 0; background: var(--surface); }
+.merge-conflict legend { font-weight: 600; padding: 0 0.25rem; }
+.merge-diff td, .merge-diff th { overflow-wrap: anywhere; }
+.merge-options { display: flex; gap: 1.25rem; flex-wrap: wrap; margin-top: 0.5rem; }
+.merge-option { display: inline-flex; gap: 0.35rem; align-items: center; }

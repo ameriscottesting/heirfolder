@@ -136,6 +136,19 @@ export class VaultStore {
   }
 
   /**
+   * Open another copy of this vault (say, the one in Google Drive) with the key that's unlocked now.
+   * Null if that copy is a different vault. Throws if nobody is signed in.
+   */
+  async openCopy(text: string): Promise<VaultData | null> {
+    if (!this.dataKey) throw new Error('Vault is locked');
+    try {
+      return JSON.parse(await readPayload(this.engine, JSON.parse(text) as VaultFile, this.dataKey)) as VaultData;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
    * Replace the vault file with another copy of the same vault, e.g. a newer one from Google Drive.
    * Runs in the save queue, after any save already under way. `stillCurrent` is shown the file as it
    * is now and may refuse (say, because it changed since the copy was fetched), and then nothing is

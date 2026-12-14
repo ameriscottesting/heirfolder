@@ -175,10 +175,37 @@ test.describe('Google Drive sync on the phone', () => {
     await page.goto('/#/overview');
     await page.goto('/#/settings');
     const conflict = sync(page).getByTestId('sync-conflict');
-    await expect(conflict.getByRole('button')).toHaveText(['Keep this phone’s copy', 'Keep the Google Drive copy', 'Keep both']);
+    await expect(conflict.getByRole('button')).toHaveText(['Merge both copies…', 'Keep this phone’s copy', 'Keep the Google Drive copy', 'Keep both']);
     await conflict.getByRole('button', { name: 'Keep the Google Drive copy' }).click();
     await expect(page.getByRole('status')).toHaveText('Kept the Google Drive copy.');
     await expect(page.getByLabel('Your name')).toHaveValue('Name from the PC');
+  });
+
+  test('changed on both devices: merge, keeping the phone\'s name and the PC\'s new asset', async ({ page, profile, google }) => {
+    await connectAndSync(page, profile.name);
+    const id = profileSlug(profile.name);
+    await google.editOnAnotherDevice(id, profile.ownerPassphrase, (d) => {
+      d.settings.ownerName = 'Name from the PC';
+      d.assets.push({ ...buildAsset({ name: 'PC asset' }), id: 'pc-asset' });
+    });
+    await page.goto('/#/settings');
+    await page.getByLabel('Your name').fill('Name from the phone');
+    await page.getByRole('button', { name: 'Save settings' }).click();
+    await expect(page.getByRole('status')).toHaveText('Settings saved.');
+    await sync(page).getByRole('button', { name: 'Sync now' }).click();
+    await expect(sync(page).getByTestId('sync-problem')).toBeVisible();
+    await page.goto('/#/overview');
+    await page.goto('/#/settings');
+    await sync(page).getByRole('button', { name: 'Merge both copies…' }).click();
+    await expect(page.getByTestId('merge-summary')).toHaveText(
+      '1 change from Google Drive and 0 from this phone will be kept. 1 record was changed on both: choose which version to keep.',
+    );
+    await expect(page.getByTestId('merge-conflict').getByLabel('This phone')).toBeChecked();
+    await page.getByRole('button', { name: 'Merge and sync' }).click();
+    await expect(page.getByRole('status')).toHaveText('Merged both copies and saved the result to Google Drive.');
+    await expect(page.getByLabel('Your name')).toHaveValue('Name from the phone');
+    await page.goto('/#/assets');
+    await expect(page.getByRole('link', { name: 'PC asset' })).toBeVisible();
   });
 
   test('access taken back in Google: Settings asks to connect again', async ({ page, profile, google }) => {

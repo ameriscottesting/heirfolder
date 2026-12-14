@@ -143,6 +143,19 @@ export class DriveClient {
     return (await this.request(`${this.endpoints.api}/files/${encodeURIComponent(fileId)}?alt=media`)).text();
   }
 
+  /**
+   * An earlier version of a file, from Drive's revision history, or null if Drive no longer keeps
+   * it (Drive drops old revisions after a while).
+   */
+  async downloadRevision(fileId: string, revisionId: string): Promise<string | null> {
+    try {
+      return await (await this.request(`${this.endpoints.api}/files/${encodeURIComponent(fileId)}/revisions/${encodeURIComponent(revisionId)}?alt=media`)).text();
+    } catch (err) {
+      if (err instanceof DriveError && err.status === 404) return null;
+      throw err;
+    }
+  }
+
   /** Upload a new vault file into the folder. */
   async create(folderId: string, name: string, text: string, appProperties: Record<string, string>): Promise<DriveFile> {
     const boundary = `kinfolio-${Math.random().toString(36).slice(2)}`;

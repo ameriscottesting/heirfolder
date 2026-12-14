@@ -26,9 +26,23 @@ export interface SyncStatus {
   profile: ProfileSyncStatus;
 }
 
-/** Settling a conflict: keep this device's copy, the Drive copy, or both (Drive's becomes a new profile). */
-export type SyncChoice = 'device' | 'drive' | 'both';
-export const SYNC_CHOICES: readonly SyncChoice[] = ['device', 'drive', 'both'];
+/**
+ * Settling a conflict: keep this device's copy, the Drive copy, or both (Drive's becomes a new
+ * profile), or merge them record by record.
+ */
+export type SyncChoice = 'device' | 'drive' | 'both' | 'merge';
+export const SYNC_CHOICES: readonly SyncChoice[] = ['device', 'drive', 'both', 'merge'];
+
+/** What merging would do, before anything is saved. */
+export interface MergePreview {
+  /** Records changed on both sides: the owner picks a version of each. */
+  conflicts: import('./merge.js').MergeConflict[];
+  /** Records that would come from each side. */
+  fromDevice: number;
+  fromDrive: number;
+  /** False when Drive no longer had the last synced version, so deletions can't be told apart from additions. */
+  threeWay: boolean;
+}
 
 /** A vault in the Kinfolio folder in Google Drive, offered on the phone's launch screen. */
 export interface DriveVault {
