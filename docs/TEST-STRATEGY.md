@@ -6,10 +6,11 @@ The goal is to be confident that **the numbers are right, the data stays private
 
 | Layer | Tool | What it proves | Count | Speed |
 |---|---|---|---|---|
-| Unit | `node:test` via `tsx` | Money maths, rounding, currency conversion, net-worth rules, date boundaries, encryption, validation, profiles, the no-vault check, CSV parsing and import rules, the getting-started checklist, profile rename and delete, partial imports and guide-step import, the .exe launcher and how it serves files, the API core run with no server and in-memory storage, saves that overlap, Node and Web Crypto engines agreeing (RFC 7914 vectors, fixed vault files made by each, vaults moving between them, cut-down tags refused) | 425 | < 1 s |
+| Unit | `node:test` via `tsx` | Money maths, rounding, currency conversion, net-worth rules, date boundaries, encryption, validation, profiles, the no-vault check, CSV parsing and import rules, the getting-started checklist, profile rename and delete, partial imports and guide-step import, the .exe launcher and how it serves files, the API core run with no server and in-memory storage, saves that overlap, Node and Web Crypto engines agreeing (RFC 7914 vectors, fixed vault files made by each, vaults moving between them, cut-down tags refused), opening a vault file made elsewhere (damaged, crafted or too-costly files refused) | 442 | < 1 s |
 | API | Playwright `request` | Auth, profiles, role permissions, every validation rule, referential integrity, security headers, malformed input, spreadsheet import, renaming and deleting profiles, importing only the ready rows | 156 | seconds |
 | Packaged app | Playwright, against the real executable | The single-file Windows app starts with an empty data folder, serves its embedded page, creates the first profile and keeps the vault next to the .exe | 4, on Windows in CI | ~1 min with the build |
-| Serverless build | Playwright + the same page objects, Pixel 7 | The build the Android app will run, served as plain files with no API: first launch, data kept after a restart, only encrypted data in storage, family is read only, validation, CSV template and import, no request leaves the device | 9 | ~10 s |
+| Serverless build | Playwright + the same page objects, Pixel 7 | The build the Android app will run, served as plain files with no API: first launch, data kept after a restart, only encrypted data in storage, family is read only, validation, CSV template and import, no request leaves the device, opening a vault file made on the PC, locking when the app goes to the background | 12 | ~10 s |
+| Android app | Appium (UiAutomator2) + WebdriverIO, TypeScript, on an Android 15 emulator in CI | The real APK: fresh install and first launch, creating a profile, locking in the background, data kept after the app is closed, family read only, Android's own flags for screenshot blocking and backups (read with adb), rotation | 8 | ~10 min with the emulator |
 | End to end | Playwright + page objects | Real user journeys in real browsers, as owner and as family, on desktop and mobile | 78 per desktop browser, 12 on mobile, plus 15 setup/baseline/settings tests | ~30 s for the Chromium run |
 
 The pyramid is deliberate. Exact arithmetic (for example, "COP 650,000,000 at 4,000 is exactly $162,500.00") is tested where it's cheap and precise, in unit tests. The UI tests check that journeys work and that the right numbers reach the screen. They don't re-test every rounding rule through a browser.
@@ -99,6 +100,10 @@ The biggest risk in a parallel suite is tests interfering with each other. The r
 
 While building the suite, the "switch reporting currency" test passed on its own but failed in the full run. The trace showed the test navigating to the overview *while the save was still in flight*. When the save finished, the app's own redirect sent the page back to Settings. The fix was to wait for the "Settings saved." status before moving on, not to add a sleep or a retry. The suite was then run three times in a row with no failures.
 
+## Why two tools for Android
+
+The phone app's screens are the same web page as the desktop's, so Playwright tests them in Chromium in seconds, with the same page objects (`tests/local`). What a browser can't show is the device itself: installing the APK, Android's security flags, the app going to the background or being closed. That's what Appium is for (`tests/android`). It drives the real app on an emulator, switching between Android's native layer (adb, app lifecycle, rotation) and the WebView inside it. It's slower, so it covers only what Playwright can't.
+
 ## Running it
 
 ```bash
@@ -107,6 +112,7 @@ npm run test:api                 # API tests only
 npm run test:e2e                 # Chromium journeys
 npm run test:smoke               # tests tagged @smoke
 npx playwright test --project=local  # the serverless build (Android engine)
+cd tests/android && npm ci && npm run drivers && npm test   # Appium, with an emulator running and the APK built
 npm test                         # everything, every browser
 npx playwright test --ui         # interactive mode
 npm run report                   # open the last HTML report

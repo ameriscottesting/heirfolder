@@ -14,7 +14,7 @@ import type {
   Settings,
   VaultData,
 } from '../shared/types.js';
-import type { DeleteProfileInput, NewProfileInput, ProfileInfo } from '../shared/profiles.js';
+import type { DeleteProfileInput, ImportVaultInput, NewProfileInput, ProfileInfo } from '../shared/profiles.js';
 import { buildTemplateCsv, type ImportKind, type ImportPreview, type ImportRow } from '../shared/import.js';
 
 export interface ImportResult {
@@ -62,6 +62,9 @@ const fetchTransport: Transport = async (method, path, body) => {
 let transport: Transport = fetchTransport;
 let serverless = false;
 
+/** True when Kinfolio runs with no server (the Android app): vaults are kept on this device. */
+export const isServerless = () => serverless;
+
 /** Answer API calls in the page instead of over HTTP. Call before the app starts. */
 export function useLocalTransport(local: Transport): void {
   transport = local;
@@ -90,6 +93,7 @@ export interface SessionInfo {
 export const api = {
   profiles: () => call<ProfileInfo[]>('GET', '/api/profiles'),
   createProfile: (input: NewProfileInput) => call<ProfileInfo>('POST', '/api/profiles', input),
+  importVault: (input: ImportVaultInput) => call<ProfileInfo>('POST', '/api/profiles/import', input),
   renameProfile: (id: string, name: string) => call<ProfileInfo>('PATCH', `/api/profiles/${encodeURIComponent(id)}`, { name }),
   deleteProfile: (id: string, input: DeleteProfileInput) =>
     call<void>('DELETE', `/api/profiles/${encodeURIComponent(id)}`, input),

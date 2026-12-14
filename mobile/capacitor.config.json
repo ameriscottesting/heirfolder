@@ -1,0 +1,9 @@
+{
+  "appId": "io.github.ameriscottesting.kinfolio",
+  "appName": "Kinfolio",
+  "webDir": "../dist/local",
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": false
+  }
+}

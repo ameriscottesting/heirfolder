@@ -5,7 +5,7 @@
 
 **An encrypted record of everything you own across the US, the UK and Colombia, with a plain-language guide for your family if something happens to you.**
 
-Kinfolio is also a showcase for a **Playwright + TypeScript test suite**: 425 unit tests, 156 API tests and cross-browser and mobile end-to-end tests, including the serverless build the Android app will run, run in GitHub Actions on every push. The latest HTML report is published to GitHub Pages.
+Kinfolio is also a showcase for a **Playwright + TypeScript test suite**: 442 unit tests, 156 API tests and cross-browser and mobile end-to-end tests, including the serverless build the Android app will run, run in GitHub Actions on every push. The latest HTML report is published to GitHub Pages.
 
 > Every name, number and institution in this repository is fictional demo data.
 
@@ -42,7 +42,7 @@ See **[docs/TEST-STRATEGY.md](docs/TEST-STRATEGY.md)** for the full strategy. Hi
 - **CI:** type-check, unit tests and a secret scan, then Chromium, Firefox and WebKit in parallel jobs. Reports are merged into one HTML report and published to GitHub Pages, with traces, screenshots and video on failure.
 
 ```bash
-npm run test:unit      # 425 unit tests, about 2 seconds
+npm run test:unit      # 442 unit tests, about 2 seconds
 npm run test:api       # API tests
 npm run test:e2e       # Chromium end-to-end tests
 npm run test:smoke     # @smoke-tagged tests only
@@ -76,6 +76,22 @@ Download **Kinfolio.exe** from the [latest release](https://github.com/ameriscot
 - The .exe isn't code-signed, so Windows SmartScreen may say it's from an unknown publisher the first time: choose **More info → Run anyway**.
 
 Build it yourself with `npm run build:exe` (makes `dist/Kinfolio.exe` on Windows, `dist/kinfolio` on macOS or Linux), and test the built file with `npm run test:exe`. CI builds and tests it on Windows for every pull request, and pushing a tag such as `v0.2.0` publishes it as a GitHub Release.
+
+## Android app (in progress)
+
+`mobile/` wraps the serverless build in a native Android app with [Capacitor](https://capacitorjs.com). Vaults are kept in the app's private storage, encrypted exactly as on the PC. The app:
+
+- locks the moment it goes to the background, so the next person to pick up the phone needs a passphrase
+- blocks screenshots, screen recording and the recent-apps preview
+- is left out of Android's cloud backup and device-to-device transfer
+- can open a vault file copied over from the PC (**Open a vault file** on the launch screen; this works on the PC too)
+
+Google Drive sync between the PC and the phone comes next. CI builds a debug APK on every pull request (download it from the run's artifacts) and tests it on an Android emulator with Appium.
+
+```bash
+cd mobile && npm install      # needs Node 24, JDK 21 and the Android SDK
+npm run apk:debug             # android/app/build/outputs/apk/debug/app-debug.apk
+```
 
 ## Using it for real
 
@@ -166,8 +182,9 @@ src/shared/    types, money maths, net-worth summary, validation (used by server
 src/core/      the API's rules, the vault format, profiles, demo data, Web Crypto engine: no Node needed
 src/server/    the desktop app: localhost web server, data folder on disk, Node's crypto
 src/client/    the web app: plain TypeScript, no framework; local*.ts runs it with no server
+mobile/        the Android app (Capacitor) around the serverless build
 scripts/       create a demo vault or your real one
-tests/         unit, api, e2e, page objects, fixtures, factories
+tests/         unit, api, e2e, local (serverless), android (Appium), page objects, fixtures
 docs/          data model and test strategy
 ```
 

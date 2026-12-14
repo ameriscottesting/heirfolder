@@ -1,0 +1,24 @@
+{
+  "name": "kinfolio-android-tests",
+  "private": true,
+  "description": "Appium + WebdriverIO tests for the Kinfolio Android app, run on an emulator.",
+  "type": "module",
+  "scripts": {
+    "drivers": "appium driver install uiautomator2@10.8.5",
+    "test": "wdio run wdio.conf.ts"
+  },
+  "devDependencies": {
+    "@types/mocha": "10.0.10",
+    "@types/node": "22.20.8",
+    "@wdio/appium-service": "10.2.0",
+    "@wdio/cli": "10.2.0",
+    "@wdio/globals": "10.2.0",
+    "@wdio/local-runner": "10.2.0",
+    "@wdio/mocha-framework": "10.2.0",
+    "@wdio/spec-reporter": "10.2.0",
+    "@wdio/types": "10.2.0",
+    "appium": "4.1.0",
+    "typescript": "5.9.3",
+    "webdriverio": "10.2.0"
+  }
+}

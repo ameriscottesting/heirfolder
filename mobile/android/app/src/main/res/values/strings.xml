@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Kinfolio</string>
+    <string name="title_activity_main">Kinfolio</string>
+    <string name="package_name">io.github.ameriscottesting.kinfolio</string>
+    <string name="custom_url_scheme">io.github.ameriscottesting.kinfolio</string>
+</resources>

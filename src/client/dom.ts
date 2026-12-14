@@ -94,7 +94,9 @@ export function mount(target: HTMLElement, ...nodes: Node[]): void {
 export interface FieldSpec {
   name: string;
   label: string;
-  type?: 'text' | 'textarea' | 'select' | 'date' | 'number' | 'email' | 'tel' | 'checkbox' | 'multiselect';
+  type?: 'text' | 'textarea' | 'select' | 'date' | 'number' | 'email' | 'tel' | 'checkbox' | 'multiselect' | 'file';
+  /** For a file field: which files to offer, e.g. ".json". */
+  accept?: string;
   options?: { value: string; label: string }[];
   hint?: string;
   /** A longer explanation behind an info icon next to the label. */
@@ -129,6 +131,8 @@ export function buildForm(
         { id: inputId, name: f.name, multiple: f.type === 'multiselect', 'aria-describedby': describedBy },
         (f.options ?? []).map((o) => h('option', { value: o.value, selected: selected.has(o.value) }, o.label)),
       );
+    } else if (f.type === 'file') {
+      control = h('input', { id: inputId, name: f.name, type: 'file', accept: f.accept ?? '', 'aria-describedby': describedBy });
     } else if (f.type === 'checkbox') {
       control = h('input', { id: inputId, name: f.name, type: 'checkbox', checked: Boolean(current), 'aria-describedby': describedBy });
     } else {
