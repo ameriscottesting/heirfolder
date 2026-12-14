@@ -53,7 +53,7 @@ jobs:
       matrix:
         include:
           - browser: chromium
-            projects: --project=api --project=chromium --project=mobile --project=local
+            projects: --project=api --project=chromium --project=mobile --project=local --project=sync-api --project=sync
           - browser: firefox
             projects: --project=firefox
           - browser: webkit

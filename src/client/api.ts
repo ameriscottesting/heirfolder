@@ -15,6 +15,7 @@ import type {
   VaultData,
 } from '../shared/types.js';
 import type { DeleteProfileInput, ImportVaultInput, NewProfileInput, ProfileInfo } from '../shared/profiles.js';
+import type { SyncChoice, SyncStatus } from '../shared/sync.js';
 import { buildTemplateCsv, type ImportKind, type ImportPreview, type ImportRow } from '../shared/import.js';
 
 export interface ImportResult {
@@ -123,6 +124,14 @@ export const api = {
   previewImport: (kind: ImportKind, csv: string) => call<ImportPreview>('POST', `/api/import/${kind}/preview`, { csv }),
   importRecords: (kind: ImportKind, csv: string, skipInvalid = false) =>
     call<ImportResult>('POST', `/api/import/${kind}`, skipInvalid ? { csv, skipInvalid } : { csv }),
+  syncStatus: () => call<SyncStatus>('GET', '/api/sync'),
+  connectDrive: () => call<{ url: string }>('POST', '/api/sync/connect'),
+  disconnectDrive: () => call<SyncStatus>('DELETE', '/api/sync'),
+  startSync: () => call<SyncStatus>('POST', '/api/sync/profile'),
+  stopSync: () => call<SyncStatus>('DELETE', '/api/sync/profile'),
+  syncNow: () => call<SyncStatus>('POST', '/api/sync/now'),
+  resolveSync: (choice: SyncChoice) =>
+    call<SyncStatus & { added?: ProfileInfo; signedOut: boolean }>('POST', '/api/sync/resolve', { choice }),
 };
 
 /**

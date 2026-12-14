@@ -16,11 +16,24 @@ describe('vault guard', () => {
     '.tmp/test-data/demo.kinfolio.json',
     '.auth/owner.json',
     'vault.kinfolio.json.tmp',
+    'google-client.json',
+    'somewhere/google-token.json',
+    'client_secret_1234-abc.apps.googleusercontent.com.json',
+    'sync.json',
   ];
   for (const path of blockedPaths) test(`blocks ${path}`, () => assert.notEqual(checkPath(path), null));
 
   const allowedPaths = ['tests/data/factories.ts', 'src/server/profiles.ts', 'docs/DATA-MODEL.md', 'package.json', 'metadata/x.json'];
   for (const path of allowedPaths) test(`allows ${path}`, () => assert.equal(checkPath(path), null));
+
+  test('spots a Google client secret or refresh token saved under any name', () => {
+    // Built with JSON.stringify so this test file itself doesn't look like a secret to the guard.
+    assert.notEqual(checkContent(JSON.stringify({ installed: { client_id: 'x', client_secret: 'GOCSPX-abcdefgh' } })), null);
+    assert.notEqual(checkContent(JSON.stringify({ refresh_token: '1//0abcdefghijk' }, null, 1)), null);
+    // Code that only names the fields is fine.
+    assert.equal(checkContent("const body = { refresh_token: token, client_secret: secret };"), null);
+    assert.equal(checkContent('{"refresh_token": ""}'), null);
+  });
 
   test('spots a vault saved under any name', async () => {
     const { file } = await createVaultFile('{}', { owner: 'owner-passphrase-1', nextOfKin: 'family-passphrase-1' }, { name: 'scrypt', N: 1024, r: 8, p: 1 });

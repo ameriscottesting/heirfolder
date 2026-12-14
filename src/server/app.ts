@@ -3,7 +3,9 @@ import { extname } from 'node:path';
 import { ApiError, createApi } from '../core/api.js';
 import type { ProfileRegistry } from '../core/profiles.js';
 import type { RateUpdater } from '../core/rate-updater.js';
+import type { SyncEngine } from '../core/sync.js';
 import type { VaultStore } from '../core/vault-store.js';
+import { CALLBACK_PATH, type GoogleAuth } from './google-auth.js';
 import { diskFiles, staticPath, type StaticFiles } from './static-files.js';
 
 /**
@@ -24,6 +26,8 @@ export interface AppOptions {
    * so the app also runs without automatic rates.
    */
   rateUpdaterFor?: (store: VaultStore) => RateUpdater;
+  /** Google Drive sync, and the Google sign-in it uses. Optional. */
+  sync?: { engine: SyncEngine; auth: GoogleAuth };
 }
 
 const COOKIE = 'kinfolio_session';
@@ -86,8 +90,8 @@ function isLocalHost(req: IncomingMessage): boolean {
   return LOCAL_HOSTS.has(host);
 }
 
-export function createApp({ profiles, publicDir, today, rateUpdaterFor }: AppOptions): Server {
-  const api = createApi({ profiles, today, rateUpdaterFor });
+export function createApp({ profiles, publicDir, today, rateUpdaterFor, sync }: AppOptions): Server {
+  const api = createApi({ profiles, today, rateUpdaterFor, sync: sync?.engine });
   const files = typeof publicDir === 'string' ? diskFiles(publicDir) : publicDir;
 
   async function serveStatic(res: ServerResponse, pathname: string): Promise<void> {
@@ -113,6 +117,8 @@ export function createApp({ profiles, publicDir, today, rateUpdaterFor }: AppOpt
       path,
       session: readCookie(req, COOKIE),
       body: () => readJson(req),
+      // The Host header has already been checked: it's localhost or 127.0.0.1.
+      origin: `http://${req.headers.host}`,
     });
     if (result.session === null) {
       res.setHeader('Set-Cookie', `${COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0`);
@@ -130,13 +136,31 @@ export function createApp({ profiles, publicDir, today, rateUpdaterFor }: AppOpt
     sendJson(res, result.status, result.body);
   }
 
+  /**
+   * Google's sign-in page sends the browser back here. No session cookie is needed (the page is on
+   * 127.0.0.1, the app on localhost): the one-time `state` proves the sign-in was started by the
+   * owner from Kinfolio's Settings.
+   */
+  async function googleCallback(res: ServerResponse, params: URLSearchParams): Promise<void> {
+    const result = sync ? await sync.auth.handleCallback(params) : null;
+    if (!result) {
+      res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+      return void res.end('This Google sign-in link has expired or was not started by Kinfolio. Go back to Kinfolio and choose "Connect Google Drive" again.');
+    }
+    if (result.ok) await sync!.engine.connected();
+    res.writeHead(302, { Location: `${result.returnTo}/#/settings`, 'Cache-Control': 'no-store' });
+    res.end();
+  }
+
   return createServer((req, res) => {
     securityHeaders(res);
     if (!isLocalHost(req)) return sendJson(res, 421, { error: 'Kinfolio only answers on localhost' });
-    const { pathname } = new URL(req.url ?? '/', 'http://localhost');
+    const { pathname, searchParams } = new URL(req.url ?? '/', 'http://localhost');
     const handler = pathname.startsWith('/api/') || pathname === '/api'
       ? serveApi(req, res, pathname)
-      : serveStatic(res, pathname);
+      : pathname === CALLBACK_PATH && req.method === 'GET'
+        ? googleCallback(res, searchParams)
+        : serveStatic(res, pathname);
     handler.catch((err: unknown) => {
       if (err instanceof ApiError) {
         sendJson(res, err.status, { error: err.message, ...(err.fields ? { fields: err.fields } : {}) });

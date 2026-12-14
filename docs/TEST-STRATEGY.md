@@ -6,11 +6,12 @@ The goal is to be confident that **the numbers are right, the data stays private
 
 | Layer | Tool | What it proves | Count | Speed |
 |---|---|---|---|---|
-| Unit | `node:test` via `tsx` | Money maths, rounding, currency conversion, net-worth rules, date boundaries, encryption, validation, profiles, the no-vault check, CSV parsing and import rules, the getting-started checklist, profile rename and delete, partial imports and guide-step import, the .exe launcher and how it serves files, the API core run with no server and in-memory storage, saves that overlap, Node and Web Crypto engines agreeing (RFC 7914 vectors, fixed vault files made by each, vaults moving between them, cut-down tags refused), opening a vault file made elsewhere (damaged, crafted or too-costly files refused) | 442 | < 1 s |
+| Unit | `node:test` via `tsx` | Money maths, rounding, currency conversion, net-worth rules, date boundaries, encryption, validation, profiles, the no-vault check, CSV parsing and import rules, the getting-started checklist, profile rename and delete, partial imports and guide-step import, the .exe launcher and how it serves files, the API core run with no server and in-memory storage, saves that overlap, Node and Web Crypto engines agreeing (RFC 7914 vectors, fixed vault files made by each, vaults moving between them, cut-down tags refused), opening a vault file made elsewhere (damaged, crafted or too-costly files refused), Google Drive sync between two simulated devices against a fake Google over real HTTP (uploads, pulls, conflicts and each way of settling one, a different vault never pulled in, offline, 429/500/503/403, expired and revoked tokens, a Drive copy put in the bin), Google sign-in (PKCE, one-use state, stale links, refused consent, unticked Drive permission), the secret guard for Google client files and tokens | 503 | < 1 s |
 | API | Playwright `request` | Auth, profiles, role permissions, every validation rule, referential integrity, security headers, malformed input, spreadsheet import, renaming and deleting profiles, importing only the ready rows | 156 | seconds |
 | Packaged app | Playwright, against the real executable | The single-file Windows app starts with an empty data folder, serves its embedded page, creates the first profile and keeps the vault next to the .exe | 4, on Windows in CI | ~1 min with the build |
 | Serverless build | Playwright + the same page objects, Pixel 7 | The build the Android app will run, served as plain files with no API: first launch, data kept after a restart, only encrypted data in storage, family is read only, validation, CSV template and import, no request leaves the device, opening a vault file made on the PC, locking when the app goes to the background | 12 | ~10 s |
 | Android app | Appium (UiAutomator2) + WebdriverIO, TypeScript, on an Android 15 emulator in CI | The real APK: fresh install and first launch, creating a profile, locking in the background, data kept after the app is closed, family read only, Android's own flags for screenshot blocking and backups (read with adb), rotation | 8 | ~10 min with the emulator |
+| Google Drive sync | Playwright `request` and Chromium, against a fake Google, on a Kinfolio server of their own | Connecting Google through the real redirect, uploads after edits, the phone's edits arriving (made by re-encrypting the Drive copy with the same core code the phone runs), sign-in fetching the latest copy, conflicts and all three choices, offline, a revoked sign-in, a deleted Drive copy, a slow Google not holding up sign-in, permissions, and no token ever in a response | 23 API + 6 browser | ~30 s |
 | End to end | Playwright + page objects | Real user journeys in real browsers, as owner and as family, on desktop and mobile | 78 per desktop browser, 12 on mobile, plus 15 setup/baseline/settings tests | ~30 s for the Chromium run |
 
 The pyramid is deliberate. Exact arithmetic (for example, "COP 650,000,000 at 4,000 is exactly $162,500.00") is tested where it's cheap and precise, in unit tests. The UI tests check that journeys work and that the right numbers reach the screen. They don't re-test every rounding rule through a browser.
@@ -25,7 +26,8 @@ tests/
   pages/           page objects: one class per screen, locators in one place
   fixtures/        custom Playwright fixtures (page objects + a self-cleaning API client)
   data/            factories that build valid test data with unique names
-  support/         constants and the typed API client
+  sync/            Google Drive sync (API and browser), on their own server
+  support/         constants, the typed API client, and offline fakes of the rate service and Google
   auth.setup.ts    signs in once per role and saves the session
 ```
 
@@ -38,6 +40,7 @@ setup ─► baseline ─► api · chromium · firefox · webkit · mobile ─�
 - **setup** signs in through the real login page as both roles and saves the session (storage state), so other tests start signed in.
 - **baseline** checks *exact* totals against the untouched demo data. It runs before anything can change that data.
 - **api / browsers / mobile** run fully in parallel.
+- **sync-api ─► sync** run against a second Kinfolio server and a fake Google (`tests/support/fake-google-server.ts`). Connecting a Google account is a setting for the whole app, so these tests have that server to themselves and run one at a time.
 - **global-state** changes things every other test depends on (exchange rates, reporting currency). It runs last as a *teardown* project, in serial mode, and restores the original values in `afterAll`.
 
 ## Keeping tests independent
@@ -71,6 +74,12 @@ The biggest risk in a parallel suite is tests interfering with each other. The r
 - Renaming and deleting a profile: only its owner, signed in to that same profile (family, signed-out users and other profiles' owners are refused, table-driven). Delete also needs the owner passphrase typed again and the profile's name; every refusal is checked to delete nothing and leave the session working. A successful delete removes the vault file and ends every session on it, including family's in another browser.
 - Requests addressed to any host other than localhost are refused (a guard against DNS rebinding, since creating a profile needs no sign-in).
 - CI fails if a vault or profile list is ever committed, by file name or by content (`npm run check:vaults`, unit tested in `vault-guard.test.ts`), and gitleaks scans every commit.
+
+**Losing an edit when two devices sync**
+- Sync compares each side with the last sync (Drive's revision id and the file's SHA-256), so a change on only one side moves across, and a change on both is a conflict where nothing is overwritten until the owner picks: this copy, the Drive copy, or both (the Drive copy becomes its own profile). Every case is tested with two simulated devices, and again end to end.
+- A Drive copy with different key slots (another vault, other passphrases) is never pulled in automatically. A download is never written over a save made while it was downloading.
+- The fake Google (`tests/support/fake-google-server.ts`) checks PKCE, issues expiring access tokens, refuses revoked refresh tokens with `invalid_grant`, gives every upload a new revision, and can be told to fail the next requests (dropped connection, 401, 403, 429, 500, 503), be slow, or refuse consent. Tests make "the phone's" edits by opening the Drive copy with the passphrase and re-encrypting it with the same core code the phone runs.
+- Only ciphertext reaches Drive (checked byte for byte), no Google token ever appears in an API response, and CI refuses a committed Google client file or token by name or content.
 
 **Bad data from a spreadsheet**
 - The import is tested table-first in `asset-import.test.ts`: 11 CSV shapes (quotes, line breaks inside values, byte-order mark, semicolons, tabs, CRLF), 16 ways of writing the same value that must be accepted, and 26 broken rows that must each be refused with one error on the right column.
@@ -112,6 +121,7 @@ npm run test:api                 # API tests only
 npm run test:e2e                 # Chromium journeys
 npm run test:smoke               # tests tagged @smoke
 npx playwright test --project=local  # the serverless build (Android engine)
+npx playwright test --project=sync-api --project=sync  # Google Drive sync, against the fake Google
 cd tests/android && npm ci && npm run drivers && npm test   # Appium, with an emulator running and the APK built
 npm test                         # everything, every browser
 npx playwright test --ui         # interactive mode

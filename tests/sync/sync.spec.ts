@@ -1,0 +1,93 @@
+import type { Page } from '@playwright/test';
+import { buildAsset } from '../data/factories';
+import { FAKE_ACCOUNT } from '../support/fake-google-server';
+import type { TempProfile } from '../support/temp-profiles';
+import { expect, signIn, test } from './sync-fixtures';
+
+/**
+ * Google Drive sync in the browser: the whole round trip through Google's (fake) sign-in page and
+ * back, turning sync on, an edit arriving from the phone, and settling a conflict.
+ */
+
+test.describe.configure({ mode: 'serial' });
+
+async function openSettings(page: Page, profile: TempProfile): Promise<void> {
+  await signIn(page.request, profile);
+  await page.goto('/#/settings');
+  await expect(page.getByTestId('drive-sync')).toBeVisible();
+}
+
+async function connectAndSync(page: Page, profile: TempProfile): Promise<void> {
+  await openSettings(page, profile);
+  await page.getByTestId('drive-sync').getByRole('button', { name: 'Connect Google Drive' }).click();
+  await expect(page).toHaveURL(/localhost:4396\/#\/settings$/);
+  await expect(page.getByTestId('sync-account')).toHaveText(`Connected as ${FAKE_ACCOUNT}.`);
+  await page.getByRole('button', { name: 'Sync this profile' }).click();
+  await expect(page.getByRole('status')).toHaveText(`${profile.name} is now synced with Google Drive.`);
+  await expect(page.getByTestId('sync-status')).toHaveAttribute('data-state', 'synced');
+}
+
+// Each test starts disconnected (the owner fixture does that), so it's requested even when unused.
+test('@smoke connect Google Drive and sync the profile from Settings', async ({ page, profile, owner, google }) => {
+  void owner;
+  await connectAndSync(page, profile);
+  await expect(page.getByTestId('sync-last')).toContainText('Last synced');
+  expect(await google.vaultFile(profile.id)).toBeTruthy();
+});
+
+test('an edit made on the phone shows after Sync now', async ({ page, profile, owner, google }) => {
+  void owner;
+  await connectAndSync(page, profile);
+  await google.editOnPhone(profile.id, profile.ownerPassphrase, (d) => d.assets.push({ ...buildAsset({ name: 'Bought on the phone' }), id: 'phone-1' }));
+  await page.getByRole('button', { name: 'Sync now' }).click();
+  await expect(page.getByRole('status')).toHaveText('Synced with Google Drive.');
+  await page.goto('/#/assets');
+  await expect(page.getByRole('link', { name: 'Bought on the phone' })).toBeVisible();
+});
+
+test('a conflict offers three choices, and "Keep both" adds the Drive copy as a profile', async ({ page, profile, owner, google }) => {
+  void owner;
+  await connectAndSync(page, profile);
+  await google.editOnPhone(profile.id, profile.ownerPassphrase, (d) => void (d.settings.ownerName = 'Phone name'));
+  await page.request.post('/api/assets', { data: buildAsset({ name: 'PC asset' }) });
+  await page.getByRole('button', { name: 'Sync now' }).click();
+  await page.reload();
+  const conflict = page.getByTestId('sync-conflict');
+  await expect(conflict).toContainText('Nothing has been overwritten');
+  await expect(conflict.getByRole('button')).toHaveText(['Keep this computer’s copy', 'Keep the Google Drive copy', 'Keep both']);
+  await expect(page.getByRole('button', { name: 'Sync now' })).toHaveCount(0);
+  await conflict.getByRole('button', { name: 'Keep both' }).click();
+  await expect(page.getByRole('status')).toHaveText(`Kept both. The Google Drive copy is now the profile ${profile.name} (Drive copy).`);
+  await expect(page.getByTestId('sync-status')).toHaveAttribute('data-state', 'synced');
+  // Tidy up the extra profile.
+  const tiles = (await (await page.request.get('/api/profiles')).json()) as { id: string; name: string }[];
+  const copy = tiles.find((t) => t.name === `${profile.name} (Drive copy)`)!;
+  await signIn(page.request, { ...profile, id: copy.id });
+  expect((await page.request.delete(`/api/profiles/${copy.id}`, { data: { ownerPassphrase: profile.ownerPassphrase, confirmName: copy.name } })).status()).toBe(204);
+});
+
+test('refusing on Google\'s page shows why, and Kinfolio stays disconnected', async ({ page, profile, owner, google }) => {
+  void owner;
+  await google.set({ deny: true });
+  await openSettings(page, profile);
+  await page.getByRole('button', { name: 'Connect Google Drive' }).click();
+  await expect(page.getByTestId('sync-connect-error')).toHaveText('Google Drive was not connected: access was not allowed.');
+  await expect(page.getByRole('button', { name: 'Connect Google Drive' })).toBeVisible();
+});
+
+test('a sync problem is shown in Settings without leaving the page', async ({ page, profile, owner, google }) => {
+  void owner;
+  await connectAndSync(page, profile);
+  await page.request.post('/api/assets', { data: buildAsset() });
+  await google.fail(0, 3, '/drive/');
+  await page.getByRole('button', { name: 'Sync now' }).click();
+  await expect(page.getByTestId('sync-problem')).toContainText("Couldn't reach Google Drive");
+});
+
+test('disconnect from Settings', async ({ page, profile, owner }) => {
+  void owner;
+  await connectAndSync(page, profile);
+  await page.getByRole('button', { name: 'Disconnect Google Drive' }).click();
+  await expect(page.getByRole('status')).toHaveText('Disconnected from Google Drive. Your profiles are still on this computer.');
+  await expect(page.getByRole('button', { name: 'Connect Google Drive' })).toBeVisible();
+});

@@ -28,6 +28,8 @@ export class VaultStore {
   private readonly sessions = new Map<string, Session>();
   /** Saves run one at a time, in order, so two quick edits can't overwrite each other. */
   private saving: Promise<unknown> = Promise.resolve();
+  /** Called after every save, e.g. to copy the new version to Google Drive. */
+  onSaved: (() => void) | null = null;
 
   constructor(
     private readonly storage: Storage,
@@ -126,7 +128,38 @@ export class VaultStore {
       this.file = next;
       // Signed out while saving? The file is saved; don't bring the decrypted data back.
       if (this.data) this.data = draft;
+      this.onSaved?.();
       return result;
+    });
+    this.saving = run.catch(() => undefined);
+    return run;
+  }
+
+  /**
+   * Replace the vault file with another copy of the same vault, e.g. a newer one from Google Drive.
+   * Runs in the save queue, after any save already under way. `stillCurrent` is shown the file as it
+   * is now and may refuse (say, because it changed since the copy was fetched), and then nothing is
+   * replaced.
+   *
+   * If people are signed in, the new copy must open with the key they unlocked: their screens then
+   * show the new data straight away. If it doesn't (a different vault), it's refused.
+   */
+  replaceFile(text: string, stillCurrent: (current: string | null) => boolean | Promise<boolean> = () => true): Promise<'replaced' | 'changed' | 'other-vault'> {
+    const run = this.saving.then(async () => {
+      if (!(await stillCurrent(await this.storage.read(this.fileName)))) return 'changed' as const;
+      const next = JSON.parse(text) as VaultFile;
+      let data: VaultData | null = null;
+      if (this.data && this.dataKey) {
+        try {
+          data = JSON.parse(await readPayload(this.engine, next, this.dataKey)) as VaultData;
+        } catch {
+          return 'other-vault' as const;
+        }
+      }
+      await this.storage.write(this.fileName, text);
+      this.file = next;
+      if (data && this.data) this.data = data;
+      return 'replaced' as const;
     });
     this.saving = run.catch(() => undefined);
     return run;

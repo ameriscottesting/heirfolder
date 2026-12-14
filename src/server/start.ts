@@ -4,6 +4,10 @@ import { createApp } from './app.js';
 import { DEFAULT_RATES_URL } from '../core/rate-feed.js';
 import { ProfileRegistry } from './profiles.js';
 import { RateUpdater } from '../core/rate-updater.js';
+import { SyncEngine } from '../core/sync.js';
+import { GOOGLE_DRIVE } from '../core/drive.js';
+import { GOOGLE_ENDPOINTS, GoogleAuth, loadGoogleClient } from './google-auth.js';
+import { FolderStorage } from './node-storage.js';
 import type { StaticFiles } from './static-files.js';
 
 export interface StartOptions {
@@ -35,10 +39,35 @@ export async function startServer({ port, dataDir, publicDir, env = process.env 
   }
   const ratesTimeoutMs = Number(env.KINFOLIO_RATES_TIMEOUT_MS ?? 5_000);
 
+  // Google Drive sync. Sign-in needs a Google client (data/google-client.json, see
+  // docs/GOOGLE-SETUP.md); without one, Settings explains how to set it up. KINFOLIO_GOOGLE_BASE_URL
+  // points every Google address at a stand-in, for tests.
+  const storage = new FolderStorage(resolve(dataDir));
+  let client;
+  try {
+    client = await loadGoogleClient(storage, env);
+  } catch (err) {
+    throw new StartError((err as Error).message);
+  }
+  const fake = env.KINFOLIO_GOOGLE_BASE_URL?.replace(/\/$/, '');
+  const auth = new GoogleAuth({
+    storage,
+    client,
+    endpoints: fake ? { auth: `${fake}/o/oauth2/v2/auth`, token: `${fake}/token`, revoke: `${fake}/revoke` } : GOOGLE_ENDPOINTS,
+  });
+  const engine = new SyncEngine({
+    storage,
+    profiles,
+    account: auth,
+    drive: { endpoints: fake ? { api: `${fake}/drive/v3`, upload: `${fake}/upload/drive/v3` } : GOOGLE_DRIVE },
+    pushDelayMs: env.KINFOLIO_SYNC_DELAY_MS ? Number(env.KINFOLIO_SYNC_DELAY_MS) : undefined,
+  });
+
   const server = createApp({
     profiles,
     publicDir,
     today,
+    sync: { engine, auth },
     rateUpdaterFor: (store) =>
       new RateUpdater({
         url: ratesUrl,

@@ -1,4 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
+import {
+  FAKE_GOOGLE_CLIENT_ID, FAKE_GOOGLE_PORT, FAKE_GOOGLE_URL, SYNC_DATA_DIR, SYNC_PORT, SYNC_URL,
+} from './tests/support/constants';
 import { BASE_URL, LOCAL_URL, FAKE_RATES_ORIGIN, FAKE_RATES_PORT, FAKE_RATES_URL, PORT, STORAGE_STATE, TEST_DATA_DIR, TEST_TODAY } from './tests/support/constants';
 
 /**
@@ -6,6 +9,7 @@ import { BASE_URL, LOCAL_URL, FAKE_RATES_ORIGIN, FAKE_RATES_PORT, FAKE_RATES_URL
  *
  *   setup ─► baseline ─► api, chromium, firefox, webkit, mobile ─► global-state (teardown of baseline)
  *   local (on its own)
+ *   sync-api ─► sync (on their own server)
  *
  * - setup:        signs in once per role and saves the session (storage state).
  * - baseline:     read-only checks of exact figures against the untouched seed data.
@@ -17,6 +21,8 @@ import { BASE_URL, LOCAL_URL, FAKE_RATES_ORIGIN, FAKE_RATES_PORT, FAKE_RATES_URL
  *                 depends on baseline has finished.
  * - local:        the serverless build (what the Android app runs) on a phone-sized Chromium,
  *                 served as plain files with no API. Every test starts with empty storage.
+ * - sync-api, sync: Google Drive sync, against a fake Google, on a Kinfolio server of their own.
+ *                 Connecting Google is a setting for the whole server, so these run one at a time.
  */
 
 const authed = (role: keyof typeof STORAGE_STATE) => STORAGE_STATE[role];
@@ -66,6 +72,21 @@ export default defineConfig({
       use: { ...devices['Pixel 7'], baseURL: LOCAL_URL },
     },
     {
+      name: 'sync-api',
+      testDir: './tests/sync',
+      testMatch: /\.api\.spec\.ts/,
+      fullyParallel: false,
+      use: { baseURL: SYNC_URL },
+    },
+    {
+      name: 'sync',
+      testDir: './tests/sync',
+      testIgnore: /\.api\.spec\.ts/,
+      fullyParallel: false,
+      dependencies: ['sync-api'],
+      use: { ...devices['Desktop Chrome'], baseURL: SYNC_URL },
+    },
+    {
       name: 'global-state',
       testDir: './tests/e2e',
       testMatch: /global-state\.spec\.ts/,
@@ -88,6 +109,31 @@ export default defineConfig({
       reuseExistingServer: !!process.env.PW_REUSE_SERVER,
       timeout: 30_000,
       env: { FAKE_RATES_PORT: String(FAKE_RATES_PORT) },
+    },
+    {
+      // An offline fake of Google's sign-in and Drive, for the sync tests.
+      command: 'npx tsx tests/support/fake-google-cli.ts',
+      url: `${FAKE_GOOGLE_URL}/__google/health`,
+      reuseExistingServer: !!process.env.PW_REUSE_SERVER,
+      timeout: 30_000,
+      env: { FAKE_GOOGLE_PORT: String(FAKE_GOOGLE_PORT) },
+    },
+    {
+      // The sync tests' own Kinfolio, signing in to the fake Google.
+      command: `npx tsx scripts/vault-demo.ts --data-dir ${SYNC_DATA_DIR} --fresh && npx tsx src/server/index.ts`,
+      url: `${SYNC_URL}/api/health`,
+      reuseExistingServer: !!process.env.PW_REUSE_SERVER,
+      timeout: 60_000,
+      env: {
+        PORT: String(SYNC_PORT),
+        KINFOLIO_DATA_DIR: SYNC_DATA_DIR,
+        KINFOLIO_MAX_PROFILES: '500',
+        KINFOLIO_TODAY: TEST_TODAY,
+        KINFOLIO_RATES_URL: 'off',
+        KINFOLIO_GOOGLE_BASE_URL: FAKE_GOOGLE_URL,
+        KINFOLIO_GOOGLE_CLIENT_ID: FAKE_GOOGLE_CLIENT_ID,
+        KINFOLIO_SYNC_DELAY_MS: '200',
+      },
     },
     {
       // A fresh data folder with only the fictional demo profile, for every run.
