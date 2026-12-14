@@ -1,0 +1,4 @@
+# Fake, made-up test values that gitleaks mistakes for secrets. Each line names one finding in one
+# commit (commit:file:rule:line), so nothing else is ever ignored.
+# A dummy refresh token in the vault guard's own test (replaced by 'x'.repeat(12) in the next commit).
+1720824b589296ebf15cf879320c4ea7f77557d5:tests/unit/vault-guard.test.ts:generic-api-key:32
