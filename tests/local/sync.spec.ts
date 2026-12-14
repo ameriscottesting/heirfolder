@@ -101,7 +101,7 @@ test.describe('Google Drive sync on the phone', () => {
     await connectAndSync(page, profile.name);
     await expect(sync(page).getByTestId('sync-status')).toHaveAttribute('data-state', 'synced');
     const file = await google.vaultFile(profileSlug(profile.name));
-    expect(file?.content).toContain('"format": "kinfolio-vault"');
+    expect(JSON.parse(file!.content)).toMatchObject({ format: 'kinfolio-vault', version: 1 });
     expect(file?.content).not.toContain(profile.name);
     expect(elsewhere, 'only Google, nothing else').toEqual([]);
   });
