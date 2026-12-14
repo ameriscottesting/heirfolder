@@ -15,7 +15,7 @@ import type {
   VaultData,
 } from '../shared/types.js';
 import type { DeleteProfileInput, NewProfileInput, ProfileInfo } from '../shared/profiles.js';
-import type { ImportKind, ImportPreview, ImportRow } from '../shared/import.js';
+import { buildTemplateCsv, type ImportKind, type ImportPreview, type ImportRow } from '../shared/import.js';
 
 export interface ImportResult {
   imported: number;
@@ -36,16 +36,45 @@ export class ApiError extends Error {
   }
 }
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+/** A JSON response: its status and parsed body (undefined when it has none). */
+export interface TransportResponse {
+  status: number;
+  body: unknown;
+}
+
+/**
+ * How requests reach Kinfolio's API. The desktop app calls its localhost server; a build with no
+ * server (src/client/local.ts) answers them in the page itself.
+ */
+export type Transport = (method: string, path: string, body?: unknown) => Promise<TransportResponse>;
+
+const fetchTransport: Transport = async (method, path, body) => {
   const res = await fetch(path, {
     method,
     headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
     credentials: 'same-origin',
   });
+  if (res.status === 204) return { status: 204, body: undefined };
+  return { status: res.status, body: await res.json().catch(() => ({})) };
+};
+
+let transport: Transport = fetchTransport;
+let serverless = false;
+
+/** Answer API calls in the page instead of over HTTP. Call before the app starts. */
+export function useLocalTransport(local: Transport): void {
+  transport = local;
+  serverless = true;
+}
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await transport(method, path, body);
   if (res.status === 204) return undefined as T;
-  const json = (await res.json().catch(() => ({}))) as { error?: string; fields?: Record<string, string> };
-  if (!res.ok) throw new ApiError(res.status, json.error ?? `Request failed (${res.status})`, json.fields, json);
+  const json = (res.body ?? {}) as { error?: string; fields?: Record<string, string> };
+  if (res.status < 200 || res.status >= 300) {
+    throw new ApiError(res.status, json.error ?? `Request failed (${res.status})`, json.fields, json);
+  }
   return json as T;
 }
 
@@ -92,4 +121,11 @@ export const api = {
     call<ImportResult>('POST', `/api/import/${kind}`, skipInvalid ? { csv, skipInvalid } : { csv }),
 };
 
-export const importTemplateUrl = (kind: ImportKind) => `/api/import/${kind}/template`;
+/**
+ * Where the "Download the template" link points. With a server it's the server's download; with no
+ * server the same file is made here (the template never depends on the vault).
+ */
+export function importTemplateUrl(kind: ImportKind): string {
+  if (!serverless) return `/api/import/${kind}/template`;
+  return URL.createObjectURL(new Blob([`\uFEFF${buildTemplateCsv(kind)}`], { type: 'text/csv;charset=utf-8' }));
+}

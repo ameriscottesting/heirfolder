@@ -10,11 +10,12 @@
   "scripts": {
     "build": "tsc -p tsconfig.client.json",
     "start": "npm run build && tsx src/server/index.ts",
+    "build:local": "tsx scripts/build-local.ts",
     "build:exe": "npm run build && tsx scripts/build-exe.ts",
     "vault:demo": "tsx scripts/vault-demo.ts",
     "vault:new": "tsx scripts/vault-new.ts",
     "check:vaults": "tsx scripts/check-no-vaults.ts",
-    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.core.json && tsc -p tsconfig.client.json --noEmit && tsc -p tsconfig.tests.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.core.json && tsc -p tsconfig.local.json && tsc -p tsconfig.client.json --noEmit && tsc -p tsconfig.tests.json",
     "test": "npm run test:unit && npm run build && playwright test",
     "test:unit": "tsx --test --test-reporter=spec tests/unit/*.test.ts",
     "test:api": "npm run build && playwright test --project=api",
@@ -30,5 +31,8 @@
     "postject": "^1.0.0-alpha.6",
     "tsx": "^4.19.0",
     "typescript": "^5.7.0"
+  },
+  "dependencies": {
+    "@noble/hashes": "2.5.0"
   }
 }

@@ -1,10 +1,11 @@
 import { defineConfig, devices } from '@playwright/test';
-import { BASE_URL, FAKE_RATES_ORIGIN, FAKE_RATES_PORT, FAKE_RATES_URL, PORT, STORAGE_STATE, TEST_DATA_DIR, TEST_TODAY } from './tests/support/constants';
+import { BASE_URL, LOCAL_URL, FAKE_RATES_ORIGIN, FAKE_RATES_PORT, FAKE_RATES_URL, PORT, STORAGE_STATE, TEST_DATA_DIR, TEST_TODAY } from './tests/support/constants';
 
 /**
  * Test projects run in this order:
  *
  *   setup ─► baseline ─► api, chromium, firefox, webkit, mobile ─► global-state (teardown of baseline)
+ *   local (on its own)
  *
  * - setup:        signs in once per role and saves the session (storage state).
  * - baseline:     read-only checks of exact figures against the untouched seed data.
@@ -14,6 +15,8 @@ import { BASE_URL, FAKE_RATES_ORIGIN, FAKE_RATES_PORT, FAKE_RATES_URL, PORT, STO
  *                 last, serially, and restores everything it touches. It's wired up as the
  *                 "teardown" of baseline, which Playwright runs only after every project that
  *                 depends on baseline has finished.
+ * - local:        the serverless build (what the Android app runs) on a phone-sized Chromium,
+ *                 served as plain files with no API. Every test starts with empty storage.
  */
 
 const authed = (role: keyof typeof STORAGE_STATE) => STORAGE_STATE[role];
@@ -57,6 +60,12 @@ export default defineConfig({
       use: { ...devices['Pixel 7'], storageState: authed('family') },
     },
     {
+      // The serverless build: the API, encryption and vaults all run in the page.
+      name: 'local',
+      testDir: './tests/local',
+      use: { ...devices['Pixel 7'], baseURL: LOCAL_URL },
+    },
+    {
       name: 'global-state',
       testDir: './tests/e2e',
       testMatch: /global-state\.spec\.ts/,
@@ -65,6 +74,13 @@ export default defineConfig({
     },
   ],
   webServer: [
+    {
+      // The serverless build as plain files (rebuilt first, so it's never stale).
+      command: 'npm run build:local && npx tsx tests/support/local-server-cli.ts',
+      url: LOCAL_URL,
+      reuseExistingServer: !!process.env.PW_REUSE_SERVER,
+      timeout: 60_000,
+    },
     {
       // An offline fake of the exchange rate service, so no test touches the internet.
       command: 'npx tsx tests/support/fake-rates-cli.ts',

@@ -3,12 +3,24 @@
     "target": "ES2022",
     "module": "ES2022",
     "moduleResolution": "Bundler",
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
     "strict": true,
     "skipLibCheck": true,
     "types": [],
     "rootDir": "src",
     "outDir": "public/js"
   },
-  "include": ["src/client", "src/shared"]
+  "include": [
+    "src/client",
+    "src/shared"
+  ],
+  "exclude": [
+    "src/client/local.ts",
+    "src/client/local-setup.ts",
+    "src/client/idb-storage.ts"
+  ]
 }

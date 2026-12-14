@@ -5,7 +5,7 @@
 
 **An encrypted record of everything you own across the US, the UK and Colombia, with a plain-language guide for your family if something happens to you.**
 
-Kinfolio is also a showcase for a **Playwright + TypeScript test suite**: 402 unit tests, 156 API tests and cross-browser and mobile end-to-end tests, run in GitHub Actions on every push. The latest HTML report is published to GitHub Pages.
+Kinfolio is also a showcase for a **Playwright + TypeScript test suite**: 425 unit tests, 156 API tests and cross-browser and mobile end-to-end tests, including the serverless build the Android app will run, run in GitHub Actions on every push. The latest HTML report is published to GitHub Pages.
 
 > Every name, number and institution in this repository is fictional demo data.
 
@@ -42,7 +42,7 @@ See **[docs/TEST-STRATEGY.md](docs/TEST-STRATEGY.md)** for the full strategy. Hi
 - **CI:** type-check, unit tests and a secret scan, then Chromium, Firefox and WebKit in parallel jobs. Reports are merged into one HTML report and published to GitHub Pages, with traces, screenshots and video on failure.
 
 ```bash
-npm run test:unit      # 402 unit tests, about 2 seconds
+npm run test:unit      # 425 unit tests, about 2 seconds
 npm run test:api       # API tests
 npm run test:e2e       # Chromium end-to-end tests
 npm run test:smoke     # @smoke-tagged tests only
@@ -163,9 +163,9 @@ The vault is encrypted with **AES-256-GCM** using a random data key. That key is
 
 ```
 src/shared/    types, money maths, net-worth summary, validation (used by server and browser)
-src/core/      the API's rules, the vault format, profiles, demo data: no Node or server needed
+src/core/      the API's rules, the vault format, profiles, demo data, Web Crypto engine: no Node needed
 src/server/    the desktop app: localhost web server, data folder on disk, Node's crypto
-src/client/    the web app: plain TypeScript, no framework, no runtime dependencies
+src/client/    the web app: plain TypeScript, no framework; local*.ts runs it with no server
 scripts/       create a demo vault or your real one
 tests/         unit, api, e2e, page objects, fixtures, factories
 docs/          data model and test strategy
@@ -173,7 +173,9 @@ docs/          data model and test strategy
 
 Everything the API does (who may do what, validation, every change to the vault, the encrypted file format) lives in `src/core`, which takes plain request objects and has no Node imports (a separate type-check enforces that). The desktop server in `src/server` is a thin layer that adds HTTP, cookies and files on disk. That split is what will let an Android build run the same core with no server.
 
-The app has **no runtime dependencies**. It uses only Node's built-in modules, which keeps the attack surface small for something holding financial data.
+The desktop app has **no runtime dependencies**. It uses only Node's built-in modules, which keeps the attack surface small for something holding financial data.
+
+The **serverless build** (`npm run build:local`, written to `dist/local/`) is the same app with the API, encryption and vaults running in the page, which is how the Android app will work. Vaults are kept in the browser's IndexedDB, encrypted exactly as on the desktop. Web Crypto provides AES-256-GCM. It has no scrypt, so that one function comes from [`@noble/hashes`](https://github.com/paulmillr/noble-hashes), an audited library with no dependencies of its own and the build's only one. Unit tests prove a vault made by either engine opens in the other, against fixed vault files and the RFC 7914 test vectors.
 
 ## Disclaimer
 

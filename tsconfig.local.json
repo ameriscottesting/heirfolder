@@ -1,0 +1,14 @@
+{
+  "//": "Type-checks the serverless build (src/client/local.ts and the core it pulls in). esbuild bundles it; tsc only checks.",
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ES2022",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "strict": true,
+    "skipLibCheck": true,
+    "types": [],
+    "noEmit": true
+  },
+  "include": ["src/client", "src/core", "src/shared"]
+}

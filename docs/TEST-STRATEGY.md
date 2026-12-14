@@ -6,9 +6,10 @@ The goal is to be confident that **the numbers are right, the data stays private
 
 | Layer | Tool | What it proves | Count | Speed |
 |---|---|---|---|---|
-| Unit | `node:test` via `tsx` | Money maths, rounding, currency conversion, net-worth rules, date boundaries, encryption, validation, profiles, the no-vault check, CSV parsing and import rules, the getting-started checklist, profile rename and delete, partial imports and guide-step import, the .exe launcher and how it serves files, the API core run with no server and in-memory storage, saves that overlap | 402 | < 1 s |
+| Unit | `node:test` via `tsx` | Money maths, rounding, currency conversion, net-worth rules, date boundaries, encryption, validation, profiles, the no-vault check, CSV parsing and import rules, the getting-started checklist, profile rename and delete, partial imports and guide-step import, the .exe launcher and how it serves files, the API core run with no server and in-memory storage, saves that overlap, Node and Web Crypto engines agreeing (RFC 7914 vectors, fixed vault files made by each, vaults moving between them, cut-down tags refused) | 425 | < 1 s |
 | API | Playwright `request` | Auth, profiles, role permissions, every validation rule, referential integrity, security headers, malformed input, spreadsheet import, renaming and deleting profiles, importing only the ready rows | 156 | seconds |
 | Packaged app | Playwright, against the real executable | The single-file Windows app starts with an empty data folder, serves its embedded page, creates the first profile and keeps the vault next to the .exe | 4, on Windows in CI | ~1 min with the build |
+| Serverless build | Playwright + the same page objects, Pixel 7 | The build the Android app will run, served as plain files with no API: first launch, data kept after a restart, only encrypted data in storage, family is read only, validation, CSV template and import, no request leaves the device | 9 | ~10 s |
 | End to end | Playwright + page objects | Real user journeys in real browsers, as owner and as family, on desktop and mobile | 78 per desktop browser, 12 on mobile, plus 15 setup/baseline/settings tests | ~30 s for the Chromium run |
 
 The pyramid is deliberate. Exact arithmetic (for example, "COP 650,000,000 at 4,000 is exactly $162,500.00") is tested where it's cheap and precise, in unit tests. The UI tests check that journeys work and that the right numbers reach the screen. They don't re-test every rounding rule through a browser.
@@ -105,6 +106,7 @@ npm run test:unit                # unit tests only
 npm run test:api                 # API tests only
 npm run test:e2e                 # Chromium journeys
 npm run test:smoke               # tests tagged @smoke
+npx playwright test --project=local  # the serverless build (Android engine)
 npm test                         # everything, every browser
 npx playwright test --ui         # interactive mode
 npm run report                   # open the last HTML report

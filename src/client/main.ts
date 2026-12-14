@@ -30,7 +30,15 @@ function go(hash: string, flash = ''): void {
   else location.hash = hash;
 }
 
+/**
+ * Bumped by every render and by the launch screen. Rendering waits on the API, so if you move on
+ * before one finishes (say, tapping a link while the overview is still loading, or locking), the
+ * older render must not paint over the newer screen when its data finally arrives.
+ */
+let renderCount = 0;
+
 function renderLogin(notice = ''): void {
+  renderCount++;
   void renderLaunch(app, (signedIn) => {
     session = signedIn;
     go(signedIn.role === 'owner' ? '#/overview' : '#/guide');
@@ -98,11 +106,15 @@ function layout(ctx: Ctx, content: Node): Node {
   );
 }
 
+
 async function render(): Promise<void> {
+  const thisRender = ++renderCount;
+  const stale = () => thisRender !== renderCount;
   if (!session) {
     try {
       session = await api.session();
     } catch {
+      if (stale()) return;
       return renderLogin();
     }
   }
@@ -113,10 +125,12 @@ async function render(): Promise<void> {
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) {
       session = null;
+      if (stale()) return;
       return renderLogin();
     }
     throw err;
   }
+  if (stale()) return;
   const ctx: Ctx = { session, vault, summary, isOwner: session.role === 'owner', go, signedOut };
   const parts = location.hash.split('?')[0].replace(/^#\/?/, '').split('/').filter(Boolean);
   const [section = session.role === 'owner' ? 'overview' : 'guide', id, action] = parts;
