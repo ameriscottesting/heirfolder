@@ -159,8 +159,10 @@ describe('previewImport: reading a row', () => {
     { name: 'name too long', change: { name: 'x'.repeat(121) }, column: 'Name', message: /120 characters/ },
     { name: 'blank type', change: { category: '' }, column: 'Type', message: /^Type is required$/ },
     { name: 'unknown type', change: { category: 'Yacht' }, column: 'Type', message: /"Yacht" isn't a type Kinfolio knows/ },
-    { name: 'unsupported country', change: { country: 'France' }, column: 'Country', message: /Use US, UK or CO/ },
-    { name: 'unsupported currency', change: { currency: 'EUR' }, column: 'Currency', message: /Use USD, GBP or COP/ },
+    { name: 'unknown country', change: { country: 'Narnia' }, column: 'Country', message: /"Narnia" isn't a country Kinfolio recognises/ },
+    { name: 'unknown currency', change: { currency: 'XYZ' }, column: 'Currency', message: /"XYZ" isn't a currency code/ },
+    { name: 'currency written as a name', change: { currency: 'Euro' }, column: 'Currency', message: /3-letter code/ },
+    { name: 'decimals in a currency without them', change: { country: 'JP', value: '1,500.50' }, column: 'Value', message: /whole amount.*Japanese Yen has no decimals/ },
     { name: 'blank value', change: { value: '' }, column: 'Value', message: /^Value is required$/ },
     { name: 'value with a minus sign', change: { value: '-250' }, column: 'Value', message: /positive amount owed/ },
     { name: 'value in accounting brackets', change: { value: '(250.00)' }, column: 'Value', message: /positive amount owed/ },
@@ -191,8 +193,33 @@ describe('previewImport: reading a row', () => {
     });
   }
 
+  const anywhere: [ImportRowValues, string, string, number][] = [
+    [{ country: 'France' }, 'FR', 'EUR', 1_234_56],
+    [{ country: 'fr', currency: 'eur' }, 'FR', 'EUR', 1_234_56],
+    [{ country: 'Japan', value: '120,000' }, 'JP', 'JPY', 120_000],
+    [{ country: 'Kuwait', value: '1,234.567' }, 'KW', 'KWD', 1_234_567],
+    [{ country: 'GB' }, 'UK', 'GBP', 1_234_56],
+    [{ country: 'England' }, 'UK', 'GBP', 1_234_56],
+    [{ country: 'Trinidad and Tobago' }, 'TT', 'TTD', 1_234_56],
+    [{ country: 'Côte d’Ivoire' }, 'CI', 'XOF', 1_235],
+    [{ country: 'Spain', currency: 'USD' }, 'ES', 'USD', 1_234_56],
+  ];
+  for (const [change, country, currency, valueMinor] of anywhere) {
+    test(`reads ${JSON.stringify(change)} as ${country} in ${currency}`, () => {
+      const row = onlyRow(buildImportRow({ value: '1,234.56', ...change }));
+      if (currency === 'XOF') {
+        // West African CFA francs have no decimals, so 1,234.56 is refused; a whole amount is fine.
+        assert.match(row.errors[0]?.message ?? '', /whole amount/);
+        return;
+      }
+      assert.deepEqual(row.errors, []);
+      const item = row.item as unknown as Record<string, unknown>;
+      assert.deepEqual([item.country, item.currency, item.valueMinor], [country, currency, valueMinor]);
+    });
+  }
+
   test('reports every problem in a row at once, in column order', () => {
-    const row = onlyRow(buildImportRow({ name: '', country: 'FR', value: '-1', status: 'gone' }));
+    const row = onlyRow(buildImportRow({ name: '', country: 'Narnia', value: '-1', status: 'gone' }));
     assert.deepEqual(row.errors.map((e) => e.column), ['Name', 'Country', 'Value', 'Status']);
   });
 
@@ -306,7 +333,7 @@ describe('previewImport: files saved by spreadsheet apps', () => {
       '2 Good row': [],
       '3 ': ['Name'],
       '4 Boat': ['Type'],
-      '5 Paris flat': ['Country', 'Currency'],
+      '5 Atlantis villa': ['Country', 'Currency'],
       '6 Overdraft': ['Value'],
       '7 Excel date': ['Value checked on'],
       '8 Future': ['Value checked on'],
@@ -399,7 +426,7 @@ describe('contacts', () => {
     { name: 'name too long', change: { name: 'x'.repeat(121) }, column: 'Name', message: /120 characters/ },
     { name: 'blank role', change: { role: '' }, column: 'Role', message: /^Role is required$/ },
     { name: 'unknown role', change: { role: 'Butler' }, column: 'Role', message: /"Butler" isn't a role Kinfolio knows/ },
-    { name: 'unsupported country', change: { country: 'Spain' }, column: 'Country', message: /Use US, UK or CO/ },
+    { name: 'unknown country', change: { country: 'Atlantis' }, column: 'Country', message: /isn't a country Kinfolio recognises/ },
     { name: 'neither phone nor email', change: { phone: '', email: '' }, column: 'Phone', message: /phone number or email/ },
     { name: 'invalid email', change: { email: 'lucia@' }, column: 'Email', message: /valid email/ },
     { name: 'a name already in Kinfolio', change: { name: 'PRIYA SHAH' }, column: 'Name', message: /"PRIYA SHAH" is already in Kinfolio.*same contact/ },
@@ -503,7 +530,7 @@ describe('importing only the rows that are ready', () => {
   });
 
   test('skipInvalid still needs at least one ready row, and a readable file', () => {
-    const allBad = previewRows([buildImportRow({ value: '-1' }), buildImportRow({ country: 'FR' })]);
+    const allBad = previewRows([buildImportRow({ value: '-1' }), buildImportRow({ country: 'Narnia' })]);
     assert.throws(() => planImport(allBad, () => 'id', { skipInvalid: true }), /ready rows/);
     const notKinfolio = previewImport('assets', 'Date,Amount\n2026-01-01,3\n', EMPTY, TODAY);
     assert.throws(() => planImport(notKinfolio, () => 'id', { skipInvalid: true }), /ready rows/);

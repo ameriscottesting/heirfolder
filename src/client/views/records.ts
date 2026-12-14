@@ -2,14 +2,13 @@ import { api, ApiError } from '../api.js';
 import { buildForm, emptyState, h, showErrors } from '../dom.js';
 import {
   CONTACT_ROLES,
-  COUNTRIES,
   DOCUMENT_TYPES,
   type ContactInput,
   type Country,
   type DocumentInput,
 } from '../../shared/types.js';
 import type { Ctx } from '../main.js';
-import { contactCard, countryLabel, deleteControl, humanise, linkButton, notFound, pageHeader } from './common.js';
+import { COUNTRY_OPTIONS, contactCard, countriesUsed, countryLabel, deleteControl, humanise, linkButton, notFound, pageHeader } from './common.js';
 
 const text = (data: FormData, key: string) => String(data.get(key) ?? '').trim();
 
@@ -32,7 +31,7 @@ export function renderContacts(ctx: Ctx): HTMLElement {
           linkButton('#/contacts/import', 'Import from spreadsheet'))
         : emptyState('contacts-empty', 'No contacts yet', `${vault.settings.ownerName} has not added any contacts here yet.`)
       : null,
-    COUNTRIES.map((country) => {
+    countriesUsed(vault.contacts).map((country) => {
       const list = vault.contacts.filter((c) => c.country === country);
       if (!list.length) return null;
       return h('div', { className: 'group' },
@@ -62,7 +61,7 @@ export function renderContactForm(ctx: Ctx, id?: string): HTMLElement {
     { name: 'name', label: 'Name', required: true },
     { name: 'role', label: 'Role', type: 'select', options: CONTACT_ROLES.map((r) => ({ value: r, label: humanise(r) })) },
     { name: 'organisation', label: 'Organisation' },
-    { name: 'country', label: 'Country', type: 'select', options: COUNTRIES.map((c) => ({ value: c, label: countryLabel(c) })) },
+    { name: 'country', label: 'Country', type: 'select', options: COUNTRY_OPTIONS },
     { name: 'phone', label: 'Phone', type: 'tel', hint: 'Include the country code, e.g. +44 or +57.', info: 'Your family may be calling from another country, so the number has to work from abroad. Phone numbers become tap-to-call links in the guide.' },
     { name: 'email', label: 'Email', type: 'email' },
     { name: 'languages', label: 'Languages spoken' },
@@ -140,7 +139,7 @@ export function renderDocumentForm(ctx: Ctx, id?: string): HTMLElement {
   const form = buildForm('document-form', [
     { name: 'title', label: 'Title', required: true },
     { name: 'type', label: 'Type', type: 'select', options: DOCUMENT_TYPES.map((t) => ({ value: t, label: humanise(t) })) },
-    { name: 'country', label: 'Country', type: 'select', options: COUNTRIES.map((c) => ({ value: c, label: countryLabel(c) })) },
+    { name: 'country', label: 'Country', type: 'select', options: COUNTRY_OPTIONS },
     { name: 'location', label: 'Where the original is kept', type: 'textarea', required: true, hint: 'e.g. "Fireproof box, home office" or "Held by the solicitor".' },
     { name: 'needsApostille', label: 'Needs an apostille or certified translation to be used abroad', type: 'checkbox', info: 'An apostille is a certificate that lets an official document from one country be accepted in another, e.g. a UK death certificate used in Colombia. Getting one can take weeks, so the guide warns your family early.' },
     { name: 'notes', label: 'Notes', type: 'textarea' },

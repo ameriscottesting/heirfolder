@@ -1,26 +1,44 @@
 import { h } from '../dom.js';
 import { ApiError } from '../api.js';
-import { applyShare, convertMinor, formatMoney } from '../../shared/money.js';
-import { COUNTRY_NAMES, type Asset, type Contact, type VaultData } from '../../shared/types.js';
+import { applyShare, convertMinor, formatMoney, MissingRateError } from '../../shared/money.js';
+import type { Asset, Contact, Country, VaultData } from '../../shared/types.js';
+import { COUNTRY_LIST, CURRENCY_LIST, countryFlag, countryName } from '../../shared/world.js';
 import type { Ctx } from '../main.js';
 
-export const FLAG: Record<string, string> = { US: '🇺🇸', UK: '🇬🇧', CO: '🇨🇴' };
-
-export function countryLabel(code: keyof typeof COUNTRY_NAMES): string {
-  return `${FLAG[code]} ${COUNTRY_NAMES[code]}`;
+export function countryLabel(code: Country): string {
+  return `${countryFlag(code)} ${countryName(code)}`.trim();
 }
+
+/** The countries these records are in, A to Z by name. */
+export function countriesUsed(records: readonly { country: Country }[]): Country[] {
+  return [...new Set(records.map((r) => r.country))].sort((a, b) => countryName(a).localeCompare(countryName(b), 'en'));
+}
+
+/** Options for a country picker: every country, A to Z. */
+export const COUNTRY_OPTIONS = COUNTRY_LIST.map((c) => ({ value: c.code, label: countryLabel(c.code) }));
+
+/** Options for a currency picker: every currency, by code. */
+export const CURRENCY_OPTIONS = [...CURRENCY_LIST]
+  .sort((a, b) => a.code.localeCompare(b.code))
+  .map((c) => ({ value: c.code, label: `${c.code} · ${c.name}` }));
 
 export function humanise(value: string): string {
   const s = value.replace(/_/g, ' ');
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-/** Your share of an item, converted to the reporting currency. */
-export function shareInReporting(asset: Asset, vault: VaultData): number {
-  return convertMinor(applyShare(asset.valueMinor, asset.ownershipPercent), asset.currency, vault.settings.reportingCurrency, vault.rates);
+/** Your share of an item, converted to the reporting currency, or null when its currency has no rate yet. */
+export function shareInReporting(asset: Asset, vault: VaultData): number | null {
+  try {
+    return convertMinor(applyShare(asset.valueMinor, asset.ownershipPercent), asset.currency, vault.settings.reportingCurrency, vault.rates);
+  } catch (err) {
+    if (err instanceof MissingRateError) return null;
+    throw err;
+  }
 }
 
-export function reportingMoney(amountMinor: number, vault: VaultData): string {
+export function reportingMoney(amountMinor: number | null, vault: VaultData): string {
+  if (amountMinor === null) return 'No exchange rate';
   return formatMoney(amountMinor, vault.settings.reportingCurrency);
 }
 

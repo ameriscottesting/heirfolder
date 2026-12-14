@@ -1,12 +1,11 @@
 import { api, ApiError } from '../api.js';
 import { buildForm, emptyState, h, showErrors, type FieldSpec } from '../dom.js';
 import { formatMoney, minorToInput, parseAmount } from '../../shared/money.js';
+import { localCurrency, minorDigits } from '../../shared/world.js';
 import { isLiability } from '../../shared/summary.js';
 import {
   ASSET_CATEGORIES,
   CATEGORY_LABELS,
-  COUNTRIES,
-  CURRENCIES,
   OWNERSHIP_TYPES,
   type Asset,
   type AssetCategory,
@@ -16,6 +15,9 @@ import {
 import type { Ctx } from '../main.js';
 import {
   contactCard,
+  COUNTRY_OPTIONS,
+  CURRENCY_OPTIONS,
+  countriesUsed,
   countryLabel,
   deleteControl,
   humanise,
@@ -62,7 +64,7 @@ export function renderAssetList(ctx: Ctx): HTMLElement {
           h('td', { 'data-label': 'Institution' }, a.institution),
           h('td', { className: 'num', 'data-label': 'Value' }, formatMoney(a.valueMinor, a.currency)),
           h('td', { className: `num ${isLiability(a.category) ? 'debt-text' : ''}`, 'data-label': `Your share (${vault.settings.reportingCurrency})` },
-            `${isLiability(a.category) ? '−' : ''}${reportingMoney(shareInReporting(a, vault), vault)}`),
+            `${isLiability(a.category) && shareInReporting(a, vault) !== null ? '−' : ''}${reportingMoney(shareInReporting(a, vault), vault)}`),
         ),
       ),
     );
@@ -104,7 +106,7 @@ export function renderAssetList(ctx: Ctx): HTMLElement {
     h('div', { className: 'filters' },
       h('label', { className: 'filter' }, 'Search',
         h('input', { type: 'search', placeholder: 'Name or institution', oninput: (e: Event) => { state.search = (e.target as HTMLInputElement).value; draw(); } })),
-      select('Country', 'country', COUNTRIES.map((c) => ({ value: c, label: countryLabel(c) }))),
+      select('Country', 'country', countriesUsed(vault.assets).map((c) => ({ value: c, label: countryLabel(c) }))),
       select('Type', 'category', ASSET_CATEGORIES.map((c) => ({ value: c, label: CATEGORY_LABELS[c] }))),
       h('label', { className: 'filter checkbox' },
         h('input', { type: 'checkbox', onchange: (e: Event) => { state.showClosed = (e.target as HTMLInputElement).checked; draw(); } }),
@@ -207,19 +209,19 @@ export function renderAssetForm(ctx: Ctx, id?: string): HTMLElement {
   if (id && !existing) return notFound(ctx, 'Item', '#/assets');
 
   const defaults: Partial<Asset> = {
-    category: 'bank_account', country: 'US', currency: 'USD', ownership: 'sole', ownershipPercent: 100,
+    category: 'bank_account', country: 'US', currency: vault.settings.reportingCurrency, ownership: 'sole', ownershipPercent: 100,
     valuedOn: today, lastReviewedOn: today, status: 'active', contactIds: [], documentIds: [],
   };
   const values: Record<string, unknown> = { ...defaults, ...existing };
-  values.value = existing ? minorToInput(existing.valueMinor) : '';
+  values.value = existing ? minorToInput(existing.valueMinor, existing.currency) : '';
   values.securedAgainstId = existing?.securedAgainstId ?? '';
 
   const fields: FieldSpec[] = [
     { name: 'name', label: 'Name', required: true, hint: 'Something your family will recognise, e.g. "Medellín apartment".' },
     { name: 'category', label: 'Type', type: 'select', required: true, options: ASSET_CATEGORIES.map((c) => ({ value: c, label: CATEGORY_LABELS[c] })) },
-    { name: 'country', label: 'Country', type: 'select', required: true, options: COUNTRIES.map((c) => ({ value: c, label: countryLabel(c) })) },
+    { name: 'country', label: 'Country', type: 'select', required: true, options: COUNTRY_OPTIONS },
     { name: 'institution', label: 'Institution', hint: 'Bank, pension provider, insurer or registry.' },
-    { name: 'currency', label: 'Currency', type: 'select', required: true, options: CURRENCIES.map((c) => ({ value: c, label: c })) },
+    { name: 'currency', label: 'Currency', type: 'select', required: true, options: CURRENCY_OPTIONS },
     { name: 'value', label: 'Current value', required: true, hint: 'For debts, the amount still owed. For life insurance, the death benefit. e.g. 250,000.00' },
     { name: 'valuedOn', label: 'Value checked on', type: 'date', required: true, info: 'The date of the statement or valuation the amount comes from, so your family knows how current it is.' },
     { name: 'ownership', label: 'Ownership', type: 'select', info: 'Joint, trust and company items count toward your net worth at your share only.', options: OWNERSHIP_TYPES.map((o) => ({ value: o, label: humanise(o) })) },
@@ -243,9 +245,14 @@ export function renderAssetForm(ctx: Ctx, id?: string): HTMLElement {
   ];
 
   const form = buildForm('asset-form', fields, values, existing ? 'Save changes' : 'Add item', async (data, el) => {
-    const valueMinor = parseAmount(String(data.get('value') ?? ''));
+    const currency = String(data.get('currency'));
+    const valueMinor = parseAmount(String(data.get('value') ?? ''), currency);
     if (valueMinor === null) {
-      return showErrors(el, 'Some fields need attention', { value: 'Enter an amount like 1,234.56' });
+      const digits = minorDigits(currency);
+      return showErrors(el, 'Some fields need attention', {
+        value: digits === 0 ? `Enter a whole amount like 120,000 (${currency} has no decimals)`
+          : digits === 2 ? 'Enter an amount like 1,234.56' : `Enter an amount like 1,234.${'5'.repeat(digits)}`,
+      });
     }
     const ownership = String(data.get('ownership')) as Asset['ownership'];
     const category = String(data.get('category')) as AssetCategory;
@@ -283,10 +290,9 @@ export function renderAssetForm(ctx: Ctx, id?: string): HTMLElement {
   }, [linkButton(existing ? `#/assets/${existing.id}` : '#/assets', 'Cancel')]);
 
   // Pick the local currency when the country changes, as most items are held in it.
-  const LOCAL_CURRENCY: Record<Country, string> = { US: 'USD', UK: 'GBP', CO: 'COP' };
   form.querySelector<HTMLSelectElement>('[name="country"]')!.addEventListener('change', (e) => {
-    const country = (e.target as HTMLSelectElement).value as Country;
-    form.querySelector<HTMLSelectElement>('[name="currency"]')!.value = LOCAL_CURRENCY[country];
+    const local = localCurrency((e.target as HTMLSelectElement).value as Country);
+    if (local) form.querySelector<HTMLSelectElement>('[name="currency"]')!.value = local;
   });
 
   return h('section', {},

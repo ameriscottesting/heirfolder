@@ -6,17 +6,17 @@
  * behind each field.
  */
 
-export const CURRENCIES = ['USD', 'GBP', 'COP'] as const;
-export type Currency = (typeof CURRENCIES)[number];
+/**
+ * An ISO 4217 currency code, e.g. "USD", "EUR", "JPY". Kinfolio accepts every current currency;
+ * see world.ts for the list, names and decimal places.
+ */
+export type Currency = string;
 
-export const COUNTRIES = ['US', 'UK', 'CO'] as const;
-export type Country = (typeof COUNTRIES)[number];
-
-export const COUNTRY_NAMES: Record<Country, string> = {
-  US: 'United States',
-  UK: 'United Kingdom',
-  CO: 'Colombia',
-};
+/**
+ * An ISO 3166-1 alpha-2 country code, e.g. "US", "CO", "FR". The United Kingdom is "UK".
+ * See world.ts for the list and names.
+ */
+export type Country = string;
 
 /** What kind of thing an item is. Liabilities reduce net worth. */
 export const ASSET_CATEGORIES = [
@@ -66,7 +66,7 @@ export interface Asset {
   /** Bank, pension provider, insurer, land registry, etc. */
   institution: string;
   currency: Currency;
-  /** Current value in minor units (cents/pence/centavos). Liabilities are stored as positive amounts owed. */
+  /** Current value in ISO 4217 minor units (cents, pence, centavos; whole yen; fils for KWD). Liabilities are stored as positive amounts owed. */
   valueMinor: number;
   /** When the value above was last checked (YYYY-MM-DD). */
   valuedOn: string;
@@ -160,6 +160,8 @@ export interface GuideStep {
 /**
  * How many units of each currency one US dollar buys, stored as decimal strings
  * to avoid floating-point drift (e.g. GBP "0.79", COP "4012.50"). USD is always "1".
+ * Only the currencies you use need a rate; an item in a currency with no rate is
+ * left out of totals and listed in NetWorthSummary.unconverted until you add one.
  */
 export interface ExchangeRates {
   asOf: string;
@@ -211,6 +213,10 @@ export interface NetWorthSummary {
   needsReview: string[];
   ratesStale: boolean;
   ratesAsOf: string;
+  /** Currencies used by active items (or for totals) that have no exchange rate yet. */
+  missingRates: Currency[];
+  /** Ids of active items left out of every total because their currency has no rate. */
+  unconverted: string[];
 }
 
 /**

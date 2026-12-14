@@ -5,8 +5,6 @@ import {
   ASSET_CATEGORIES,
   CATEGORY_LABELS,
   CONTACT_ROLES,
-  COUNTRIES,
-  CURRENCIES,
   DOCUMENT_TYPES,
   OWNERSHIP_TYPES,
   type Asset,
@@ -25,6 +23,7 @@ import {
   type OwnershipType,
 } from './types.js';
 import { validateAsset, validateContact, validateDocument, validateGuideStep } from './validation.js';
+import { COUNTRY_LIST, currencyInfo, isCurrencyCode, localCurrency, minorDigits } from './world.js';
 
 export { CsvError, parseCsv, toCsv } from './csv.js';
 
@@ -133,16 +132,35 @@ const DOCUMENT_TYPE_LOOKUP = lookup(DOCUMENT_TYPES, humanise, {
   passport: 'identity', id: 'identity', 'lasting power of attorney': 'power_of_attorney', poa: 'power_of_attorney',
   testamento: 'will', 'tax return': 'tax_return',
 });
-const COUNTRY_LOOKUP = new Map<string, Country>([
-  ['us', 'US'], ['usa', 'US'], ['united states', 'US'], ['united states of america', 'US'],
-  ['uk', 'UK'], ['gb', 'UK'], ['united kingdom', 'UK'], ['great britain', 'UK'],
-  ['co', 'CO'], ['colombia', 'CO'],
-]);
-const LOCAL_CURRENCY: Record<Country, Currency> = { US: 'USD', UK: 'GBP', CO: 'COP' };
+/** Country codes, English names, and the other spellings people commonly type. */
+const COUNTRY_LOOKUP = (() => {
+  const map = new Map<string, Country>();
+  for (const { code, name } of COUNTRY_LIST) {
+    map.set(lookupKey(code), code);
+    map.set(lookupKey(name), code);
+    if (name.includes('&')) map.set(lookupKey(name.replace(/&/g, 'and')), code);
+    if (name.startsWith('St. ')) map.set(lookupKey(`Saint ${name.slice(4)}`), code);
+  }
+  const extra: Record<string, Country> = {
+    usa: 'US', 'united states of america': 'US', america: 'US',
+    gb: 'UK', gbr: 'UK', 'great britain': 'UK', britain: 'UK', england: 'UK', scotland: 'UK', wales: 'UK', 'northern ireland': 'UK',
+    col: 'CO', mexico: 'MX', 'méxico': 'MX', españa: 'ES', espana: 'ES', deutschland: 'DE', brasil: 'BR', turkey: 'TR',
+    'czech republic': 'CZ', holland: 'NL', 'the netherlands': 'NL', 'south korea': 'KR', korea: 'KR', 'ivory coast': 'CI',
+    "cote d'ivoire": 'CI', "côte d'ivoire": 'CI', 'cape verde': 'CV', 'cabo verde': 'CV', burma: 'MM', swaziland: 'SZ',
+    'east timor': 'TL', 'vatican': 'VA', 'holy see': 'VA', 'uae': 'AE', 'russian federation': 'RU', 'viet nam': 'VN',
+    'drc': 'CD', 'democratic republic of the congo': 'CD', 'republic of the congo': 'CG', 'macau': 'MO',
+  };
+  for (const [spelling, code] of Object.entries(extra)) map.set(lookupKey(spelling), code);
+  return map;
+})();
 
 function readCountry(raw: string, errors: Errors): Country | undefined {
   const country = COUNTRY_LOOKUP.get(lookupKey(raw));
-  if (!country) errors.country = raw ? `"${raw}" isn't supported. Use US, UK or CO.` : 'Country is required';
+  if (!country) {
+    errors.country = raw
+      ? `"${raw}" isn't a country Kinfolio recognises. Use its 2-letter code (e.g. FR) or English name (e.g. France).`
+      : 'Country is required';
+  }
   return country;
 }
 
@@ -197,9 +215,9 @@ function mergeValidation(errors: Errors, validation: Record<string, string>, col
 const ASSET_COLUMNS: readonly ImportColumn[] = [
   { key: 'name', header: 'Name', required: true, help: 'Something your family will recognise. Must be unique.' },
   { key: 'category', header: 'Type', required: true, aliases: ['category'], help: `One of: ${ASSET_CATEGORIES.map((c) => CATEGORY_LABELS[c]).join(', ')}.` },
-  { key: 'country', header: 'Country', required: true, help: 'US, UK or CO (or United States, United Kingdom, Colombia).' },
-  { key: 'currency', header: 'Currency', required: false, help: "USD, GBP or COP. Leave blank for the country's own currency." },
-  { key: 'value', header: 'Value', required: true, aliases: ['amount', 'current value'], help: 'e.g. 1,234.56. For debts, the amount still owed (no minus sign).' },
+  { key: 'country', header: 'Country', required: true, help: 'A 2-letter code (US, UK, FR) or the English name (United States, France).' },
+  { key: 'currency', header: 'Currency', required: false, help: "A 3-letter code such as USD, EUR or JPY. Leave blank for the country's own currency." },
+  { key: 'value', header: 'Value', required: true, aliases: ['amount', 'current value'], help: 'e.g. 1,234.56 (no decimals for currencies like JPY). For debts, the amount still owed (no minus sign).' },
   { key: 'valuedOn', header: 'Value checked on', required: false, aliases: ['valued on', 'value date'], help: 'YYYY-MM-DD. Blank means today.' },
   { key: 'institution', header: 'Institution', required: false, help: 'Bank, pension provider, insurer or registry.' },
   { key: 'ownership', header: 'Ownership', required: false, help: 'Sole, Joint, Trust or Company. Blank means Sole.' },
@@ -226,17 +244,22 @@ function readAsset(values: Values, today: string, vault: ImportVault): { item: A
 
   const currencyRaw = get('currency').toUpperCase();
   let currency: Currency | undefined;
-  if (currencyRaw === '') currency = country ? LOCAL_CURRENCY[country] : undefined;
-  else if ((CURRENCIES as readonly string[]).includes(currencyRaw)) currency = currencyRaw as Currency;
-  else errors.currency = `"${get('currency')}" isn't supported. Use USD, GBP or COP.`;
+  if (currencyRaw === '') {
+    currency = country ? localCurrency(country) : undefined;
+    if (country && !currency) errors.currency = 'Currency is required for this country';
+  } else if (isCurrencyCode(currencyRaw)) currency = currencyRaw;
+  else errors.currency = `"${get('currency')}" isn't a currency code Kinfolio recognises. Use a 3-letter code such as USD, EUR or JPY.`;
 
   const valueRaw = get('value');
-  const valueMinor = valueRaw === '' ? null : parseAmount(valueRaw);
+  const valueMinor = valueRaw === '' ? null : parseAmount(valueRaw, currency ?? 'USD');
   if (valueRaw === '') errors.value = 'Value is required';
   else if (valueMinor === null) {
+    const digits = minorDigits(currency ?? 'USD');
     errors.value = /^\(.*\)$|^-|^-?\D*-/.test(valueRaw)
       ? 'Enter debts as a positive amount owed, without a minus sign'
-      : 'Enter an amount like 1,234.56';
+      : digits === 0
+        ? `Enter a whole amount like 120,000 (${currencyInfo(currency!)?.name ?? currency} has no decimals)`
+        : digits === 2 ? 'Enter an amount like 1,234.56' : `Enter an amount like 1,234.${'5'.repeat(digits)}`;
   }
 
   const ownershipRaw = get('ownership').toLowerCase();
@@ -304,7 +327,7 @@ const CONTACT_COLUMNS: readonly ImportColumn[] = [
   { key: 'name', header: 'Name', required: true, help: 'The person or office. Must be unique, so items can name it.' },
   { key: 'role', header: 'Role', required: true, help: `One of: ${CONTACT_ROLES.map(humanise).join(', ')}. "Solicitor" and "Notary" count as Lawyer.` },
   { key: 'organisation', header: 'Organisation', required: false, aliases: ['organization', 'company', 'firm'], help: 'Firm, bank or office.' },
-  { key: 'country', header: 'Country', required: true, help: 'US, UK or CO.' },
+  { key: 'country', header: 'Country', required: true, help: 'A 2-letter code (US, UK, FR) or the English name.' },
   { key: 'phone', header: 'Phone', required: false, aliases: ['telephone', 'phone number'], help: 'With the country code, e.g. +44 or +57. A phone number or an email is needed.' },
   { key: 'email', header: 'Email', required: false, aliases: ['email address', 'e-mail'], help: 'A phone number or an email is needed.' },
   { key: 'languages', header: 'Languages', required: false, aliases: ['languages spoken'], help: 'e.g. Spanish, English.' },
@@ -336,7 +359,7 @@ function readContact(values: Values): { item: ContactInput; errors: Errors } {
 const DOCUMENT_COLUMNS: readonly ImportColumn[] = [
   { key: 'title', header: 'Title', required: true, aliases: ['name'], help: 'e.g. "Will (England)". Must be unique, so items can name it.' },
   { key: 'type', header: 'Type', required: true, help: `One of: ${DOCUMENT_TYPES.map(humanise).join(', ')}. "Passport" counts as Identity.` },
-  { key: 'country', header: 'Country', required: true, help: 'US, UK or CO: the country that issued it.' },
+  { key: 'country', header: 'Country', required: true, help: 'The country that issued it: a 2-letter code or the English name.' },
   { key: 'location', header: 'Where the original is', required: true, aliases: ['location', 'where kept', 'where the original is kept'], help: 'e.g. "Fireproof box, home office".' },
   { key: 'needsApostille', header: 'Needs apostille', required: false, aliases: ['apostille'], help: 'Yes or No. Blank means No.' },
   { key: 'notes', header: 'Notes', required: false, help: '' },

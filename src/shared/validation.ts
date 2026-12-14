@@ -1,8 +1,6 @@
 import {
   ASSET_CATEGORIES,
   CONTACT_ROLES,
-  COUNTRIES,
-  CURRENCIES,
   DOCUMENT_TYPES,
   OWNERSHIP_TYPES,
   type AssetInput,
@@ -10,6 +8,7 @@ import {
   type DocumentInput,
   type GuideStepInput,
 } from './types.js';
+import { isCountryCode, isCurrencyCode } from './world.js';
 
 /** Field name → human-readable problem. An empty object means valid. */
 export type FieldErrors = Record<string, string>;
@@ -36,8 +35,8 @@ export function validateAsset(input: Partial<AssetInput>, today: string): FieldE
   if (typeof input.name !== 'string' || input.name.trim() === '') e.name = 'Name is required';
   else if (input.name.length > 120) e.name = 'Name must be 120 characters or fewer';
   if (!oneOf(ASSET_CATEGORIES, input.category)) e.category = 'Choose a category';
-  if (!oneOf(COUNTRIES, input.country)) e.country = 'Choose a country';
-  if (!oneOf(CURRENCIES, input.currency)) e.currency = 'Choose a currency';
+  if (!isCountryCode(input.country)) e.country = 'Choose a country';
+  if (!isCurrencyCode(input.currency)) e.currency = 'Choose a currency';
   if (!oneOf(OWNERSHIP_TYPES, input.ownership)) e.ownership = 'Choose an ownership type';
   if (!Number.isSafeInteger(input.valueMinor) || (input.valueMinor as number) < 0) {
     e.valueMinor = 'Enter a value of zero or more';
@@ -86,7 +85,7 @@ export function validateContact(input: Partial<ContactInput>): FieldErrors {
   const e: FieldErrors = {};
   if (typeof input.name !== 'string' || input.name.trim() === '') e.name = 'Name is required';
   if (!oneOf(CONTACT_ROLES, input.role)) e.role = 'Choose a role';
-  if (!oneOf(COUNTRIES, input.country)) e.country = 'Choose a country';
+  if (!isCountryCode(input.country)) e.country = 'Choose a country';
   if (input.email && !EMAIL.test(input.email)) e.email = 'Enter a valid email address';
   if (!input.email?.trim() && !input.phone?.trim()) e.phone = 'Add a phone number or email';
   for (const field of ['organisation', 'phone', 'email', 'languages', 'notes'] as const) {
@@ -99,7 +98,7 @@ export function validateDocument(input: Partial<DocumentInput>): FieldErrors {
   const e: FieldErrors = {};
   if (typeof input.title !== 'string' || input.title.trim() === '') e.title = 'Title is required';
   if (!oneOf(DOCUMENT_TYPES, input.type)) e.type = 'Choose a document type';
-  if (!oneOf(COUNTRIES, input.country)) e.country = 'Choose a country';
+  if (!isCountryCode(input.country)) e.country = 'Choose a country';
   if (typeof input.location !== 'string' || input.location.trim() === '') {
     e.location = 'Say where the original is kept';
   }

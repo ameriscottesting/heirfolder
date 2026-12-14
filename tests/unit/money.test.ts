@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { applyShare, convertMinor, divRound, formatMoney, minorToInput, parseAmount, parseRate } from '../../src/shared/money';
+import {
+  applyShare, convertMinor, divRound, formatMoney, hasRate, minorToInput, MissingRateError, parseAmount, parseRate,
+} from '../../src/shared/money';
 import type { ExchangeRates } from '../../src/shared/types';
 
 const rates: ExchangeRates = { asOf: '2026-11-28', usdTo: { USD: '1', GBP: '0.79', COP: '4000' } };
@@ -72,11 +74,11 @@ describe('parseAmount', () => {
     ['  42  ', 42_00],
   ];
   for (const [input, expected] of valid) {
-    test(`"${input}" → ${expected}`, () => assert.equal(parseAmount(input), expected));
+    test(`"${input}" → ${expected}`, () => assert.equal(parseAmount(input, 'USD'), expected));
   }
   // European-style separators and other ambiguous input are rejected rather than guessed.
   for (const input of ['', 'abc', '-5', '1.234', '4.500.000', '1,23', '12,34.56', '1.2.3', '1e5', '١٢٣']) {
-    test(`rejects "${input}"`, () => assert.equal(parseAmount(input), null));
+    test(`rejects "${input}"`, () => assert.equal(parseAmount(input, 'USD'), null));
   }
 });
 
@@ -91,6 +93,75 @@ describe('formatting', () => {
   });
   test('negative amounts', () => assert.equal(formatMoney(-5_00, 'USD'), '-$5.00'));
   test('minorToInput round-trips with parseAmount', () => {
-    for (const n of [0, 5, 1_00, 123_456_78]) assert.equal(parseAmount(minorToInput(n)), n);
+    for (const n of [0, 5, 1_00, 123_456_78]) assert.equal(parseAmount(minorToInput(n, 'USD'), 'USD'), n);
+  });
+});
+
+describe('currencies with other decimal places', () => {
+  // 1 USD buys 150 JPY and 0.3 KWD.
+  const world: ExchangeRates = { asOf: '2026-11-28', usdTo: { USD: '1', JPY: '150', KWD: '0.3', EUR: '0.9' } };
+
+  test('JPY has no minor units: ¥15,000 is 15000 units and $100.00 is 10000 cents', () => {
+    assert.equal(convertMinor(15_000, 'JPY', 'USD', world), 100_00);
+    assert.equal(convertMinor(100_00, 'USD', 'JPY', world), 15_000);
+  });
+  test('KWD has three: 30.000 KWD is 30000 fils and $100.00', () => {
+    assert.equal(convertMinor(30_000, 'KWD', 'USD', world), 100_00);
+    assert.equal(convertMinor(100_00, 'USD', 'KWD', world), 30_000);
+  });
+  test('JPY to KWD crosses both differences', () => {
+    // ¥15,000 = $100 = 30.000 KWD
+    assert.equal(convertMinor(15_000, 'JPY', 'KWD', world), 30_000);
+    assert.equal(convertMinor(30_000, 'KWD', 'JPY', world), 15_000);
+  });
+  test('rounds to the nearest whole yen', () => {
+    // $0.01 = ¥1.5 → ¥2 (half away from zero)
+    assert.equal(convertMinor(1, 'USD', 'JPY', world), 2);
+  });
+  test('a currency with no rate throws MissingRateError naming it', () => {
+    assert.throws(() => convertMinor(1_00, 'CHF', 'USD', world), (err: unknown) => err instanceof MissingRateError && err.currency === 'CHF');
+    assert.throws(() => convertMinor(1_00, 'USD', 'CHF', world), MissingRateError);
+  });
+  test('the same currency needs no rate', () => assert.equal(convertMinor(5_00, 'CHF', 'CHF', world), 5_00));
+  test('hasRate: USD always, others only when saved', () => {
+    assert.equal(hasRate({ asOf: '2026-01-01', usdTo: {} }, 'USD'), true);
+    assert.equal(hasRate(world, 'EUR'), true);
+    assert.equal(hasRate(world, 'CHF'), false);
+  });
+
+  const parsed: [string, string, number][] = [
+    ['120,000', 'JPY', 120_000],
+    ['¥120,000', 'JPY', 120_000],
+    ['JPY 5', 'JPY', 5],
+    ['1,234.567', 'KWD', 1_234_567],
+    ['1.5', 'KWD', 1_500],
+    ['€1,234.56', 'EUR', 1_234_56],
+    ['R$ 10.50', 'BRL', 10_50],
+    ['US$5', 'USD', 5_00],
+  ];
+  for (const [input, currency, expected] of parsed) {
+    test(`parseAmount("${input}", ${currency}) → ${expected}`, () => assert.equal(parseAmount(input, currency), expected));
+  }
+  for (const [input, currency] of [['1.5', 'JPY'], ['120.000', 'JPY'], ['1.2345', 'KWD'], ['-¥5', 'JPY'], ['€-5', 'EUR']] as const) {
+    test(`parseAmount rejects "${input}" in ${currency}`, () => assert.equal(parseAmount(input, currency), null));
+  }
+
+  test('minorToInput uses the currency\'s decimals and round-trips', () => {
+    assert.equal(minorToInput(120_000, 'JPY'), '120000');
+    assert.equal(minorToInput(1_234_567, 'KWD'), '1234.567');
+    assert.equal(minorToInput(5, 'KWD'), '0.005');
+    for (const [n, c] of [[0, 'JPY'], [7, 'JPY'], [5, 'KWD'], [1_234_567, 'KWD'], [99, 'EUR']] as const) {
+      assert.equal(parseAmount(minorToInput(n, c), c), n);
+    }
+  });
+
+  test('formatMoney shows each currency\'s own decimals', () => {
+    assert.equal(formatMoney(120_000, 'JPY'), '¥120,000');
+    assert.equal(formatMoney(1_500, 'KWD'), 'KWD 1.500');
+    assert.equal(formatMoney(1_234_56, 'EUR'), '€1,234.56');
+  });
+  test('formatMoney rounds where fewer digits are shown than stored', () => {
+    // IQD stores 3 decimals but is written without them.
+    assert.equal(formatMoney(1_500, 'IQD'), 'IQD 2');
   });
 });

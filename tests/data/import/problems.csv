@@ -2,7 +2,7 @@ Name,Type,Country,Currency,Value,Value checked on,Ownership,Your share %,Co-owne
 Good row,Bank account,US,USD,100,2026-11-01,,,,,,
 ,Bank account,US,USD,100,2026-11-01,,,,,,
 Boat,Yacht,US,USD,100,2026-11-01,,,,,,
-Paris flat,Property,FR,EUR,100,2026-11-01,,,,,,
+Atlantis villa,Property,Atlantis,XYZ,100,2026-11-01,,,,,,
 Overdraft,Loan,UK,GBP,-250,2026-11-01,,,,,,
 Excel date,Savings,UK,GBP,100,11/15/2026,,,,,,
 Future,Savings,UK,GBP,100,2026-12-25,,,,,,

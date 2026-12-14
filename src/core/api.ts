@@ -5,7 +5,7 @@ import type { RateUpdater } from './rate-updater.js';
 import { SyncError, type SyncEngine } from './sync.js';
 import type { VaultStore } from './vault-store.js';
 import { buildTemplateCsv, IMPORT_VAULT_KEY, isImportKind, planImport, previewImport, templateFileName } from '../shared/import.js';
-import { parseRate } from '../shared/money.js';
+import { hasRate, parseRate } from '../shared/money.js';
 import { summarise } from '../shared/summary.js';
 import {
   validateAsset,
@@ -14,7 +14,8 @@ import {
   validateGuideStep,
   type FieldErrors,
 } from '../shared/validation.js';
-import { CURRENCIES, type Role, type VaultData } from '../shared/types.js';
+import type { Role, VaultData } from '../shared/types.js';
+import { isCurrencyCode } from '../shared/world.js';
 import { SYNC_CHOICES, type SyncChoice } from '../shared/sync.js';
 
 /**
@@ -333,19 +334,30 @@ export function createApi({ profiles, today, rateUpdaterFor, sync, newId = () =>
       const { store } = requireRole(req, 'owner');
       const body = await req.body();
       const errors: FieldErrors = {};
-      const usdTo = (body.usdTo ?? {}) as Record<string, unknown>;
-      for (const c of CURRENCIES) {
-        try {
-          parseRate(String(usdTo[c] ?? ''));
-        } catch (err) {
-          errors[c] = (err as Error).message;
+      // Any set of currencies, each with a rate per 1 USD. Whatever is sent replaces the saved set,
+      // so a currency you no longer use can be dropped by leaving it out.
+      const raw = body.usdTo;
+      const usdTo: Record<string, string> = {};
+      if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) errors.usdTo = 'Send rates as an object of currency codes';
+      else {
+        for (const [code, value] of Object.entries(raw as Record<string, unknown>)) {
+          if (!isCurrencyCode(code)) {
+            errors[code] = `"${code}" isn't a currency code Kinfolio recognises`;
+            continue;
+          }
+          try {
+            parseRate(typeof value === 'string' ? value : '');
+            usdTo[code] = (value as string).trim();
+          } catch (err) {
+            errors[code] = (err as Error).message;
+          }
         }
+        if ((raw as Record<string, unknown>).USD !== '1') errors.USD = 'USD rate must be "1"';
       }
-      if (usdTo.USD !== '1') errors.USD = 'USD rate must be "1"';
       const asOf = String(body.asOf ?? '');
       if (!/^\d{4}-\d{2}-\d{2}$/.test(asOf) || asOf > today()) errors.asOf = 'Enter a valid date, not in the future';
       assertValid(errors);
-      const rates = { asOf, usdTo: { USD: '1', GBP: String(usdTo.GBP), COP: String(usdTo.COP) } };
+      const rates = { asOf, usdTo };
       await store.update((d) => void (d.rates = rates));
       return json(200, rates);
     }
@@ -357,7 +369,10 @@ export function createApi({ profiles, today, rateUpdaterFor, sync, newId = () =>
       const next = { ...current, ...pick(body, current) };
       const errors: FieldErrors = {};
       if (typeof next.ownerName !== 'string' || !next.ownerName.trim()) errors.ownerName = 'Name is required';
-      if (!CURRENCIES.includes(next.reportingCurrency)) errors.reportingCurrency = 'Choose a currency';
+      if (!isCurrencyCode(next.reportingCurrency)) errors.reportingCurrency = 'Choose a currency';
+      else if (next.reportingCurrency !== current.reportingCurrency && !hasRate(store.read().rates, next.reportingCurrency)) {
+        errors.reportingCurrency = `Add an exchange rate for ${next.reportingCurrency} first, so totals can be shown in it`;
+      }
       if (!Number.isInteger(next.reviewIntervalDays) || next.reviewIntervalDays < 1) {
         errors.reviewIntervalDays = 'Must be a whole number of days';
       }

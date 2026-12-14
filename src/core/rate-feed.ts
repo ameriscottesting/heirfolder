@@ -54,7 +54,7 @@ export async function fetchUsdRates(url: string, { timeoutMs = 5_000, fetchImpl 
 /** Turn a rate service response into vault rates, or throw RateFetchError explaining what's wrong. */
 export function parseUsdRates(body: unknown): ExchangeRates {
   const { rates, dates } = Array.isArray(body) ? readRows(body) : readObject(body);
-  const usdTo: ExchangeRates['usdTo'] = { USD: '1', GBP: '', COP: '' };
+  const usdTo: ExchangeRates['usdTo'] = { USD: '1' };
   for (const c of NEEDED) {
     const value = rates[c];
     if (value === undefined) throw new RateFetchError(`The rate service didn't include ${c}`);

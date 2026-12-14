@@ -19,6 +19,17 @@ export function renderOverview(ctx: Ctx): HTMLElement {
       ctx.isOwner ? h('a', { href: '#/settings' }, 'Update rates') : null,
     ));
   }
+  const unconverted = vault.assets.filter((a) => summary.unconverted.includes(a.id));
+  if (unconverted.length) {
+    const list = summary.missingRates.join(', ');
+    warnings.push(h('div', { className: 'notice warning', 'data-testid': 'missing-rates' },
+      h('strong', {}, `No exchange rate for ${list}. `),
+      `${unconverted.length} ${unconverted.length === 1 ? 'item is' : 'items are'} left out of the totals below: `,
+      unconverted.map((a, i) => [i ? ', ' : '', h('a', { href: `#/assets/${a.id}` }, a.name)]),
+      '. ',
+      ctx.isOwner ? h('a', { href: '#/settings' }, 'Add rates') : null,
+    ));
+  }
   if (reviewItems.length) {
     warnings.push(h('div', { className: 'notice', 'data-testid': 'needs-review' },
       h('strong', {}, `${reviewItems.length} ${reviewItems.length === 1 ? 'item needs' : 'items need'} reviewing: `),

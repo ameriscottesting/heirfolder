@@ -1,6 +1,7 @@
 import { request as apiRequest, type APIRequestContext } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { LoginPage, SettingsPage } from '../pages';
+import { buildAsset, uid } from '../data/factories';
 import { BASE_URL, DEMO_PROFILE, FAKE_RATES_ORIGIN, PASSPHRASES, STORAGE_STATE } from '../support/constants';
 import { frankfurterRows, type RateScenario } from '../support/fake-rates-server';
 
@@ -57,6 +58,48 @@ test('switching the reporting currency to pounds converts every total', async ({
   await overview.goto();
   await expect(overview.netWorth).toContainText('£');
   await expect(page.getByText('All values in GBP')).toBeVisible();
+});
+
+test('an item in a new currency is left out of totals until it has a rate, then counts', async ({ page, overview }) => {
+  // Totals in US dollars (an earlier test switched them to pounds).
+  expect((await owner.put('/api/settings', { data: original.settings })).ok()).toBeTruthy();
+  const before = (await (await owner.get('/api/summary')).json()).assetsMinor as number;
+  // CHF 790.00 at 0.79 per USD = $1,000.00
+  const created = await owner.post('/api/assets', {
+    data: buildAsset({ name: `Zurich savings ${uid()}`, category: 'savings', country: 'CH', currency: 'CHF', valueMinor: 790_00 }),
+  });
+  expect(created.status()).toBe(201);
+  const item = await created.json();
+  try {
+
+    await overview.goto();
+    await expect(overview.missingRatesNotice).toContainText('No exchange rate for CHF.');
+    await expect(overview.missingRatesNotice.getByRole('link', { name: item.name })).toBeVisible();
+    await expect(overview.countryTable.getByRole('row', { name: /Switzerland/ })).toBeVisible();
+
+    await overview.missingRatesNotice.getByRole('link', { name: 'Add rates' }).click();
+    await page.getByLabel('CHF per 1 USD').fill('0.79');
+    await page.getByRole('button', { name: 'Save rates' }).click();
+    await expect(page.getByRole('status')).toHaveText('Exchange rates saved.');
+
+    await overview.goto();
+    await expect(overview.missingRatesNotice).toBeHidden();
+    const after = (await (await owner.get('/api/summary')).json()).assetsMinor as number;
+    expect(after - before).toBe(1_000_00);
+  } finally {
+    await owner.delete(`/api/assets/${item.id}`);
+  }
+});
+
+test('totals can be shown in yen, without decimals', async ({ page, overview }) => {
+  expect((await owner.put('/api/rates', { data: { ...(original.rates as object), usdTo: { ...(original.rates as { usdTo: object }).usdTo, JPY: '150' } } })).ok()).toBeTruthy();
+  await page.goto('/#/settings');
+  await page.getByLabel('Show totals in').selectOption('JPY');
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  await expect(page.getByRole('status')).toHaveText('Settings saved.');
+  await overview.goto();
+  await expect(overview.netWorth).toContainText(/¥[\d,]+$/);
+  expect((await owner.put('/api/settings', { data: original.settings })).ok()).toBeTruthy();
 });
 
 /**
