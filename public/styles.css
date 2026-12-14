@@ -181,6 +181,8 @@ select[multiple] { min-height: 6.5rem; }
 .unlock-heading h2 { margin: 0; }
 .unlock-heading .avatar { width: 36px; height: 36px; font-size: 0.9rem; }
 .add-profile { margin-top: 0.25rem; }
+.launch-actions { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
+.open-vault { margin-top: 0.25rem; }
 .profile-label { font-size: 0.85rem; font-weight: 600; color: var(--muted); }
 
 @media (max-width: 760px) {

@@ -1,4 +1,4 @@
-import { DEFAULT_KDF, openSlot, WrongPassphraseError, type CryptoEngine, type KdfParams, type VaultFile } from './crypto.js';
+import { DEFAULT_KDF, openSlot, parseVaultFile, WrongPassphraseError, type CryptoEngine, type KdfParams, type VaultFile } from './crypto.js';
 import type { Storage } from './storage.js';
 import { DEMO_PASSPHRASES } from './demo-data.js';
 import { VaultStore } from './vault-store.js';
@@ -8,6 +8,7 @@ import {
   validateNewProfile,
   validateProfileName,
   type DeleteProfileInput,
+  type ImportVaultInput,
   type NewProfileInput,
   type ProfileInfo,
 } from '../shared/profiles.js';
@@ -201,6 +202,49 @@ export class ProfileRegistry {
         { owner: input.ownerPassphrase, nextOfKin: input.familyPassphrase },
         this.kdf,
       );
+      await this.save([...profiles, entry]);
+      return { id, name };
+    });
+  }
+
+  /**
+   * Add a profile from a vault file made elsewhere, e.g. copied from the PC to a phone. The file is
+   * checked for shape and must open with the passphrase given (either one), so a wrong or damaged
+   * file is refused here rather than at sign-in. The vault is stored exactly as it came: same data,
+   * same passphrases. Throws ProfileValidationError or TooManyProfilesError.
+   */
+  importVault(input: Partial<Record<keyof ImportVaultInput, unknown>>): Promise<ProfileInfo> {
+    return this.exclusive(async () => {
+      const profiles = await this.load();
+      const errors: FieldErrors = {};
+      const nameError = validateProfileName(input.name, profiles.map((p) => p.name));
+      if (nameError) errors.name = nameError;
+      const parsed = typeof input.vault === 'string' && input.vault !== '' ? parseVaultFile(input.vault) : 'Choose a vault file';
+      if (typeof parsed === 'string') errors.vault = parsed;
+      const passphrase = typeof input.passphrase === 'string' ? input.passphrase : '';
+      if (!passphrase) errors.passphrase = 'Enter a passphrase for this vault';
+      else if (typeof parsed !== 'string') {
+        try {
+          const { dataKey } = await openSlot(this.engine, parsed, passphrase);
+          dataKey.fill(0);
+        } catch (err) {
+          if (!(err instanceof WrongPassphraseError)) throw err;
+          errors.passphrase = 'That passphrase does not open this vault';
+        }
+      }
+      if (Object.keys(errors).length || typeof parsed === 'string') throw new ProfileValidationError(errors);
+      if (profiles.length >= this.maxProfiles) {
+        throw new TooManyProfilesError(`Kinfolio holds up to ${this.maxProfiles} profiles`);
+      }
+      const name = (input.name as string).trim();
+      const taken = new Set(profiles.map((p) => p.id));
+      let id = profileSlug(name, taken);
+      while (await this.storage.exists(`${id}.kinfolio.json`)) {
+        taken.add(id);
+        id = profileSlug(name, taken);
+      }
+      const entry: ProfileEntry = { id, name, file: `${id}.kinfolio.json` };
+      await this.storage.write(entry.file, JSON.stringify(parsed, null, 2));
       await this.save([...profiles, entry]);
       return { id, name };
     });

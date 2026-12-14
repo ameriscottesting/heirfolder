@@ -297,3 +297,59 @@ test.describe('Deleting a profile', () => {
     await familyOfProfile.dispose();
   });
 });
+
+test.describe('Opening a vault file made elsewhere', () => {
+  /** A copy of a temp profile's vault file, as if carried over from another computer. */
+  const copyOf = (id: string) => readFileSync(join(TEST_DATA_DIR, `${id}.kinfolio.json`), 'utf8');
+
+  test('adds the vault as a new profile that opens with its passphrases @smoke', async ({ anonymous, tempProfiles }) => {
+    const original = await tempProfiles.create();
+    const name = `Copied ${original.name}`;
+    const res = await anonymous.post('/api/profiles/import', {
+      data: { name, passphrase: original.familyPassphrase, vault: copyOf(original.id) },
+    });
+    expect(res.status(), await res.text()).toBe(201);
+    const added = (await res.json()) as { id: string; name: string };
+    expect(added).toEqual({ id: expect.stringMatching(/^copied-test-profile-/), name });
+    tempProfiles.track({ ...original, ...added });
+
+    const { ctx, res: session } = await signIn(added.id, original.ownerPassphrase);
+    expect(await session.json()).toMatchObject({ role: 'owner', ownerName: original.name, profile: added });
+    await ctx.dispose();
+  });
+
+  test('the copy is independent: changing it leaves the original alone', async ({ anonymous, tempProfiles }) => {
+    const original = await tempProfiles.create();
+    const res = await anonymous.post('/api/profiles/import', {
+      data: { name: `Copy ${original.name}`, passphrase: original.ownerPassphrase, vault: copyOf(original.id) },
+    });
+    const added = (await res.json()) as { id: string; name: string };
+    tempProfiles.track({ ...original, ...added });
+
+    const copy = await signIn(added.id, original.ownerPassphrase);
+    expect((await copy.ctx.post('/api/contacts', { data: buildContact() })).status()).toBe(201);
+    const first = await signIn(original.id, original.ownerPassphrase);
+    expect(await (await first.ctx.get('/api/contacts')).json()).toEqual([]);
+    await copy.ctx.dispose();
+    await first.ctx.dispose();
+  });
+
+  const refusals: [string, (vault: string) => Record<string, unknown>, Record<string, RegExp>][] = [
+    ['a passphrase that does not open it', (vault) => ({ name: `X ${Date.now()}`, passphrase: 'not-the-passphrase', vault }), { passphrase: /does not open this vault/ }],
+    ['a file that is not a vault', () => ({ name: `X ${Date.now()}`, passphrase: PASSPHRASES.owner, vault: '{"hello":"world"}' }), { vault: /not a Kinfolio vault/ }],
+    ['a name already in use', (vault) => ({ name: DEMO_PROFILE.name, passphrase: PASSPHRASES.owner, vault }), { name: /already a profile/ }],
+    ['nothing at all', () => ({}), { name: /Enter a name/, passphrase: /Enter a passphrase/, vault: /Choose a vault file/ }],
+  ];
+  for (const [label, body, fields] of refusals) {
+    test(`is refused with ${label}, and no profile is added`, async ({ anonymous }) => {
+      const data = body(copyOf(DEMO_PROFILE.id));
+      const res = await anonymous.post('/api/profiles/import', { data });
+      expect(res.status()).toBe(422);
+      const { fields: got } = (await res.json()) as { fields: Record<string, string> };
+      expect(Object.keys(got).sort()).toEqual(Object.keys(fields).sort());
+      for (const [field, message] of Object.entries(fields)) expect(got[field]).toMatch(message);
+      const names = ((await (await anonymous.get('/api/profiles')).json()) as { name: string }[]).map((p) => p.name);
+      expect(names.filter((n) => n === data.name)).toHaveLength(data.name === DEMO_PROFILE.name ? 1 : 0);
+    });
+  }
+});

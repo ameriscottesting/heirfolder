@@ -27,6 +27,16 @@ export function validateProfileName(value: unknown, otherNames: string[]): strin
   return null;
 }
 
+/** Adding a profile from a vault file made elsewhere (say, copied from the PC to a phone). */
+export interface ImportVaultInput {
+  /** The name for its tile. */
+  name: string;
+  /** Either of the vault's passphrases: it must open the file. */
+  passphrase: string;
+  /** The vault file's text. */
+  vault: string;
+}
+
 /**
  * Deleting a profile deletes its vault, so it takes two things a passer-by at an unlocked
  * computer wouldn't have or wouldn't do by accident: the owner's passphrase, typed again,

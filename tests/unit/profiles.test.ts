@@ -356,3 +356,93 @@ describe('deleting a profile', () => {
     assert.equal((await create(r)).id, 'eric-ouellette');
   });
 });
+
+describe('opening a vault file made elsewhere', () => {
+  /** A vault as it would be copied off another computer. */
+  const vaultFrom = async () => {
+    const other = registry();
+    await create(other);
+    return readFileSync(join(other.dir, 'eric-ouellette.kinfolio.json'), 'utf8');
+  };
+
+  test('adds it as a profile that opens with its own passphrases', async () => {
+    const vault = await vaultFrom();
+    const r = registry();
+    assert.deepEqual(await r.importVault({ name: 'Eric (from the PC)', passphrase: eric.familyPassphrase, vault }), {
+      id: 'eric-from-the-pc', name: 'Eric (from the PC)',
+    });
+    const store = (await r.store('eric-from-the-pc'))!;
+    assert.equal((await store.signIn(eric.ownerPassphrase)).role, 'owner');
+    assert.equal(store.read().settings.ownerName, 'Eric Ouellette');
+  });
+
+  test('keeps the vault exactly as it was: same encryption, nothing re-written', async () => {
+    const vault = await vaultFrom();
+    const r = registry();
+    await r.importVault({ name: 'Eric', passphrase: eric.ownerPassphrase, vault });
+    assert.deepEqual(JSON.parse(readFileSync(join(r.dir, 'eric.kinfolio.json'), 'utf8')), JSON.parse(vault));
+  });
+
+  test('extra fields in the file are dropped', async () => {
+    const file = { ...JSON.parse(await vaultFrom()), note: 'not part of the format' };
+    const r = registry();
+    await r.importVault({ name: 'Eric', passphrase: eric.ownerPassphrase, vault: JSON.stringify(file) });
+    assert.equal('note' in JSON.parse(readFileSync(join(r.dir, 'eric.kinfolio.json'), 'utf8')), false);
+  });
+
+  const damaged: [string, (v: Record<string, any>) => unknown, RegExp][] = [
+    ['not JSON at all', () => 'hello', /not a Kinfolio vault/],
+    ['some other JSON file', () => ({ profiles: [] }), /not a Kinfolio vault/],
+    ['a newer format version', (v) => ({ ...v, version: 2 }), /newer version/],
+    ['an unknown key derivation', (v) => ({ ...v, kdf: { ...v.kdf, name: 'pbkdf2' } }), /damaged/],
+    ['key derivation costly enough to freeze the app', (v) => ({ ...v, kdf: { ...v.kdf, N: 2 ** 24 } }), /damaged/],
+    ['a cost that is not a power of two', (v) => ({ ...v, kdf: { ...v.kdf, N: 1000 } }), /damaged/],
+    ['one key slot missing', (v) => ({ ...v, keySlots: v.keySlots.slice(0, 1) }), /damaged/],
+    ['two owner slots', (v) => ({ ...v, keySlots: [v.keySlots[0], v.keySlots[0]] }), /damaged/],
+    ['a short authentication tag', (v) => ({ ...v, payload: { ...v.payload, tag: 'AAAA' } }), /damaged/],
+    ['no payload', (v) => ({ ...v, payload: undefined }), /damaged/],
+  ];
+  for (const [label, change, message] of damaged) {
+    test(`refuses ${label}`, async () => {
+      const base = JSON.parse(await vaultFrom());
+      const changed = change(base);
+      const r = registry();
+      await rejectsFields(
+        r.importVault({ name: 'Eric', passphrase: eric.ownerPassphrase, vault: typeof changed === 'string' ? changed : JSON.stringify(changed) }),
+        { vault: message },
+      );
+      assert.deepEqual(await r.list(), []);
+    });
+  }
+
+  test('refuses a passphrase that does not open it', async () => {
+    const r = registry();
+    await rejectsFields(r.importVault({ name: 'Eric', passphrase: 'not-the-passphrase', vault: await vaultFrom() }), {
+      passphrase: /does not open this vault/,
+    });
+  });
+
+  test('needs a name not already used, a file and a passphrase', async () => {
+    const r = registry();
+    await create(r);
+    await rejectsFields(r.importVault({ name: 'eric ouellette', passphrase: '', vault: '' }), {
+      name: /already a profile/, passphrase: /Enter a passphrase/, vault: /Choose a vault file/,
+    });
+  });
+
+  test('never overwrites a vault file already on disk', async () => {
+    const vault = await vaultFrom();
+    const dir = tempDir();
+    writeFileSync(join(dir, 'eric.kinfolio.json'), 'left here by hand');
+    const r = registry(dir);
+    assert.equal((await r.importVault({ name: 'Eric', passphrase: eric.ownerPassphrase, vault })).id, 'eric-2');
+    assert.equal(readFileSync(join(dir, 'eric.kinfolio.json'), 'utf8'), 'left here by hand');
+  });
+
+  test('counts towards the profile limit', async () => {
+    const vault = await vaultFrom();
+    const r = registry(tempDir(), 1);
+    await create(r);
+    await assert.rejects(r.importVault({ name: 'Second', passphrase: eric.ownerPassphrase, vault }), TooManyProfilesError);
+  });
+});

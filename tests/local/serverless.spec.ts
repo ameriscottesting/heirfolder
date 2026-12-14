@@ -3,6 +3,8 @@ import { test as base, expect, type Page } from '@playwright/test';
 import { buildAsset, buildImportCsv, buildImportRow, buildProfile, uid } from '../data/factories';
 import { AppShell, AssetFormPage, AssetListPage, ImportPage, LoginPage, NewProfilePage } from '../pages';
 import { LOCAL_URL, TEST_TODAY } from '../support/constants';
+import { createVaultFile } from '../../src/server/crypto';
+import { buildDemoVault, DEMO_PASSPHRASES } from '../../src/core/demo-data';
 
 /**
  * The serverless build: what the Android app will run. The page is served as plain files with no
@@ -169,5 +171,47 @@ test.describe('Serverless build (Android engine)', () => {
     await assetForm.submitAdd.click();
     await expect(page).toHaveURL(/#\/assets\//);
     expect(offOrigin).toEqual([]);
+  });
+
+  test('a vault file made on the PC opens on the phone @smoke', async ({ page, shell, loginPage }) => {
+    // Made by the desktop app's own code (Node's crypto), copied over by hand.
+    const { file } = await createVaultFile(JSON.stringify(buildDemoVault()), { owner: DEMO_PASSPHRASES.owner, nextOfKin: DEMO_PASSPHRASES.nextOfKin }, { name: 'scrypt', N: 1024, r: 8, p: 1 });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Open a vault file' }).click();
+    await page.getByLabel('Vault file').setInputFiles({ name: 'demo.kinfolio.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
+    await page.getByLabel('Name', { exact: true }).fill('Alex from the PC');
+    await page.getByLabel('Passphrase').fill(DEMO_PASSPHRASES.owner);
+    await page.getByRole('button', { name: 'Open vault' }).click();
+
+    await expect(shell.roleBadge).toHaveText('Owner');
+    await expect(shell.profileName).toHaveText('Alex from the PC');
+    await expect(page.getByRole('table', { name: 'Totals by country' })).toBeVisible();
+
+    // It's now kept on the phone: there after a restart, with the family passphrase too.
+    await page.reload();
+    await loginPage.chooseProfile('Alex from the PC');
+    await loginPage.unlock(DEMO_PASSPHRASES.nextOfKin);
+    await expect(shell.roleBadge).toHaveText('Family · read only');
+  });
+
+  test('a file that is not a vault is refused', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Open a vault file' }).click();
+    await page.getByLabel('Vault file').setInputFiles({ name: 'notes.json', mimeType: 'application/json', buffer: Buffer.from('{"shopping":"milk"}') });
+    await page.getByLabel('Name', { exact: true }).fill('Not a vault');
+    await page.getByLabel('Passphrase').fill('any-passphrase-at-all');
+    await page.getByRole('button', { name: 'Open vault' }).click();
+    await expect(page.locator('#open-vault-vault-error')).toHaveText('This is not a Kinfolio vault file');
+  });
+
+  test('locks when the app goes to the background', async ({ profile, page, shell, loginPage }) => {
+    // What Android does when you switch apps or the screen turns off.
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await expect(loginPage.tile(profile.name)).toBeVisible();
+    await expect(shell.roleBadge).toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toHaveCount(0);
   });
 });

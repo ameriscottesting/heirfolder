@@ -18,5 +18,8 @@
     "tests",
     "playwright.config.ts",
     "playwright.exe.config.ts"
+  ],
+  "exclude": [
+    "tests/android"
   ]
 }

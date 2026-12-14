@@ -1,6 +1,6 @@
-import { api, ApiError, type SessionInfo } from '../api.js';
+import { api, ApiError, isServerless, type SessionInfo } from '../api.js';
 import { buildForm, h, mount, showErrors } from '../dom.js';
-import { initials, MIN_PASSPHRASE_LENGTH, validateNewProfile, type ProfileInfo } from '../../shared/profiles.js';
+import { initials, MIN_PASSPHRASE_LENGTH, validateNewProfile, validateProfileName, type ProfileInfo } from '../../shared/profiles.js';
 
 /**
  * The launch screen: a tile per profile, then that profile's passphrase.
@@ -8,6 +8,9 @@ import { initials, MIN_PASSPHRASE_LENGTH, validateNewProfile, type ProfileInfo }
  */
 
 type SignedIn = (session: SessionInfo) => void;
+
+/** Where vaults are kept, in words: a data folder on the PC, the phone's own storage on Android. */
+const where = () => (isServerless() ? 'on this device' : 'on this computer');
 
 function card(...children: (Node | null)[]): Node {
   return h(
@@ -78,11 +81,14 @@ function renderPicker(app: HTMLElement, onSignedIn: SignedIn, profiles: ProfileI
           ),
         ),
       ),
-      h('button', {
-        type: 'button',
-        className: 'link-button add-profile',
-        onclick: () => renderCreateProfile(app, onSignedIn, profiles),
-      }, 'Add a profile'),
+      h('div', { className: 'launch-actions' },
+        h('button', {
+          type: 'button',
+          className: 'link-button add-profile',
+          onclick: () => renderCreateProfile(app, onSignedIn, profiles),
+        }, 'Add a profile'),
+        openVaultButton(app, onSignedIn, profiles),
+      ),
     ),
   );
   app.querySelector<HTMLButtonElement>('.profile-tile')?.focus();
@@ -181,10 +187,83 @@ function renderCreateProfile(app: HTMLElement, onSignedIn: SignedIn, profiles: P
       h('h2', {}, first ? 'Create your profile' : 'Add a profile'),
       first
         ? h('p', { 'data-testid': 'first-run-welcome' },
-          'Welcome to Kinfolio. Start by creating your profile: it holds your encrypted vault, kept in the data folder on this computer and nowhere else.')
+          isServerless()
+            ? 'Welcome to Kinfolio. Start by creating your profile: it holds your encrypted vault, kept on this device and nowhere else.'
+            : 'Welcome to Kinfolio. Start by creating your profile: it holds your encrypted vault, kept in the data folder on this computer and nowhere else.')
         : null,
       h('p', { className: 'muted small' },
-        'Each profile has its own encrypted vault on this computer. If both passphrases are lost, the data cannot be recovered.'),
+        `Each profile has its own encrypted vault ${where()}. If both passphrases are lost, the data cannot be recovered.`),
+      form,
+      first ? openVaultButton(app, onSignedIn, profiles) : null,
+    ),
+  );
+  form.querySelector('input')!.focus();
+}
+
+function openVaultButton(app: HTMLElement, onSignedIn: SignedIn, profiles: ProfileInfo[]): Node {
+  return h('button', {
+    type: 'button',
+    className: 'link-button open-vault',
+    onclick: () => renderOpenVault(app, onSignedIn, profiles),
+  }, 'Open a vault file');
+}
+
+/** "My vault is on my other computer": add a profile from a vault file copied over by hand. */
+function renderOpenVault(app: HTMLElement, onSignedIn: SignedIn, profiles: ProfileInfo[]): void {
+  document.title = 'Open a vault file · Kinfolio';
+  const form = buildForm(
+    'open-vault',
+    [
+      {
+        name: 'vault',
+        label: 'Vault file',
+        type: 'file',
+        accept: '.json,application/json',
+        required: true,
+        hint: 'A file ending in .kinfolio.json, from the data folder of Kinfolio on another computer or device.',
+      },
+      { name: 'name', label: 'Name', required: true, hint: 'Shown on the launch screen. Usually the owner\'s full name.' },
+      {
+        name: 'passphrase',
+        label: 'Passphrase',
+        required: true,
+        hint: 'Either of the vault\'s passphrases. It stays the same: the vault is added exactly as it is.',
+      },
+    ],
+    {},
+    'Open vault',
+    async (data, el) => {
+      const file = data.get('vault');
+      const input = {
+        name: String(data.get('name') ?? '').trim(),
+        passphrase: String(data.get('passphrase') ?? ''),
+        vault: file instanceof File && file.size > 0 ? await file.text() : '',
+      };
+      const errors: Record<string, string> = {};
+      const nameError = validateProfileName(input.name, profiles.map((p) => p.name));
+      if (nameError) errors.name = nameError;
+      if (!input.vault) errors.vault = 'Choose a vault file';
+      if (!input.passphrase) errors.passphrase = 'Enter a passphrase for this vault';
+      if (Object.keys(errors).length) return showErrors(el, 'Some fields need attention', errors);
+      busy(el, 'Opening…');
+      try {
+        const profile = await api.importVault(input);
+        onSignedIn(await api.signIn(profile.id, input.passphrase));
+      } catch (err) {
+        if (err instanceof ApiError) showErrors(el, err.message, err.fields);
+        else showErrors(el, 'Could not reach Kinfolio');
+        busy(el, null);
+      }
+    },
+    [h('button', { type: 'button', onclick: () => void renderLaunch(app, onSignedIn) }, 'Cancel')],
+  );
+  asPassword(form, 'passphrase', 'current-password');
+  mount(
+    app,
+    card(
+      h('h2', {}, 'Open a vault file'),
+      h('p', { className: 'muted small' },
+        `Copy a vault file from another computer or device to add it here. It stays encrypted, and it is kept ${where()} from now on.`),
       form,
     ),
   );

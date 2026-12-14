@@ -229,6 +229,19 @@ export function createApi({ profiles, today, rateUpdaterFor, newId = () => crypt
       }
     }
 
+    // Adding a profile from a vault file made elsewhere. Public, like creating one: it needs a
+    // passphrase that opens the file, and adds nothing anyone can open without one.
+    if (path === '/api/profiles/import' && method === 'POST') {
+      const body = await req.body();
+      try {
+        return json(201, await profiles.importVault({ name: body.name, passphrase: body.passphrase, vault: body.vault }));
+      } catch (err) {
+        if (err instanceof ProfileValidationError) throw new ApiError(422, err.message, err.fields);
+        if (err instanceof TooManyProfilesError) throw new ApiError(409, err.message);
+        throw err;
+      }
+    }
+
     // Renaming or deleting a profile: only its owner, signed in to that same profile.
     if (segments[0] === 'profiles' && segments.length === 2 && (method === 'PATCH' || method === 'DELETE')) {
       const id = segments[1];
