@@ -28,8 +28,8 @@ describe('vault guard', () => {
 
   test('spots a Google client secret or refresh token saved under any name', () => {
     // Built with JSON.stringify so this test file itself doesn't look like a secret to the guard.
-    assert.notEqual(checkContent(JSON.stringify({ installed: { client_id: 'x', client_secret: 'GOCSPX-abcdefgh' } })), null);
-    assert.notEqual(checkContent(JSON.stringify({ refresh_token: '1//0abcdefghijk' }, null, 1)), null);
+    assert.notEqual(checkContent(JSON.stringify({ installed: { client_id: 'x', client_secret: 'x'.repeat(12) } })), null);
+    assert.notEqual(checkContent(JSON.stringify({ refresh_token: 'x'.repeat(12) }, null, 1)), null);
     // Code that only names the fields is fine.
     assert.equal(checkContent("const body = { refresh_token: token, client_secret: secret };"), null);
     assert.equal(checkContent('{"refresh_token": ""}'), null);
