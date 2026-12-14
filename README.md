@@ -1,11 +1,11 @@
 # Kinfolio
 
 [![CI](https://github.com/ameriscottesting/kinfolio/actions/workflows/ci.yml/badge.svg)](https://github.com/ameriscottesting/kinfolio/actions/workflows/ci.yml)
-[![Test report](https://img.shields.io/badge/Playwright-latest%20report-2EAD33?logo=playwright)](https://ameriscottesting.github.io/kinfolio/)
+[![Test report](https://img.shields.io/badge/Playwright-latest%20report-2EAD33?logo=playwright)](https://ameriscottesting.github.io/kinfolio/report/)
 
 **An encrypted record of everything you own across the US, the UK and Colombia, with a plain-language guide for your family if something happens to you.**
 
-Kinfolio is also a showcase for a **Playwright + TypeScript test suite**: 442 unit tests, 156 API tests and cross-browser and mobile end-to-end tests, including the serverless build the Android app will run, run in GitHub Actions on every push. The latest HTML report is published to GitHub Pages.
+Kinfolio is also a showcase for a **Playwright + TypeScript test suite**: 442 unit tests, 156 API tests and cross-browser and mobile end-to-end tests, including the serverless build the Android app will run, run in GitHub Actions on every push. The latest HTML report is published to GitHub Pages, next to the app's [home page](https://ameriscottesting.github.io/kinfolio/) and [privacy policy](https://ameriscottesting.github.io/kinfolio/privacy/) (source in `site/`).
 
 > Every name, number and institution in this repository is fictional demo data.
 
@@ -78,7 +78,7 @@ Download **Kinfolio.exe** from the [latest release](https://github.com/ameriscot
 
 Build it yourself with `npm run build:exe` (makes `dist/Kinfolio.exe` on Windows, `dist/kinfolio` on macOS or Linux), and test the built file with `npm run test:exe`. CI builds and tests it on Windows for every pull request, and pushing a tag such as `v0.2.0` publishes it as a GitHub Release.
 
-## Android app (in progress)
+## Android app
 
 `mobile/` wraps the serverless build in a native Android app with [Capacitor](https://capacitorjs.com). Vaults are kept in the app's private storage, encrypted exactly as on the PC. The app:
 
@@ -88,7 +88,9 @@ Build it yourself with `npm run build:exe` (makes `dist/Kinfolio.exe` on Windows
 - can open a vault file copied over from the PC (**Open a vault file** on the launch screen; this works on the PC too)
 - syncs with Google Drive, like the PC: **Add from Google Drive** on the launch screen brings over a profile your computer synced, and it stays in step from then on. Sign-in is Android's own (Google Identity Services, in a small native plugin), and nothing long-lived is stored by the app.
 
-CI builds a debug APK on every pull request (download it from the run's artifacts) and tests it on an Android emulator with Appium.
+Download **Kinfolio.apk** from the [latest release](https://github.com/ameriscottesting/kinfolio/releases/latest) and open it on your phone (Android 7 or later; allow installing from your browser or file manager when asked). It's signed with Kinfolio's own key, the one registered for Google sign-in, and each release installs over the last.
+
+CI builds two APKs on every pull request and tests both on an Android emulator with Appium: the debug build, which the full suite drives through its WebView, and the signed release build, which must start, be non-debuggable, carry the version from the tag and still block screenshots. A step also checks the release APK's signing certificate matches the key registered with Google, so a wrongly signed build fails before anyone installs it. Pushing a tag such as `v1.0.0` publishes Kinfolio.exe and Kinfolio.apk together as a GitHub Release, with the APK's version taken from the tag.
 
 ```bash
 cd mobile && npm install      # needs Node 24, JDK 21 and the Android SDK
