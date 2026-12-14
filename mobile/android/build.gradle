@@ -1,14 +1,9 @@
 // Top-level build file where you can add configuration options common to all sub-projects/modules.
 
-// Maven Central answers CI runners with "429 Too Many Requests" more and more often, so Gradle
-// asks Google's mirror of Maven Central first, and Maven Central itself only for anything missing.
-def mavenCentralMirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
-
 buildscript {
     
     repositories {
         google()
-        maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
         mavenCentral()
     }
     dependencies {
@@ -25,7 +20,6 @@ apply from: "variables.gradle"
 allprojects {
     repositories {
         google()
-        maven { url mavenCentralMirror }
         mavenCentral()
     }
 }

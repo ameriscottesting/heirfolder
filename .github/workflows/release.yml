@@ -85,6 +85,11 @@ jobs:
             mobile/android/**/*.gradle*
             mobile/android/**/gradle-wrapper.properties
 
+      - name: Fetch Maven Central files from Google's mirror
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cp .github/gradle/maven-mirror.gradle ~/.gradle/init.d/
+
       - name: Build the serverless web app
         run: |
           npm install
