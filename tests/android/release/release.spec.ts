@@ -1,0 +1,31 @@
+import { $, browser, expect } from '@wdio/globals';
+import { APP_ID } from '../wdio.conf.js';
+
+/**
+ * The signed release APK on the emulator: it installs, starts, shows the first-run screen and
+ * carries the version from the git tag. Everything else is the same code the debug build's
+ * tests cover; this proves the release build itself (signing, no shrinking surprises) works.
+ */
+const text = (fragment: string) => $(`android=new UiSelector().textContains("${fragment}")`);
+
+describe('Kinfolio release APK', () => {
+  it('starts on the first-run screen', async () => {
+    await expect(text('Create your profile')).toBeDisplayed({ wait: 60_000 });
+    expect(await browser.queryAppState(APP_ID)).toBe(4);
+  });
+
+  it('is a release build: not debuggable, with the version from the tag', async () => {
+    const info = String(await browser.execute('mobile: shell', { command: 'dumpsys', args: ['package', APP_ID] }));
+    const flags = /pkgFlags=\[([^\]]*)\]/.exec(info)?.[1] ?? '';
+    expect(flags).not.toContain('DEBUGGABLE');
+    const expected = process.env.KINFOLIO_VERSION_NAME ?? '0.0.0-dev';
+    expect(/versionName=(\S+)/.exec(info)?.[1]).toBe(expected);
+  });
+
+  it('still blocks screenshots', async () => {
+    const window = String(await browser.execute('mobile: shell', { command: 'dumpsys', args: ['window', 'windows'] }));
+    const ours = window.split(/\n(?=\s*Window #)/).find((w) => w.includes(`${APP_ID}/`) && w.includes('MainActivity'));
+    expect(ours).toBeDefined();
+    expect(ours).toMatch(/\bSECURE\b/);
+  });
+});

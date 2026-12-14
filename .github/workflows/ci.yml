@@ -126,7 +126,7 @@ jobs:
           echo "KINFOLIO_KEYSTORE_FILE=$RUNNER_TEMP/kinfolio.jks" >> "$GITHUB_ENV"
           echo "KINFOLIO_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
           # The certificate's SHA-1 is public: it's what the Android client in Google Cloud is registered with.
-          keytool -list -v -keystore "$RUNNER_TEMP/kinfolio.jks" -storepass "$KEYSTORE_PASSWORD" | grep -E "SHA1:|Alias name:"
+          keytool -list -v -keystore "$RUNNER_TEMP/kinfolio.jks" -storepass "$KEYSTORE_PASSWORD" | tee "$RUNNER_TEMP/keytool.txt" | grep -E "SHA1:|Alias name:"
 
       - name: Build the debug APK
         working-directory: mobile
@@ -140,6 +140,29 @@ jobs:
           name: kinfolio-debug-apk
           path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 14
+
+      # The APK people install: signed with Kinfolio's key, not debuggable. Built on every run so a
+      # release never meets a broken build for the first time, and launched on the emulator below.
+      - name: Build the signed release APK
+        if: env.KINFOLIO_KEYSTORE_FILE != ''
+        run: |
+          npx tsx scripts/android-release.ts version "$GITHUB_REF_NAME" | tee -a "$GITHUB_ENV" > "$RUNNER_TEMP/version.env"
+          set -a && . "$RUNNER_TEMP/version.env" && set +a
+          cd mobile/android && ./gradlew --no-daemon assembleRelease
+
+      - name: Check the release APK is signed with Kinfolio's key
+        if: env.KINFOLIO_KEYSTORE_FILE != ''
+        run: |
+          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$apksigner" verify --print-certs mobile/android/app/build/outputs/apk/release/app-release.apk | tee "$RUNNER_TEMP/apksigner.txt"
+          npx tsx scripts/android-release.ts check-signer "$RUNNER_TEMP/apksigner.txt" "$RUNNER_TEMP/keytool.txt"
+
+      - uses: actions/upload-artifact@v4
+        if: env.KINFOLIO_KEYSTORE_FILE != ''
+        with:
+          name: kinfolio-release-apk
+          path: mobile/android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 30
 
       - name: Install Appium, WebdriverIO and the UiAutomator2 driver
         working-directory: tests/android
@@ -164,7 +187,8 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           working-directory: tests/android
-          script: npm test
+          # The debug build's full suite, then the signed release APK when there is one.
+          script: npm test && if [ -f ../../mobile/android/app/build/outputs/apk/release/app-release.apk ]; then npm run test:release; fi
 
       - name: Upload Appium logs and screenshots
         if: ${{ !cancelled() }}
@@ -205,13 +229,22 @@ jobs:
           path: playwright-report
           retention-days: 30
 
-      - name: Package report for GitHub Pages
+      # The Pages site: Kinfolio's home page and privacy policy (site/), with the report under /report/.
+      - name: Put the site and the report together
+        if: github.ref == 'refs/heads/main'
+        run: |
+          mkdir -p _site
+          cp -r site/. _site/
+          cp -r playwright-report _site/report
+
+      - name: Package the site for GitHub Pages
         if: github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v3
         with:
-          path: playwright-report
+          path: _site
 
-  # Publishes the latest report from main so anyone (e.g. a hiring manager) can click through it.
+  # Publishes the home page, privacy policy and latest report from main, so anyone (e.g. a hiring
+  # manager) can click through the report, and Google can check the app's home and privacy pages.
   deploy-report:
     name: Publish report to GitHub Pages
     needs: report

@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "drivers": "appium driver install uiautomator2@10.8.5",
-    "test": "wdio run wdio.conf.ts"
+    "test": "wdio run wdio.conf.ts",
+    "test:release": "wdio run wdio.release.conf.ts"
   },
   "devDependencies": {
     "@types/mocha": "10.0.10",
