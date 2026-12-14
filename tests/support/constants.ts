@@ -28,3 +28,7 @@ export const STORAGE_STATE = {
 export const FAKE_RATES_PORT = 4398;
 export const FAKE_RATES_ORIGIN = `http://127.0.0.1:${FAKE_RATES_PORT}`;
 export const FAKE_RATES_URL = `${FAKE_RATES_ORIGIN}/v2/rates?base=USD&quotes=GBP,COP`;
+
+/** The serverless build (dist/local, built by npm run build:local) is served as plain files here. */
+export const LOCAL_PORT = 4397;
+export const LOCAL_URL = `http://localhost:${LOCAL_PORT}`;

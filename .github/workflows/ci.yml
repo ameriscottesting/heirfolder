@@ -53,7 +53,7 @@ jobs:
       matrix:
         include:
           - browser: chromium
-            projects: --project=api --project=chromium --project=mobile
+            projects: --project=api --project=chromium --project=mobile --project=local
           - browser: firefox
             projects: --project=firefox
           - browser: webkit
@@ -72,6 +72,10 @@ jobs:
 
       - name: Build the front end
         run: npm run build
+
+      # The serverless build (what the Android app runs), tested by the "local" project.
+      - name: Build the serverless front end
+        run: npm run build:local
 
       # setup, baseline and global-state run automatically as dependencies/teardown.
       - name: Run tests

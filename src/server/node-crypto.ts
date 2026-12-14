@@ -20,7 +20,9 @@ export const nodeCrypto: CryptoEngine = {
   },
 
   aesGcmDecrypt: async (key, iv, ciphertext, tag, aad) => {
-    const decipher = createDecipheriv('aes-256-gcm', key, iv);
+    // Insist on the full 16-byte tag: Node would otherwise accept a cut-down one, which is far
+    // easier to forge.
+    const decipher = createDecipheriv('aes-256-gcm', key, iv, { authTagLength: 16 });
     decipher.setAAD(aad);
     decipher.setAuthTag(tag);
     return new Uint8Array(Buffer.concat([decipher.update(ciphertext), decipher.final()]));
