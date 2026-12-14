@@ -16,7 +16,7 @@ export interface AndroidVersion {
 export function androidVersion(ref: string): AndroidVersion {
   const match = /^v(\d{1,3})\.(\d{1,2})\.(\d{1,2})$/.exec(ref.trim());
   if (!match) {
-    if (/^v\d/.test(ref.trim())) throw new Error(`"${ref}" isn't a release tag like v1.2.3 (minor and patch up to 99)`);
+    if (/^v[\d.]/.test(ref.trim())) throw new Error(`"${ref}" isn't a release tag like v1.2.3 (minor and patch up to 99)`);
     return { name: '0.0.0-dev', code: 1 };
   }
   const [major, minor, patch] = match.slice(1).map(Number);

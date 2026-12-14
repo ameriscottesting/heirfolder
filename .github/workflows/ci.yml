@@ -146,7 +146,9 @@ jobs:
       - name: Build the signed release APK
         if: env.KINFOLIO_KEYSTORE_FILE != ''
         run: |
-          npx tsx scripts/android-release.ts version "$GITHUB_REF_NAME" | tee -a "$GITHUB_ENV" > "$RUNNER_TEMP/version.env"
+          # CI never runs for a tag, so this is always a dev build; the release workflow sets real versions.
+          npx tsx scripts/android-release.ts version "" > "$RUNNER_TEMP/version.env"
+          cat "$RUNNER_TEMP/version.env" | tee -a "$GITHUB_ENV"
           set -a && . "$RUNNER_TEMP/version.env" && set +a
           cd mobile/android && ./gradlew --no-daemon assembleRelease
 
