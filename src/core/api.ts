@@ -226,8 +226,12 @@ export function createApi({ profiles, today, rateUpdaterFor, sync, newId = () =>
           ownerPassphrase: typeof body.ownerPassphrase === 'string' ? body.ownerPassphrase : '',
           familyPassphrase: typeof body.familyPassphrase === 'string' ? body.familyPassphrase : '',
         };
+        const currency = body.currency === undefined ? 'USD' : body.currency;
+        if (!isCurrencyCode(currency)) {
+          throw new ApiError(422, 'Some fields need attention', { currency: 'Choose a currency' });
+        }
         try {
-          return json(201, await profiles.create(input, buildEmptyVault(input.name.trim())));
+          return json(201, await profiles.create(input, buildEmptyVault(input.name.trim(), currency)));
         } catch (err) {
           if (err instanceof ProfileValidationError) throw new ApiError(422, err.message, err.fields);
           if (err instanceof TooManyProfilesError) throw new ApiError(409, err.message);

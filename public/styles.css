@@ -143,6 +143,10 @@ ul.plain { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.6rem; 
 .field { display: grid; gap: 0.3rem; }
 .field label { font-weight: 600; }
 .field .hint { font-size: 0.85rem; color: var(--muted); margin: 0; }
+.field .hint.warning-text { color: var(--warn); }
+.filterable { display: grid; gap: 0.35rem; }
+.filterable .select-filter { font-size: 0.9rem; padding: 0.4rem 0.6rem; }
+.filterable .select-count:empty { display: none; }
 .field .error { color: var(--danger); font-size: 0.875rem; margin: 0; font-weight: 500; }
 .field .error:empty, .form-summary:empty { display: none; }
 .field-checkbox { grid-template-columns: auto 1fr; align-items: center; }

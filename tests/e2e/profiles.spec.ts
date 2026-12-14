@@ -90,6 +90,19 @@ test.describe('Adding a profile', () => {
     await expect(loginPage.tile(profile.name)).toBeVisible();
   });
 
+  test('a new profile can show totals in another currency', async ({ loginPage, newProfile, shell, page, tempProfiles }) => {
+    const profile = buildProfile();
+    await loginPage.open();
+    await loginPage.addProfileButton.click();
+    await expect(newProfile.currency).toHaveValue('USD'); // this browser is set to en-US
+    await newProfile.create({ ...profile, currency: 'EUR' });
+    await expect(shell.profileName).toHaveText(profile.name);
+    const session = (await (await page.request.get('/api/session')).json()) as { profile: { id: string } };
+    tempProfiles.track({ ...profile, id: session.profile.id });
+    await expect(page.getByText('All values in EUR')).toBeVisible();
+    await expect(page.getByTestId('net-worth')).toContainText('€0.00');
+  });
+
   test('mistakes are shown on the fields before anything is created', async ({ loginPage, newProfile, page }) => {
     await loginPage.open();
     await loginPage.addProfileButton.click();

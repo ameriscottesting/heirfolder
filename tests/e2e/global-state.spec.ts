@@ -91,6 +91,28 @@ test('an item in a new currency is left out of totals until it has a rate, then 
   }
 });
 
+test('a rate can be added for a currency before anything uses it, then totals switch to it', async ({ page, overview }) => {
+  await page.goto('/#/settings');
+  const reporting = page.getByLabel('Show totals in', { exact: true });
+  await expect(reporting.locator('option', { hasText: 'EUR' })).toHaveCount(0);
+  await page.getByRole('searchbox', { name: 'Filter add a currency list' }).fill('euro');
+  await page.getByLabel('Add a currency', { exact: true }).selectOption('EUR');
+  await page.getByRole('button', { name: 'Save rates' }).click();
+  await expect(page.locator('#rates-form [data-field="addRate"] .error')).toHaveText('Enter how many EUR one US dollar buys');
+  await page.getByLabel('Its rate per 1 USD').fill('0.92');
+  await page.getByRole('button', { name: 'Save rates' }).click();
+  await expect(page.getByRole('status')).toHaveText('Exchange rates saved.');
+
+  await expect(page.getByLabel('EUR per 1 USD')).toHaveValue('0.92');
+  await reporting.selectOption('EUR');
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  await expect(page.getByRole('status')).toHaveText('Settings saved.');
+  await overview.goto();
+  await expect(page.getByText('All values in EUR')).toBeVisible();
+  await expect(overview.netWorth).toContainText('€');
+  expect((await owner.put('/api/settings', { data: original.settings })).ok()).toBeTruthy();
+});
+
 test('totals can be shown in yen, without decimals', async ({ page, overview }) => {
   expect((await owner.put('/api/rates', { data: { ...(original.rates as object), usdTo: { ...(original.rates as { usdTo: object }).usdTo, JPY: '150' } } })).ok()).toBeTruthy();
   await page.goto('/#/settings');

@@ -7,7 +7,7 @@ test.describe('Contacts', () => {
     await page.goto('/#/contacts/new');
     await page.getByLabel('Name').fill(name);
     await page.getByLabel('Role').selectOption({ label: 'Accountant' });
-    await page.getByLabel('Country').selectOption({ label: '🇨🇴 Colombia' });
+    await page.getByLabel('Country', { exact: true }).selectOption({ label: '🇨🇴 Colombia' });
     await page.getByLabel('Email').fill('lucia@');
     await page.getByRole('button', { name: 'Add contact' }).click();
     await expect(page.locator('[data-field="email"] .error')).toHaveText('Enter a valid email address');

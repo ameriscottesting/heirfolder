@@ -105,6 +105,8 @@ describe('profile registry', () => {
     assert.equal(data.settings.ownerName, 'Eric Ouellette');
     assert.equal(data.assets.length, 0);
     assert.equal(data.rates.asOf, PLACEHOLDER_RATES_DATE);
+    // No made-up rates: the currencies you use get real ones on sign-in or in Settings.
+    assert.deepEqual(data.rates.usdTo, { USD: '1' });
   });
 
   test('a profile added by another process shows up without a restart', async () => {

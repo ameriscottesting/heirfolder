@@ -40,6 +40,16 @@ test.describe('Creating a profile', () => {
     expect(await res.json()).toMatchObject({ role: 'owner', ownerName: profile.name, profile: { id: profile.id, name: profile.name } });
     const vault = await (await ctx.get('/api/vault')).json();
     expect(vault).toMatchObject({ assets: [], contacts: [], documents: [], guideSteps: [] });
+    // Totals in US dollars unless asked otherwise.
+    expect(vault.settings.reportingCurrency).toBe('USD');
+    await ctx.dispose();
+  });
+
+  test('a new profile can show totals in any currency', async ({ tempProfiles }) => {
+    const profile = await tempProfiles.create({ ...buildProfile(), currency: 'EUR' } as ReturnType<typeof buildProfile>);
+    const { ctx } = await signIn(profile.id, profile.ownerPassphrase);
+    const vault = await (await ctx.get('/api/vault')).json();
+    expect(vault.settings.reportingCurrency).toBe('EUR');
     await ctx.dispose();
   });
 
@@ -61,6 +71,8 @@ test.describe('Creating a profile', () => {
     ['a missing family passphrase', { familyPassphrase: undefined }, 'familyPassphrase'],
     ['the same passphrase for both', { familyPassphrase: 'same-passphrase-twice', ownerPassphrase: 'same-passphrase-twice' }, 'familyPassphrase'],
     ['a passphrase that is a number', { ownerPassphrase: 1234567890123 }, 'ownerPassphrase'],
+    ['an unknown currency', { currency: 'XYZ' }, 'currency'],
+    ['a currency in lower case', { currency: 'eur' }, 'currency'],
   ];
   for (const [label, override, field] of invalid) {
     test(`refuses ${label}`, async ({ anonymous }) => {

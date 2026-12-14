@@ -155,3 +155,64 @@ test.describe('Safety', () => {
     await expect(shell.heading).toHaveText('Item not found');
   });
 });
+
+test.describe('Any country, any currency', () => {
+  test('a Japanese account in yen: whole amounts, and a note until it has a rate', async ({ assetForm, assetDetail, ownerApi, shell, page }) => {
+    const name = `Yokohama savings ${uid()}`;
+    await assetForm.gotoNew();
+    await assetForm.filterFor('country').fill('japan');
+    await expect(assetForm.field('country').locator('option')).toHaveCount(2); // the chosen one stays, plus Japan
+    await assetForm.field('country').selectOption({ label: '🇯🇵 Japan' });
+    await expect(assetForm.field('currency')).toHaveValue('JPY');
+    await expect(assetForm.currencyNote).toContainText('JPY has no decimals');
+    await expect(assetForm.currencyNote).toContainText("won't count in your totals");
+
+    await assetForm.fill({ name, category: 'Savings', institution: 'Hama Bank', value: '1,500.50' });
+    await assetForm.submitAdd.click();
+    await expect(assetForm.errorFor('value')).toHaveText('Enter a whole amount like 120,000 (JPY has no decimals)');
+
+    await assetForm.fill({ value: '1,500,000' });
+    await assetForm.submitAdd.click();
+    await expect(shell.flash).toHaveText(`Added "${name}".`);
+    ownerApi.track('/api/assets', page.url().split('/').pop()!);
+    await expect(assetDetail.detail('Value')).toContainText('¥1,500,000');
+    await expect(assetDetail.detail('Your share in USD')).toHaveText('No exchange rate');
+  });
+
+  test('a currency with three decimals keeps all three', async ({ assetForm, assetDetail, ownerApi, shell, page }) => {
+    const name = `Kuwait deposit ${uid()}`;
+    await assetForm.gotoNew();
+    await assetForm.fill({ name, category: 'Savings', country: '🇰🇼 Kuwait', institution: 'Gulf Bank', value: '2,500.125' });
+    await expect(assetForm.field('currency')).toHaveValue('KWD');
+    await expect(assetForm.currencyNote).toContainText('three decimals');
+    await assetForm.submitAdd.click();
+    await expect(shell.flash).toHaveText(`Added "${name}".`);
+    ownerApi.track('/api/assets', page.url().split('/').pop()!);
+    await expect(assetDetail.detail('Value')).toContainText('KWD 2,500.125');
+  });
+
+  test("the vault's own countries and currencies are listed first", async ({ assetForm }) => {
+    await assetForm.gotoNew();
+    const groups = assetForm.field('country').locator('optgroup');
+    await expect(groups).toHaveCount(2);
+    await expect(groups.first()).toHaveAttribute('label', 'In this vault');
+    await expect(groups.first().locator('option')).toHaveText(['🇨🇴 Colombia', '🇬🇧 United Kingdom', '🇺🇸 United States']);
+    await expect(assetForm.field('currency').locator('optgroup').first().locator('option')).toHaveText(['COP · Colombian Peso', 'GBP · British Pound', 'USD · US Dollar']);
+  });
+
+  test('the filter ignores accents and case, and Enter picks the first match', async ({ assetForm }) => {
+    await assetForm.gotoNew();
+    await assetForm.filterFor('country').fill('COTE D');
+    await expect(assetForm.field('country').locator('option', { hasText: 'Côte d’Ivoire' })).toHaveCount(1);
+    await assetForm.filterFor('country').press('Enter');
+    await expect(assetForm.field('country')).toHaveValue('CI');
+    await expect(assetForm.field('currency')).toHaveValue('XOF');
+    await expect(assetForm.field('country')).toBeFocused();
+  });
+
+  test('a new item defaults to the country most items are in', async ({ assetForm }) => {
+    await assetForm.gotoNew();
+    await expect(assetForm.field('country')).toHaveValue('US');
+    await expect(assetForm.field('currency')).toHaveValue('USD');
+  });
+});
