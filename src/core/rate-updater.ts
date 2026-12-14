@@ -56,7 +56,9 @@ export class RateUpdater {
       if (fetched.asOf <= saved.asOf) {
         return finish('current', `Checked ${this.source}: no newer rates than the ones from ${saved.asOf}.`);
       }
-      await saveRates(fetched);
+      // Keep rates for currencies the service didn't send (ones typed in by hand), so an update
+      // never drops a currency you use.
+      await saveRates({ asOf: fetched.asOf, usdTo: { ...saved.usdTo, ...fetched.usdTo } });
       return finish('updated', `Updated from ${this.source} with rates from ${fetched.asOf}.`);
     } catch (err) {
       const reason = err instanceof RateFetchError ? err.message : 'Something went wrong while fetching rates';

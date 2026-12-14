@@ -2,9 +2,9 @@ import { api, ApiError } from '../api.js';
 import { buildForm, emptyState, h, showErrors } from '../dom.js';
 import { formatMoney } from '../../shared/money.js';
 import { isLiability } from '../../shared/summary.js';
-import { CATEGORY_LABELS, COUNTRIES, type GuideStepInput } from '../../shared/types.js';
+import { CATEGORY_LABELS, type GuideStepInput } from '../../shared/types.js';
 import type { Ctx } from '../main.js';
-import { contactCard, countryLabel, deleteControl, linkButton, notFound, pageHeader } from './common.js';
+import { contactCard, countriesUsed, countryLabel, deleteControl, linkButton, notFound, pageHeader } from './common.js';
 
 /** The page your family sees first: what to do, in order, then everything country by country. */
 export function renderGuide(ctx: Ctx): HTMLElement {
@@ -45,7 +45,7 @@ export function renderGuide(ctx: Ctx): HTMLElement {
             : `${vault.settings.ownerName} has not listed any accounts or property here yet.`,
           ...(ctx.isOwner ? [linkButton('#/assets/new', 'Add an asset or debt')] : [])))
       : null,
-    COUNTRIES.map((country) => {
+    countriesUsed(active).map((country) => {
       const items = active.filter((a) => a.country === country);
       if (!items.length) return null;
       return h('div', { className: 'panel guide-country' },

@@ -61,4 +61,24 @@ test.describe('Contacts, documents and guide steps', () => {
     expect(Object.keys((await res.json()).fields).sort()).toEqual(['COP', 'GBP', 'USD', 'asOf']);
     expect((await (await owner.get('/api/vault')).json()).rates).toEqual(before);
   });
+
+  test('rates for an unknown currency, or without USD at 1, are refused without being changed', async ({ owner }) => {
+    const before = (await (await owner.get('/api/vault')).json()).rates;
+    const unknown = await owner.put('/api/rates', { data: { asOf: '2026-11-30', usdTo: { USD: '1', XYZ: '2', eur: '0.9' } } });
+    expect(unknown.status()).toBe(422);
+    expect(Object.keys((await unknown.json()).fields).sort()).toEqual(['XYZ', 'eur']);
+    const noUsd = await owner.put('/api/rates', { data: { asOf: '2026-11-30', usdTo: { EUR: '0.9' } } });
+    expect(Object.keys((await noUsd.json()).fields)).toEqual(['USD']);
+    const notAnObject = await owner.put('/api/rates', { data: { asOf: '2026-11-30', usdTo: ['USD'] } });
+    expect(Object.keys((await notAnObject.json()).fields)).toEqual(['usdTo']);
+    expect((await (await owner.get('/api/vault')).json()).rates).toEqual(before);
+  });
+
+  test('totals cannot switch to a currency that has no rate', async ({ owner }) => {
+    const before = (await (await owner.get('/api/vault')).json()).settings;
+    const res = await owner.put('/api/settings', { data: { reportingCurrency: 'CHF' } });
+    expect(res.status()).toBe(422);
+    expect((await res.json()).fields.reportingCurrency).toBe('Add an exchange rate for CHF first, so totals can be shown in it');
+    expect((await (await owner.get('/api/vault')).json()).settings).toEqual(before);
+  });
 });

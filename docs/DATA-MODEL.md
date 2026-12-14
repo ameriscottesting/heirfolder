@@ -5,7 +5,7 @@ Kinfolio records **what you own, what you owe, who to call and where the papers 
 ## Design principles
 
 1. **Written for the reader, not the owner.** Every item has a plain-language name and a "How to claim" field. A balance alone doesn't tell your family what to do.
-2. **Money is never a float.** Amounts are whole numbers of minor units (cents, pence, centavos). Exchange rates are decimal strings. Conversion uses integer maths and rounds half away from zero.
+2. **Money is never a float.** Amounts are whole numbers of ISO 4217 minor units (cents, pence, centavos; whole yen; thousandths of a Kuwaiti dinar). Exchange rates are decimal strings. Conversion uses integer maths and rounds half away from zero.
 3. **Each item stays in its own currency.** A Colombian apartment is stored in COP. Totals are converted to your reporting currency when they're displayed, so you can change the reporting currency or update rates without touching any record.
 4. **Store pointers, not secrets.** References are limited to the last 4 digits (the app rejects anything that looks like a full account number). Passwords don't belong here at all. Say *where* to find them instead.
 5. **Records go stale.** Every item has a "last reviewed" date, and the overview flags anything older than your review interval (180 days by default).
@@ -18,9 +18,9 @@ One list holds both. The category decides whether an item adds to or subtracts f
 |---|---|---|
 | `name` | Medellín apartment | Something your family will recognise |
 | `category` | `property` | Assets: bank account, savings, investment, pension, property, life insurance, vehicle, business interest, other. Debts: mortgage, loan, credit card |
-| `country` | `CO` | US, UK or CO. Decides which legal process applies |
+| `country` | `CO` | Any ISO 3166-1 alpha-2 code, except that the United Kingdom is `UK` (see `src/shared/world.ts`). Decides which legal process applies |
 | `institution` | Oficina de Registro… | Bank, provider, insurer or registry |
-| `currency` | `COP` | USD, GBP or COP. Usually the local currency, but not always (e.g. a USD account in the UK) |
+| `currency` | `COP` | Any current ISO 4217 code. Usually the local currency, but not always (e.g. a USD account in the UK) |
 | `valueMinor` | `65000000000` | COP 650,000,000.00 in centavos. For debts, the amount owed. For life insurance, the death benefit |
 | `valuedOn` | 2026-11-15 | When the value was last checked |
 | `ownership` | `sole` / `joint` / `trust` / `company` | Decides who inherits and how |
@@ -53,8 +53,8 @@ An ordered list of first things to do (`order`, `title`, `detail`, optional `con
 ## Settings and exchange rates
 
 - `ownerName`, `reportingCurrency`, `reviewIntervalDays` (default 180), `rateMaxAgeDays` (default 30).
-- `rates`: how many GBP and COP one US dollar buys, plus the date the rates were taken. Totals are flagged when rates are older than `rateMaxAgeDays`.
-- Rates are fetched automatically when the owner signs in (see the README). Fetched rates are rounded half away from zero to 6 decimal places, and `asOf` is the service's own date for them (the oldest, if GBP and COP were published on different days). They replace the saved rates only when `asOf` is later.
+- `rates`: how many units of each currency you use one US dollar buys (USD is always `"1"`), plus the date the rates were taken. An item whose currency has no rate is left out of totals, and the overview names it, until a rate is added. Totals can only be switched to a currency that has a rate. Totals are flagged when rates are older than `rateMaxAgeDays`.
+- Rates are fetched automatically when the owner signs in (see the README). Fetched rates are rounded half away from zero to 6 decimal places, and `asOf` is the service's own date for them (the oldest, if GBP and COP were published on different days). They replace the saved rates only when `asOf` is later, and rates for currencies the service didn't send are kept.
 
 ## Referential rules
 

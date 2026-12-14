@@ -34,7 +34,7 @@ test.describe('Spreadsheet import API', () => {
 
   test('preview checks every row and changes nothing', async ({ owner }) => {
     const good = buildImportRow();
-    const csv = buildImportCsv([good, buildImportRow({ value: '-5' }), buildImportRow({ country: 'FR' })]);
+    const csv = buildImportCsv([good, buildImportRow({ value: '-5' }), buildImportRow({ country: 'Narnia' })]);
     const res = await owner.post('/api/import/assets/preview', { data: { csv } });
     expect(res.status()).toBe(200);
     const preview = (await res.json()) as ImportPreview;
@@ -198,7 +198,7 @@ test.describe('Spreadsheet import API', () => {
 
     test('the skipped rows, once fixed, import on their own without clashing with the rest', async ({ seed }) => {
       const good = buildImportRow();
-      const bad = buildImportRow({ country: 'France' });
+      const bad = buildImportRow({ country: 'Narnia' });
       await seed.importReady('assets', buildImportCsv([good, bad]));
       const [fixed] = await seed.importCsv(buildImportCsv([{ ...bad, country: 'US' }]));
       expect(fixed.name).toBe(bad.name);

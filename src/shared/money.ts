@@ -1,15 +1,26 @@
 import type { Currency, ExchangeRates } from './types.js';
+import { displayDigits, minorDigits } from './world.js';
 
 /**
- * Money helpers. Amounts are always integers in minor units (cents, pence, centavos)
- * and exchange rates are decimal strings, so no floating-point arithmetic touches money.
+ * Money helpers. Amounts are always integers in ISO 4217 minor units (cents, pence, centavos,
+ * whole yen, thousandths of a Kuwaiti dinar) and exchange rates are decimal strings, so no
+ * floating-point arithmetic touches money.
  */
 
 const RATE_SCALE_DIGITS = 6;
 const RATE_SCALE = 10n ** BigInt(RATE_SCALE_DIGITS);
 
-/** Digits shown when displaying each currency. COP is shown without centavos, as Colombians write it. */
-export const DISPLAY_DECIMALS: Record<Currency, number> = { USD: 2, GBP: 2, COP: 0 };
+/** Thrown when an amount needs converting from or to a currency that has no saved rate. */
+export class MissingRateError extends RangeError {
+  constructor(readonly currency: Currency) {
+    super(`No exchange rate for ${currency}`);
+  }
+}
+
+/** Whether the saved rates can convert this currency. */
+export function hasRate(rates: ExchangeRates, currency: Currency): boolean {
+  return currency === 'USD' || typeof rates.usdTo[currency] === 'string' && rates.usdTo[currency] !== '';
+}
 
 /** Divide two BigInts, rounding half away from zero. */
 export function divRound(numerator: bigint, denominator: bigint): bigint {
@@ -57,13 +68,26 @@ export function toRateString(value: number): string {
   return fracPart ? `${intPart}.${fracPart}` : String(intPart);
 }
 
-/** Convert an amount in minor units from one currency to another. */
+function rateOf(rates: ExchangeRates, currency: Currency): bigint {
+  if (currency === 'USD') return RATE_SCALE;
+  if (!hasRate(rates, currency)) throw new MissingRateError(currency);
+  return parseRate(rates.usdTo[currency]);
+}
+
+/**
+ * Convert an amount in minor units from one currency to another, allowing for the two having
+ * different minor units (100,000 JPY is 100000 units; in USD that's cents, two more digits).
+ * Throws MissingRateError when either currency has no saved rate.
+ */
 export function convertMinor(amountMinor: number, from: Currency, to: Currency, rates: ExchangeRates): number {
   if (!Number.isSafeInteger(amountMinor)) throw new RangeError('Amount must be a whole number of minor units');
   if (from === to) return amountMinor;
-  const fromRate = parseRate(rates.usdTo[from]);
-  const toRate = parseRate(rates.usdTo[to]);
-  return Number(divRound(BigInt(amountMinor) * toRate, fromRate));
+  const shift = minorDigits(to) - minorDigits(from);
+  let numerator = BigInt(amountMinor) * rateOf(rates, to);
+  let denominator = rateOf(rates, from);
+  if (shift > 0) numerator *= 10n ** BigInt(shift);
+  else if (shift < 0) denominator *= 10n ** BigInt(-shift);
+  return Number(divRound(numerator, denominator));
 }
 
 /** Apply an ownership share (1–100%) to an amount, rounding to the nearest minor unit. */
@@ -77,37 +101,50 @@ export function applyShare(amountMinor: number, percent: number): number {
 }
 
 /**
- * Parse a user-typed amount ("1,234.56", "£1,234", "COP 4,500,000") into minor units.
- * Accepts digits with optional comma thousands separators and up to 2 decimal places.
- * Returns null for anything ambiguous or invalid (e.g. "4.500.000", "-5", "12.345")
- * rather than guessing.
+ * Parse a user-typed amount ("1,234.56", "£1,234", "COP 4,500,000", "¥120,000") into minor units of
+ * the given currency. Accepts digits with optional comma thousands separators and no more decimal
+ * places than the currency has (2 for most, none for JPY, 3 for KWD). Returns null for anything
+ * ambiguous or invalid (e.g. "4.500.000", "-5", "12.345" in USD) rather than guessing.
  */
-export function parseAmount(input: string): number | null {
-  const cleaned = input.trim().replace(/^[£$]|^COP\s*|^USD\s*|^GBP\s*/i, '').trim();
-  if (!/^(\d{1,3}(,\d{3})+|\d+)(\.\d{1,2})?$/.test(cleaned)) return null;
+export function parseAmount(input: string, currency: Currency): number | null {
+  const digits = minorDigits(currency);
+  const cleaned = input.trim()
+    // A leading currency code ("COP 4,500,000", "usd5") and/or symbol ("£", "US$", "R$", "€").
+    .replace(/^[A-Za-z]{3}(?=[\s\d])\s*/, '')
+    .replace(/^[A-Za-z]{0,2}[^\w\s\-(),.]{1,2}\s*/, '');
+  const fraction = digits > 0 ? `(\\.\\d{1,${digits}})?` : '';
+  if (!new RegExp(`^(\\d{1,3}(,\\d{3})+|\\d+)${fraction}$`).test(cleaned)) return null;
   const [whole, frac = ''] = cleaned.replace(/,/g, '').split('.');
-  const minor = Number(whole) * 100 + Number(frac.padEnd(2, '0'));
+  const minor = Number(whole) * 10 ** digits + Number(frac.padEnd(digits, '0') || '0');
   return Number.isSafeInteger(minor) ? minor : null;
 }
 
-/** Turn minor units back into an editable string, e.g. 123456 → "1234.56". */
-export function minorToInput(amountMinor: number): string {
+/** Turn minor units back into an editable string, e.g. 123456 USD → "1234.56", 120000 JPY → "120000". */
+export function minorToInput(amountMinor: number, currency: Currency): string {
+  const digits = minorDigits(currency);
   const sign = amountMinor < 0 ? '-' : '';
   const abs = Math.abs(amountMinor);
-  return `${sign}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;
+  if (digits === 0) return `${sign}${abs}`;
+  const unit = 10 ** digits;
+  return `${sign}${Math.floor(abs / unit)}.${String(abs % unit).padStart(digits, '0')}`;
 }
 
-/** Display an amount, e.g. formatMoney(123456, 'GBP') → "£1,234.56", formatMoney(450000000, 'COP') → "COP 4,500,000". */
+/**
+ * Display an amount, e.g. formatMoney(123456, 'GBP') → "£1,234.56", formatMoney(450000000, 'COP') →
+ * "COP 4,500,000", formatMoney(120000, 'JPY') → "¥120,000", formatMoney(1500, 'KWD') → "KWD 1.500".
+ */
 export function formatMoney(amountMinor: number, currency: Currency): string {
-  const decimals = DISPLAY_DECIMALS[currency];
-  const roundedMinor = decimals === 2 ? amountMinor : Number(divRound(BigInt(amountMinor), 100n)) * 100;
+  const stored = minorDigits(currency);
+  const shown = Math.min(displayDigits(currency), stored);
+  const drop = 10n ** BigInt(stored - shown);
+  const roundedMinor = Number(divRound(BigInt(amountMinor), drop) * drop);
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency,
     currencyDisplay: currency === 'COP' ? 'code' : 'symbol',
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
+    minimumFractionDigits: shown,
+    maximumFractionDigits: shown,
   })
-    .format(roundedMinor / 100)
-    .replace(/ /g, ' ');
+    .format(roundedMinor / 10 ** stored)
+    .replace(/\u00a0/g, ' ');
 }

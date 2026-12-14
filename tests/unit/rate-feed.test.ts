@@ -134,6 +134,13 @@ describe('RateUpdater', () => {
     assert.deepEqual(saved, { asOf: '2026-12-11', usdTo: { USD: '1', GBP: '0.74', COP: '3900' } });
   });
 
+  test('keeps rates for currencies the service did not send, e.g. one typed in by hand', async () => {
+    saved = { ...saved, usdTo: { ...saved.usdTo, CHF: '0.88' } };
+    fake.set({ body: frankfurterRows('2026-12-11', 0.74, 3900) });
+    await make().update();
+    assert.deepEqual(saved, { asOf: '2026-12-11', usdTo: { USD: '1', GBP: '0.74', COP: '3900', CHF: '0.88' } });
+  });
+
   test('keeps saved rates that are as new or newer, e.g. typed in by hand', async () => {
     fake.set({ body: frankfurterRows('2026-11-28', 0.5, 1) });
     const status = await make().update();

@@ -188,7 +188,7 @@ test.describe('Importing the rows that are ready, and skipping the rest', () => 
 
   test('the choice only appears when some rows are ready', async ({ importPage }) => {
     await importPage.goto();
-    await importPage.choose(buildImportCsv([buildImportRow({ value: '' }), buildImportRow({ country: 'FR' })]));
+    await importPage.choose(buildImportCsv([buildImportRow({ value: '' }), buildImportRow({ country: 'Narnia' })]));
     await expect(importPage.summary).toHaveText('2 of 2 rows need fixing.');
     await expect(importPage.choice).toHaveCount(0);
     await importPage.choose(buildImportCsv([buildImportRow()]));

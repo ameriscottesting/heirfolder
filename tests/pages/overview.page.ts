@@ -7,6 +7,7 @@ export class OverviewPage {
   readonly payoutsOnDeath: Locator;
   readonly reviewNotice: Locator;
   readonly ratesStaleNotice: Locator;
+  readonly missingRatesNotice: Locator;
   readonly countryTable: Locator;
 
   constructor(readonly page: Page) {
@@ -16,6 +17,7 @@ export class OverviewPage {
     this.payoutsOnDeath = page.getByTestId('payouts-on-death');
     this.reviewNotice = page.getByTestId('needs-review');
     this.ratesStaleNotice = page.getByTestId('rates-stale');
+    this.missingRatesNotice = page.getByTestId('missing-rates');
     this.countryTable = page.getByRole('table', { name: 'Totals by country' });
   }
 
