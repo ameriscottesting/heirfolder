@@ -1,0 +1,23 @@
+// Gradle init script used by CI and release builds.
+// Maven Central often answers GitHub's runners with "429 Too Many Requests".
+// This sends every Maven Central request (our build, Capacitor's own
+// subprojects and their buildscripts, and plugins) to Google's mirror instead.
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+
+def useMirror = { RepositoryHandler repos ->
+  repos.configureEach { repo ->
+    if (repo instanceof MavenArtifactRepository && repo.url.toString().contains('repo.maven.apache.org')) {
+      repo.url = mirror
+    }
+  }
+}
+
+settingsEvaluated { settings ->
+  useMirror(settings.pluginManagement.repositories)
+  useMirror(settings.dependencyResolutionManagement.repositories)
+}
+
+allprojects {
+  useMirror(buildscript.repositories)
+  useMirror(repositories)
+}
