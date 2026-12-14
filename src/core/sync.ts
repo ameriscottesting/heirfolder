@@ -2,7 +2,8 @@ import { parseVaultFile, type VaultFile } from './crypto.js';
 import { DriveClient, DriveError, type DriveClientOptions, type DriveFile, type TokenSource } from './drive.js';
 import type { ProfileRegistry } from './profiles.js';
 import type { Storage } from './storage.js';
-import type { ProfileSyncStatus, SyncChoice, SyncStatus } from '../shared/sync.js';
+import type { DriveVaults, ProfileSyncStatus, SyncChoice, SyncStatus } from '../shared/sync.js';
+import type { ProfileInfo } from '../shared/profiles.js';
 
 /**
  * Keeps a profile's encrypted vault file in step with a copy in the owner's Google Drive, so the
@@ -33,8 +34,10 @@ export interface DriveAccount {
   connected(): Promise<boolean>;
   /** An access token for Drive. Throws DriveError(401) if the account isn't connected any more. */
   token: TokenSource;
-  /** The address of Google's sign-in page, to send the browser to. `returnTo` is Kinfolio's own address. */
+  /** Desktop: the address of Google's sign-in page, to send the browser to. `returnTo` is Kinfolio's own address. */
   connectUrl?(returnTo: string): Promise<string>;
+  /** Phone: sign in right here (Android shows its own account picker). Throws SyncError if it didn't work. */
+  connect?(): Promise<void>;
   /** Sign out: forget (and revoke) the saved token. */
   disconnect(): Promise<void>;
   /** Why the last sign-in didn't work, if it didn't. */
@@ -163,7 +166,7 @@ export class SyncEngine {
       connected,
       account: connected ? state.account : null,
       connectError: this.account.lastError?.() ?? null,
-      canConnect: !!this.account.connectUrl,
+      canConnect: !!(this.account.connectUrl || this.account.connect),
       profile: this.profileStatus(state.profiles[profileId], connected),
     };
   }
@@ -184,10 +187,19 @@ export class SyncEngine {
     return { ...base, state: 'synced', message: 'Synced with Google Drive.' };
   }
 
-  /** The URL of Google's sign-in page (desktop). */
-  async connectUrl(returnTo: string): Promise<string> {
-    if (!this.account.connectUrl) throw new SyncError(404, 'Sign in to Google from the app instead');
-    return this.account.connectUrl(returnTo);
+  /**
+   * Start connecting Google. On the desktop this gives the address of Google's sign-in page, and
+   * the browser comes back when it's done. On a phone, sign-in happens right away.
+   */
+  async connect(returnTo: string | undefined): Promise<{ url?: string }> {
+    if (this.account.connectUrl) {
+      if (!returnTo) throw new SyncError(400, 'Connect from the Kinfolio window');
+      return { url: await this.account.connectUrl(returnTo) };
+    }
+    if (!this.account.connect) throw new SyncError(404, 'Google sign-in is not available here');
+    await this.account.connect();
+    await this.connected();
+    return {};
   }
 
   /** Called once sign-in has worked: remember which Google account it is. */
@@ -199,6 +211,66 @@ export class SyncEngine {
       // Problems from before (an expired sign-in, say) may be gone now.
       for (const entry of Object.values(state.profiles)) entry.error = null;
       await this.save(state);
+    });
+  }
+
+  /**
+   * True where Google is signed in to right here (a phone): the launch screen can then connect Google
+   * and add a profile from Drive before anyone has signed in to Kinfolio. Nobody but the phone's
+   * owner is at a phone's launch screen; the desktop app never allows it.
+   */
+  get signsInHere(): boolean {
+    return !!this.account.connect && !this.account.connectUrl;
+  }
+
+  /** The vaults in the Kinfolio folder in Drive that aren't on this device yet. */
+  async driveVaults(): Promise<DriveVaults> {
+    if (!(await this.account.connected())) return { connected: false, vaults: [] };
+    let files: DriveFile[];
+    try {
+      files = await this.drive.list(await this.folder());
+    } catch (err) {
+      throw new SyncError(502, describe(err));
+    }
+    const linked = new Set(Object.values((await this.load()).profiles).map((e) => e.fileId));
+    return {
+      connected: true,
+      vaults: files
+        .filter((f) => !linked.has(f.id))
+        .map((f) => ({ fileId: f.id, name: f.appProperties?.kinfolioProfile ?? f.name.replace(/\.kinfolio\.json$/, ''), modifiedTime: f.modifiedTime })),
+    };
+  }
+
+  /**
+   * Add a profile from a vault in Drive, and keep it synced. The passphrase (either one) must open
+   * it, as when opening a vault file. Throws ProfileValidationError for a wrong name or passphrase.
+   */
+  openFromDrive(fileId: string, input: { name: unknown; passphrase: unknown }): Promise<ProfileInfo> {
+    return this.exclusive(async () => {
+      await this.requireConnected();
+      let remote: DriveFile | null;
+      let text: string;
+      try {
+        remote = await this.drive.get(fileId);
+        if (!remote) throw new SyncError(404, 'That vault is no longer in Google Drive');
+        text = await this.drive.download(fileId);
+      } catch (err) {
+        if (err instanceof SyncError) throw err;
+        throw new SyncError(502, describe(err));
+      }
+      const profile = await this.profiles.importVault({ name: input.name, passphrase: input.passphrase, vault: text });
+      const file = await this.profiles.file(profile.id);
+      const stored = file && (await this.storage.read(file.file));
+      if (!stored) throw new SyncError(500, 'The vault was not saved');
+      await this.put(profile.id, {
+        fileId: remote.id,
+        baseRevision: remote.headRevisionId,
+        baseHash: await sha256(stored),
+        lastSyncedAt: this.now().toISOString(),
+        conflict: null,
+        error: null,
+      });
+      return profile;
     });
   }
 

@@ -369,10 +369,38 @@ export function createApi({ profiles, today, rateUpdaterFor, sync, newId = () =>
       return json(200, next);
     }
 
+    // On a phone, the launch screen can connect Google and add a profile from Drive before anyone
+    // has signed in. Never on the desktop, whose launch screen anyone at the computer can reach.
+    if (sync?.signsInHere && !profiles.findSession(req.session)) {
+      try {
+        if (path === '/api/sync/drive' && method === 'GET') return json(200, await sync.driveVaults());
+        if (path === '/api/sync/connect' && method === 'POST') {
+          await sync.connect(undefined);
+          return json(200, await sync.driveVaults());
+        }
+      } catch (err) {
+        if (err instanceof SyncError) throw new ApiError(err.status, err.message);
+        throw err;
+      }
+    }
+    if (path === '/api/sync/drive/open' && method === 'POST') {
+      if (!sync?.signsInHere) throw new ApiError(404, 'Not found');
+      const { fileId, name, passphrase } = await req.body();
+      if (typeof fileId !== 'string' || !fileId) throw new ApiError(422, 'Choose a vault', { fileId: 'Choose a vault' });
+      try {
+        return json(201, await sync.openFromDrive(fileId, { name, passphrase }));
+      } catch (err) {
+        if (err instanceof SyncError) throw new ApiError(err.status, err.message);
+        if (err instanceof ProfileValidationError) throw new ApiError(422, err.message, err.fields);
+        if (err instanceof TooManyProfilesError) throw new ApiError(409, err.message);
+        throw err;
+      }
+    }
+
     // Google Drive sync, for the profile that's open. Owner only: the family view is read-only.
     if (path === '/api/sync' || path.startsWith('/api/sync/')) {
-      const { profileId } = requireRole(req, 'owner');
       if (!sync) throw new ApiError(404, 'Google Drive sync is not available');
+      const { profileId } = requireRole(req, 'owner');
       try {
         return await syncRoute(req, sync, profileId);
       } catch (err) {
@@ -481,8 +509,8 @@ export function createApi({ profiles, today, rateUpdaterFor, sync, newId = () =>
       return json(200, await sync.status(profileId));
     }
     if (path === '/api/sync/connect' && method === 'POST') {
-      if (!req.origin) throw new ApiError(400, 'Connect from the Kinfolio window');
-      return json(200, { url: await sync.connectUrl(req.origin) });
+      const { url } = await sync.connect(req.origin);
+      return json(200, url ? { url } : await sync.status(profileId));
     }
     if (path === '/api/sync/profile' && method === 'POST') {
       await sync.enable(profileId);
@@ -491,6 +519,10 @@ export function createApi({ profiles, today, rateUpdaterFor, sync, newId = () =>
     if (path === '/api/sync/profile' && method === 'DELETE') {
       await sync.disable(profileId);
       return json(200, await sync.status(profileId));
+    }
+    if (path === '/api/sync/drive' && method === 'GET') {
+      if (!sync.signsInHere) throw new ApiError(404, 'Not found');
+      return json(200, await sync.driveVaults());
     }
     if (path === '/api/sync/now' && method === 'POST') {
       await sync.sync(profileId);

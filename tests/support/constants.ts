@@ -44,3 +44,7 @@ export const SYNC_DATA_DIR = '.tmp/sync-data';
 export const FAKE_GOOGLE_PORT = 4395;
 export const FAKE_GOOGLE_URL = `http://127.0.0.1:${FAKE_GOOGLE_PORT}`;
 export const FAKE_GOOGLE_CLIENT_ID = 'kinfolio-tests.apps.googleusercontent.com';
+
+/** A second fake Google for the phone build's tests (the "local" project), so they never share one with the sync tests. */
+export const FAKE_GOOGLE_PHONE_PORT = 4394;
+export const FAKE_GOOGLE_PHONE_URL = `http://127.0.0.1:${FAKE_GOOGLE_PHONE_PORT}`;

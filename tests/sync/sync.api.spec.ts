@@ -103,7 +103,7 @@ test.describe('syncing a profile', () => {
   test('an edit on the phone arrives with Sync now', async ({ owner, google, profile }) => {
     await connectGoogle(owner);
     await startSync(owner);
-    await google.editOnPhone(profile.id, profile.ownerPassphrase, (d) => d.assets.push({ ...buildAsset({ name: 'Added on the phone' }), id: 'from-phone' }));
+    await google.editOnAnotherDevice(profile.id, profile.ownerPassphrase, (d) => d.assets.push({ ...buildAsset({ name: 'Added on the phone' }), id: 'from-phone' }));
     const res = await owner.post('/api/sync/now');
     expect((await res.json()).profile.state).toBe('synced');
     expect((await vaultOf(owner)).assets.map((a) => a.name)).toContain('Added on the phone');
@@ -113,7 +113,7 @@ test.describe('syncing a profile', () => {
     await connectGoogle(owner);
     await startSync(owner);
     await owner.delete('/api/session');
-    await google.editOnPhone(profile.id, profile.ownerPassphrase, (d) => void (d.settings.ownerName = 'Renamed on the phone'));
+    await google.editOnAnotherDevice(profile.id, profile.ownerPassphrase, (d) => void (d.settings.ownerName = 'Renamed on the phone'));
     await signIn(owner, profile);
     expect((await vaultOf(owner)).settings.ownerName).toBe('Renamed on the phone');
   });
@@ -135,7 +135,7 @@ test.describe('conflicts', () => {
     await connectGoogle(owner);
     await startSync(owner);
     // Both sides change before they sync: the phone saves to Drive, then this computer saves too.
-    await google.editOnPhone(profile.id, profile.ownerPassphrase, (d) => d.assets.push({ ...buildAsset({ name: 'Added on the phone' }), id: 'from-phone' }));
+    await google.editOnAnotherDevice(profile.id, profile.ownerPassphrase, (d) => d.assets.push({ ...buildAsset({ name: 'Added on the phone' }), id: 'from-phone' }));
     await owner.post('/api/assets', { data: buildAsset({ name: 'Added on the PC' }) });
     const res = await owner.post('/api/sync/now');
     expect((await res.json()).profile.state).toBe('conflict');

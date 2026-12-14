@@ -22,10 +22,29 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // Kinfolio's own signing key, when one is given (in CI it comes from the repository's secrets).
+    // Google sign-in only works for an APK signed with the key registered for the "Android" client
+    // in Google Cloud, so every build that should sign in must be signed with it. Without it, Gradle
+    // uses its usual throwaway debug key, and everything except Google sign-in still works.
+    def keystore = System.getenv('KINFOLIO_KEYSTORE_FILE')
+    signingConfigs {
+        kinfolio {
+            if (keystore) {
+                storeFile file(keystore)
+                storePassword System.getenv('KINFOLIO_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('KINFOLIO_KEY_ALIAS') ?: 'kinfolio'
+                keyPassword System.getenv('KINFOLIO_KEY_PASSWORD') ?: System.getenv('KINFOLIO_KEYSTORE_PASSWORD')
+            }
+        }
+    }
     buildTypes {
+        debug {
+            if (keystore) signingConfig signingConfigs.kinfolio
+        }
         release {
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (keystore) signingConfig signingConfigs.kinfolio
         }
     }
 }
@@ -36,6 +55,8 @@ dependencies {
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
+    // Google sign-in for Drive sync (AuthorizationClient).
+    implementation "com.google.android.gms:play-services-auth:22.0.0"
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"

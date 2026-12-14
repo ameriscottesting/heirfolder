@@ -38,7 +38,7 @@ test('@smoke connect Google Drive and sync the profile from Settings', async ({ 
 test('an edit made on the phone shows after Sync now', async ({ page, profile, owner, google }) => {
   void owner;
   await connectAndSync(page, profile);
-  await google.editOnPhone(profile.id, profile.ownerPassphrase, (d) => d.assets.push({ ...buildAsset({ name: 'Bought on the phone' }), id: 'phone-1' }));
+  await google.editOnAnotherDevice(profile.id, profile.ownerPassphrase, (d) => d.assets.push({ ...buildAsset({ name: 'Bought on the phone' }), id: 'phone-1' }));
   await page.getByRole('button', { name: 'Sync now' }).click();
   await expect(page.getByRole('status')).toHaveText('Synced with Google Drive.');
   await page.goto('/#/assets');
@@ -48,7 +48,7 @@ test('an edit made on the phone shows after Sync now', async ({ page, profile, o
 test('a conflict offers three choices, and "Keep both" adds the Drive copy as a profile', async ({ page, profile, owner, google }) => {
   void owner;
   await connectAndSync(page, profile);
-  await google.editOnPhone(profile.id, profile.ownerPassphrase, (d) => void (d.settings.ownerName = 'Phone name'));
+  await google.editOnAnotherDevice(profile.id, profile.ownerPassphrase, (d) => void (d.settings.ownerName = 'Phone name'));
   await page.request.post('/api/assets', { data: buildAsset({ name: 'PC asset' }) });
   await page.getByRole('button', { name: 'Sync now' }).click();
   await page.reload();

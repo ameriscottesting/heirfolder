@@ -10,6 +10,15 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
+/**
+ * KINFOLIO_GOOGLE_BASE_URL makes the test build: Google's addresses point at the fake Google
+ * (tests/support/fake-google-server.ts). Never set it for a build that goes on a phone.
+ */
+const googleBase = (process.env.KINFOLIO_GOOGLE_BASE_URL ?? '').replace(/\/$/, '');
+if (googleBase && !/^http:\/\/127\.0\.0\.1:\d+$/.test(googleBase)) {
+  throw new Error('KINFOLIO_GOOGLE_BASE_URL is only for tests: it must be http://127.0.0.1:<port>');
+}
+
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'dist', 'local');
 
@@ -24,6 +33,7 @@ await build({
   target: ['chrome111', 'safari16', 'firefox115'],
   outfile: join(out, 'js', 'app.js'),
   legalComments: 'none',
+  define: { __GOOGLE_BASE__: JSON.stringify(googleBase) },
   logLevel: 'warning',
 });
 
@@ -31,8 +41,11 @@ copyFileSync(join(root, 'public', 'styles.css'), join(out, 'styles.css'));
 
 // The desktop page, pointed at the bundle. Paths are relative so it works from any folder (an
 // Android app serves it from its own files). With no server to send security headers, the
-// content security policy goes in the page itself, and it allows no connections at all.
-const csp = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
+// content security policy goes in the page itself. The only connections it allows are to Google
+// Drive (uploading and fetching the encrypted vault) and to Google's token service (taking back the
+// permission on disconnect).
+const connect = googleBase || 'https://www.googleapis.com https://oauth2.googleapis.com';
+const csp = `default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src ${connect}; object-src 'none'; base-uri 'none'; form-action 'none'`;
 const html = readFileSync(join(root, 'public', 'index.html'), 'utf8')
   .replace('<meta charset="utf-8" />', `<meta charset="utf-8" />\n    <meta http-equiv="Content-Security-Policy" content="${csp}" />`)
   .replace('href="/styles.css"', 'href="styles.css"')
@@ -41,4 +54,4 @@ if (!html.includes('src="js/app.js"') || !html.includes('href="styles.css"')) {
   throw new Error('public/index.html changed shape: update scripts/build-local.ts');
 }
 writeFileSync(join(out, 'index.html'), html);
-console.log(`Serverless build written to ${out}`);
+console.log(`Serverless build written to ${out}${googleBase ? ` (TEST build: Google is ${googleBase})` : ''}`);

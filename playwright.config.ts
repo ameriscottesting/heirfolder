@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 import {
-  FAKE_GOOGLE_CLIENT_ID, FAKE_GOOGLE_PORT, FAKE_GOOGLE_URL, SYNC_DATA_DIR, SYNC_PORT, SYNC_URL,
+  FAKE_GOOGLE_CLIENT_ID, FAKE_GOOGLE_PHONE_PORT, FAKE_GOOGLE_PHONE_URL, FAKE_GOOGLE_PORT, FAKE_GOOGLE_URL, SYNC_DATA_DIR, SYNC_PORT, SYNC_URL,
 } from './tests/support/constants';
 import { BASE_URL, LOCAL_URL, FAKE_RATES_ORIGIN, FAKE_RATES_PORT, FAKE_RATES_URL, PORT, STORAGE_STATE, TEST_DATA_DIR, TEST_TODAY } from './tests/support/constants';
 
@@ -97,10 +97,19 @@ export default defineConfig({
   webServer: [
     {
       // The serverless build as plain files (rebuilt first, so it's never stale).
+      // This is the test build: Google's addresses point at the phone tests' fake Google.
       command: 'npm run build:local && npx tsx tests/support/local-server-cli.ts',
       url: LOCAL_URL,
       reuseExistingServer: !!process.env.PW_REUSE_SERVER,
       timeout: 60_000,
+      env: { KINFOLIO_GOOGLE_BASE_URL: FAKE_GOOGLE_PHONE_URL },
+    },
+    {
+      command: 'npx tsx tests/support/fake-google-cli.ts',
+      url: `${FAKE_GOOGLE_PHONE_URL}/__google/health`,
+      reuseExistingServer: !!process.env.PW_REUSE_SERVER,
+      timeout: 30_000,
+      env: { FAKE_GOOGLE_PORT: String(FAKE_GOOGLE_PHONE_PORT) },
     },
     {
       // An offline fake of the exchange rate service, so no test touches the internet.
