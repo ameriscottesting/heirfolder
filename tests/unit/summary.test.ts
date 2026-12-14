@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { buildDemoVault } from '../../src/server/demo-data';
+import { buildDemoVault } from '../../src/core/demo-data';
 import { daysBetween, needsReview, summarise } from '../../src/shared/summary';
 import type { VaultData } from '../../src/shared/types';
 
@@ -15,7 +15,7 @@ describe('daysBetween', () => {
 describe('summarise (demo data)', () => {
   const summary = summarise(buildDemoVault(), TODAY);
 
-  // Expected figures worked out by hand from src/server/demo-data.ts at GBP 0.79, COP 4000:
+  // Expected figures worked out by hand from src/core/demo-data.ts at GBP 0.79, COP 4000:
   //   US: checking 12,500 × 50% = 6,250; 401(k) 185,000                       = 191,250.00
   //   UK: flat £240,000 → 303,797.47; pension £62,000 → 78,481.01             = 382,278.48
   //   CO: apartment COP 650m → 162,500; savings COP 24m → 6,000               = 168,500.00

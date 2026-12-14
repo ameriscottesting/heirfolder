@@ -59,7 +59,7 @@ export function buildDocument(overrides: Partial<DocumentInput> = {}): DocumentI
   };
 }
 
-/** Seed data ids from src/server/demo-data.ts that tests may read but must never change. */
+/** Seed data ids from src/core/demo-data.ts that tests may read but must never change. */
 export const SEED = {
   ukFlat: 'asset-uk-flat',
   ukMortgage: 'asset-uk-mortgage',

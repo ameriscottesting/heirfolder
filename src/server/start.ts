@@ -1,9 +1,9 @@
 import type { Server } from 'node:http';
 import { resolve } from 'node:path';
 import { createApp } from './app.js';
-import { DEFAULT_RATES_URL } from './rate-feed.js';
+import { DEFAULT_RATES_URL } from '../core/rate-feed.js';
 import { ProfileRegistry } from './profiles.js';
-import { RateUpdater } from './rate-updater.js';
+import { RateUpdater } from '../core/rate-updater.js';
 import type { StaticFiles } from './static-files.js';
 
 export interface StartOptions {
@@ -27,7 +27,7 @@ export async function startServer({ port, dataDir, publicDir, env = process.env 
   const today = () => fixedToday ?? new Date().toISOString().slice(0, 10);
 
   // Exchange rates are fetched when the owner signs in. Set KINFOLIO_RATES_URL to use another
-  // service (see src/server/rate-feed.ts for the formats it understands), or to "off" to disable.
+  // service (see src/core/rate-feed.ts for the formats it understands), or to "off" to disable.
   const ratesSetting = (env.KINFOLIO_RATES_URL ?? DEFAULT_RATES_URL).trim();
   const ratesUrl = ratesSetting.toLowerCase() === 'off' ? null : ratesSetting;
   if (ratesUrl && !/^https?:\/\//.test(ratesUrl)) {

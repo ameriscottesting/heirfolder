@@ -5,7 +5,7 @@ export interface RateUpdaterOptions extends FetchRatesOptions {
   /** The rate service URL, or null when automatic rates are turned off. */
   url: string | null;
   getRates: () => ExchangeRates;
-  saveRates: (rates: ExchangeRates) => void;
+  saveRates: (rates: ExchangeRates) => void | Promise<void>;
   /** Today's date as YYYY-MM-DD (the app's clock, so tests can freeze it). */
   today: () => string;
   /** The current time, for "checked at". Injectable for tests. */
@@ -56,7 +56,7 @@ export class RateUpdater {
       if (fetched.asOf <= saved.asOf) {
         return finish('current', `Checked ${this.source}: no newer rates than the ones from ${saved.asOf}.`);
       }
-      saveRates(fetched);
+      await saveRates(fetched);
       return finish('updated', `Updated from ${this.source} with rates from ${fetched.asOf}.`);
     } catch (err) {
       const reason = err instanceof RateFetchError ? err.message : 'Something went wrong while fetching rates';

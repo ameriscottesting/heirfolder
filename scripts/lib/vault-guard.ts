@@ -2,7 +2,7 @@
  * Decides whether a file in Git could be someone's vault or profile list.
  *
  * Only the demo data may ever reach the repository, and it's generated from source code
- * (src/server/demo-data.ts), never committed as a vault. So any vault-shaped file is a mistake,
+ * (src/core/demo-data.ts), never committed as a vault. So any vault-shaped file is a mistake,
  * whatever it's called or wherever it is.
  */
 

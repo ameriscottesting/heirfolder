@@ -5,7 +5,7 @@
 
 **An encrypted record of everything you own across the US, the UK and Colombia, with a plain-language guide for your family if something happens to you.**
 
-Kinfolio is also a showcase for a **Playwright + TypeScript test suite**: 390 unit tests, 156 API tests and cross-browser and mobile end-to-end tests, run in GitHub Actions on every push. The latest HTML report is published to GitHub Pages.
+Kinfolio is also a showcase for a **Playwright + TypeScript test suite**: 402 unit tests, 156 API tests and cross-browser and mobile end-to-end tests, run in GitHub Actions on every push. The latest HTML report is published to GitHub Pages.
 
 > Every name, number and institution in this repository is fictional demo data.
 
@@ -42,7 +42,7 @@ See **[docs/TEST-STRATEGY.md](docs/TEST-STRATEGY.md)** for the full strategy. Hi
 - **CI:** type-check, unit tests and a secret scan, then Chromium, Firefox and WebKit in parallel jobs. Reports are merged into one HTML report and published to GitHub Pages, with traces, screenshots and video on failure.
 
 ```bash
-npm run test:unit      # 390 unit tests, about 2 seconds
+npm run test:unit      # 402 unit tests, about 2 seconds
 npm run test:api       # API tests
 npm run test:e2e       # Chromium end-to-end tests
 npm run test:smoke     # @smoke-tagged tests only
@@ -163,12 +163,15 @@ The vault is encrypted with **AES-256-GCM** using a random data key. That key is
 
 ```
 src/shared/    types, money maths, net-worth summary, validation (used by server and browser)
-src/server/    encryption, vault storage, REST API, demo data
+src/core/      the API's rules, the vault format, profiles, demo data: no Node or server needed
+src/server/    the desktop app: localhost web server, data folder on disk, Node's crypto
 src/client/    the web app: plain TypeScript, no framework, no runtime dependencies
 scripts/       create a demo vault or your real one
 tests/         unit, api, e2e, page objects, fixtures, factories
 docs/          data model and test strategy
 ```
+
+Everything the API does (who may do what, validation, every change to the vault, the encrypted file format) lives in `src/core`, which takes plain request objects and has no Node imports (a separate type-check enforces that). The desktop server in `src/server` is a thin layer that adds HTTP, cookies and files on disk. That split is what will let an Android build run the same core with no server.
 
 The app has **no runtime dependencies**. It uses only Node's built-in modules, which keeps the attack surface small for something holding financial data.
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { buildDemoVault } from '../../src/server/demo-data';
-import { buildEmptyVault } from '../../src/server/empty-vault';
+import { buildDemoVault } from '../../src/core/demo-data';
+import { buildEmptyVault } from '../../src/core/empty-vault';
 import { gettingStarted } from '../../src/shared/getting-started';
 import type { Asset, VaultData } from '../../src/shared/types';
 

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import { toRateString } from '../../src/shared/money';
-import { fetchUsdRates, parseUsdRates, RateFetchError } from '../../src/server/rate-feed';
-import { RateUpdater } from '../../src/server/rate-updater';
+import { fetchUsdRates, parseUsdRates, RateFetchError } from '../../src/core/rate-feed';
+import { RateUpdater } from '../../src/core/rate-updater';
 import type { ExchangeRates } from '../../src/shared/types';
 import { frankfurterRows, startFakeRatesServer, type FakeRatesServer } from '../support/fake-rates-server';
 
