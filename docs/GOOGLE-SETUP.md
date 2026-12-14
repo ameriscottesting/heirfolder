@@ -51,6 +51,40 @@ Sign in to Kinfolio with your owner passphrase and go to **Settings → Google D
 2. Google sends you back to Settings, which shows **Connected as** your address.
 3. **Sync this profile.** A **Kinfolio** folder appears in your Drive, holding the encrypted vault file.
 
+## 7. The phone (Android)
+
+The phone signs in through Android's own Google account system, so it needs no client file. Google recognises the app by its **package name** and the **fingerprint of the key the APK is signed with**. That means it needs its own client, and the APK has to be signed with a fixed key.
+
+### Make Kinfolio's signing key (once)
+
+You need `keytool`, which comes with any Java JDK. Android Studio has one at `C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe`, or you can install [Temurin 21](https://adoptium.net/). In PowerShell, in a folder that is **not** inside the Kinfolio project:
+
+```powershell
+keytool -genkeypair -keystore kinfolio-release.jks -alias kinfolio -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Kinfolio"
+```
+
+Choose a strong password when asked, and use the same one for the key. Then:
+
+- **Back up `kinfolio-release.jks` and its password** (a password manager is ideal). Updates to the app must be signed with this same key.
+- Copy it to GitHub as two secrets. Go to the repository's **Settings → Secrets and variables → Actions → New repository secret**:
+  - `KINFOLIO_KEYSTORE_PASSWORD`: the password
+  - `KINFOLIO_KEYSTORE_BASE64`: the file as text, copied to the clipboard with
+    `[Convert]::ToBase64String([IO.File]::ReadAllBytes("kinfolio-release.jks")) | Set-Clipboard`
+
+CI then signs every APK with it. The "Android app" job's log shows the key's SHA-1 fingerprint. The fingerprint isn't secret.
+
+### Register the Android client
+
+1. Get the SHA-1: `keytool -list -v -keystore kinfolio-release.jks -alias kinfolio` (the line starting `SHA1:`), or copy it from the CI log.
+2. In Google Cloud, **Clients → Create client**, type **Android**:
+   - **Package name:** `io.github.ameriscottesting.kinfolio`
+   - **SHA-1 certificate fingerprint:** the one from step 1
+3. **Create.** There's nothing to download.
+
+### Connect on the phone
+
+Install the APK from the latest CI run (the `kinfolio-debug-apk` artifact). On the launch screen choose **Add from Google Drive → Connect Google Drive**, pick your Google account, and allow access. Then pick the profile your computer synced, and enter its passphrase. From then on the profile syncs in both directions, just as on the computer. A profile you create on the phone can be synced from **Settings → Google Drive sync**.
+
 ## How it works
 
 - Sign-in uses Google's recommended flow for desktop apps: the browser comes back to Kinfolio on `http://127.0.0.1:<port>`, with PKCE and a one-time `state`, so the sign-in code is useless to anything else.
@@ -67,4 +101,5 @@ Sign in to Kinfolio with your owner passphrase and go to **Settings → Google D
 | Error 403: access_denied on Google's page | Add your address under **Audience → Test users** (step 3). |
 | Google Drive was not connected: tick the box… | Connect again and leave the Drive permission ticked. |
 | Google sign-in has expired | Choose **Connect Google Drive** again. In Testing mode this happens every 7 days. |
+| (phone) Google sign-in failed: … DEVELOPER_ERROR | The APK isn't signed with the key registered for the Android client: check the SHA-1 and the package name (step 7). |
 | Couldn't reach Google Drive | You're offline. Kinfolio tries again on the next save, sign-in or **Sync now**. |

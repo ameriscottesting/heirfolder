@@ -29,3 +29,16 @@ export interface SyncStatus {
 /** Settling a conflict: keep this device's copy, the Drive copy, or both (Drive's becomes a new profile). */
 export type SyncChoice = 'device' | 'drive' | 'both';
 export const SYNC_CHOICES: readonly SyncChoice[] = ['device', 'drive', 'both'];
+
+/** A vault in the Kinfolio folder in Google Drive, offered on the phone's launch screen. */
+export interface DriveVault {
+  fileId: string;
+  /** The profile's name on the device that uploaded it. */
+  name: string;
+  modifiedTime: string;
+}
+
+export interface DriveVaults {
+  connected: boolean;
+  vaults: DriveVault[];
+}

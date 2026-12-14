@@ -1,5 +1,6 @@
 import { api, ApiError, isServerless, type SessionInfo } from '../api.js';
 import { buildForm, h, mount, showErrors } from '../dom.js';
+import type { DriveVault, DriveVaults } from '../../shared/sync.js';
 import { initials, MIN_PASSPHRASE_LENGTH, validateNewProfile, validateProfileName, type ProfileInfo } from '../../shared/profiles.js';
 
 /**
@@ -88,6 +89,7 @@ function renderPicker(app: HTMLElement, onSignedIn: SignedIn, profiles: ProfileI
           onclick: () => renderCreateProfile(app, onSignedIn, profiles),
         }, 'Add a profile'),
         openVaultButton(app, onSignedIn, profiles),
+        fromDriveButton(app, onSignedIn, profiles),
       ),
     ),
   );
@@ -195,6 +197,7 @@ function renderCreateProfile(app: HTMLElement, onSignedIn: SignedIn, profiles: P
         `Each profile has its own encrypted vault ${where()}. If both passphrases are lost, the data cannot be recovered.`),
       form,
       first ? openVaultButton(app, onSignedIn, profiles) : null,
+      first ? fromDriveButton(app, onSignedIn, profiles) : null,
     ),
   );
   form.querySelector('input')!.focus();
@@ -206,6 +209,107 @@ function openVaultButton(app: HTMLElement, onSignedIn: SignedIn, profiles: Profi
     className: 'link-button open-vault',
     onclick: () => renderOpenVault(app, onSignedIn, profiles),
   }, 'Open a vault file');
+}
+
+/**
+ * "My vault is on my computer, synced to Google Drive": on the phone, add a profile straight from
+ * Drive. Only shown where Google sign-in happens on the device (the Android app); the button appears
+ * once Kinfolio has checked that.
+ */
+function fromDriveButton(app: HTMLElement, onSignedIn: SignedIn, profiles: ProfileInfo[]): Node | null {
+  if (!isServerless()) return null;
+  const button = h('button', {
+    type: 'button',
+    className: 'link-button from-drive',
+    hidden: true,
+    onclick: () => void renderFromDrive(app, onSignedIn, profiles),
+  }, 'Add from Google Drive');
+  // 404: no Google sign-in here (a plain browser). Any other problem (offline, say) still shows it.
+  api.driveVaults().then(
+    () => (button.hidden = false),
+    (err) => (button.hidden = err instanceof ApiError && err.status === 404),
+  );
+  return button;
+}
+
+async function renderFromDrive(app: HTMLElement, onSignedIn: SignedIn, profiles: ProfileInfo[], connect = false): Promise<void> {
+  document.title = 'Add from Google Drive · Kinfolio';
+  const back = h('button', { type: 'button', className: 'link-button', onclick: () => void renderLaunch(app, onSignedIn) }, 'Cancel');
+  const problem = (message: string) => h('p', { className: 'notice warning', role: 'alert', 'data-testid': 'drive-problem' }, message);
+  mount(app, card(h('h2', {}, 'Add from Google Drive'), h('p', { role: 'status' }, connect ? 'Waiting for Google…' : 'Looking in Google Drive…')));
+  let found: DriveVaults;
+  try {
+    found = connect ? await api.connectDriveHere() : await api.driveVaults();
+  } catch (err) {
+    const retry = h('button', { type: 'button', className: 'primary', onclick: () => void renderFromDrive(app, onSignedIn, profiles, true) }, 'Connect Google Drive');
+    mount(app, card(h('h2', {}, 'Add from Google Drive'), problem(err instanceof ApiError ? err.message : 'Could not reach Google Drive'),
+      h('div', { className: 'actions' }, retry, back)));
+    return;
+  }
+  if (!found.connected) {
+    mount(app, card(
+      h('h2', {}, 'Add from Google Drive'),
+      h('p', {}, 'Sign in to the Google account your computer syncs with. Kinfolio can only see the vault files it put in the Kinfolio folder, nothing else in your Drive.'),
+      h('div', { className: 'actions' },
+        h('button', { type: 'button', className: 'primary', onclick: () => void renderFromDrive(app, onSignedIn, profiles, true) }, 'Connect Google Drive'),
+        back),
+    ));
+    return;
+  }
+  if (found.vaults.length === 0) {
+    mount(app, card(
+      h('h2', {}, 'Add from Google Drive'),
+      h('p', { 'data-testid': 'drive-empty' }, 'There are no vaults in the Kinfolio folder in Google Drive that aren’t already here. On your computer, open the profile and choose Settings, then Sync this profile.'),
+      back,
+    ));
+    return;
+  }
+  mount(app, card(
+    h('h2', { id: 'drive-heading' }, 'Add from Google Drive'),
+    h('p', { className: 'muted small' }, 'Choose the profile to add. It stays encrypted, and it keeps syncing with Google Drive.'),
+    h('ul', { className: 'profile-tiles', 'aria-labelledby': 'drive-heading' },
+      found.vaults.map((v) =>
+        h('li', {},
+          h('button', { type: 'button', className: 'profile-tile', 'data-file-id': v.fileId, onclick: () => renderOpenFromDrive(app, onSignedIn, profiles, v) },
+            h('span', { className: 'avatar', 'aria-hidden': 'true' }, initials(v.name)),
+            h('span', { className: 'profile-name' }, v.name)))),
+    ),
+    back,
+  ));
+}
+
+function renderOpenFromDrive(app: HTMLElement, onSignedIn: SignedIn, profiles: ProfileInfo[], vault: DriveVault): void {
+  const taken = profiles.some((p) => p.name.toLowerCase() === vault.name.toLowerCase());
+  const form = buildForm(
+    'from-drive',
+    [
+      { name: 'name', label: 'Name', required: true, hint: 'Shown on the launch screen on this phone.' },
+      { name: 'passphrase', label: 'Passphrase', required: true, hint: 'Either of the vault\'s passphrases, the same as on your computer.' },
+    ],
+    { name: taken ? '' : vault.name },
+    'Add profile',
+    async (data, el) => {
+      const input = { fileId: vault.fileId, name: String(data.get('name') ?? '').trim(), passphrase: String(data.get('passphrase') ?? '') };
+      const errors: Record<string, string> = {};
+      const nameError = validateProfileName(input.name, profiles.map((p) => p.name));
+      if (nameError) errors.name = nameError;
+      if (!input.passphrase) errors.passphrase = 'Enter a passphrase for this vault';
+      if (Object.keys(errors).length) return showErrors(el, 'Some fields need attention', errors);
+      busy(el, 'Adding…');
+      try {
+        const profile = await api.openFromDrive(input);
+        onSignedIn(await api.signIn(profile.id, input.passphrase));
+      } catch (err) {
+        if (err instanceof ApiError) showErrors(el, err.message, err.fields);
+        else showErrors(el, 'Could not reach Google Drive');
+        busy(el, null);
+      }
+    },
+    [h('button', { type: 'button', onclick: () => void renderFromDrive(app, onSignedIn, profiles) }, 'Back')],
+  );
+  asPassword(form, 'passphrase', 'current-password');
+  mount(app, card(h('h2', {}, `Add ${vault.name}`), form));
+  form.querySelector<HTMLInputElement>(taken ? 'input[name="name"]' : 'input[name="passphrase"]')!.focus();
 }
 
 /** "My vault is on my other computer": add a profile from a vault file copied over by hand. */

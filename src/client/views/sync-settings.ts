@@ -1,4 +1,4 @@
-import { api, ApiError } from '../api.js';
+import { api, ApiError, isServerless } from '../api.js';
 import { h, infoTip } from '../dom.js';
 import type { SyncChoice, SyncStatus } from '../../shared/sync.js';
 import type { Ctx } from '../main.js';
@@ -24,6 +24,8 @@ function when(iso: string): string {
 }
 
 function fill(panel: HTMLElement, ctx: Ctx, status: SyncStatus): void {
+  // The phone app runs with no server; the desktop app is "this computer".
+  const here = isServerless() ? 'this phone' : 'this computer';
   const problem = h('p', { className: 'notice warning', role: 'alert', 'data-testid': 'sync-problem', hidden: true });
   const showProblem = (message: string) => {
     problem.textContent = message;
@@ -50,7 +52,7 @@ function fill(panel: HTMLElement, ctx: Ctx, status: SyncStatus): void {
 
   const { profile } = status;
   const heading = h('h2', {}, 'Google Drive sync ',
-    infoTip('Google Drive sync', 'Keeps this profile’s encrypted vault file in a Kinfolio folder in your Google Drive, so your phone can open the same profile. Google only ever sees the encrypted file: your passphrases never leave this computer.'));
+    infoTip('Google Drive sync', `Keeps this profile’s encrypted vault file in a Kinfolio folder in your Google Drive, so your ${isServerless() ? 'computer' : 'phone'} can open the same profile. Google only ever sees the encrypted file: your passphrases never leave ${here}.`));
   const parts: Node[] = [heading];
 
   if (status.connectError) parts.push(h('p', { className: 'notice warning', 'data-testid': 'sync-connect-error' }, status.connectError));
@@ -61,10 +63,14 @@ function fill(panel: HTMLElement, ctx: Ctx, status: SyncStatus): void {
       problem,
       h('div', { className: 'actions' },
         action('Connect Google Drive', 'sync-connect', async () => {
-          const { url } = await api.connectDrive();
-          // Google's sign-in page. It sends the browser back to Settings when you're done.
-          location.assign(url);
-          return '';
+          const result = await api.connectDrive();
+          // Desktop: Google's sign-in page, which sends the browser back to Settings when you're done.
+          if ('url' in result) {
+            location.assign(result.url);
+            return '';
+          }
+          // Phone: Android's own sign-in has already happened.
+          return result.account ? `Connected to Google Drive as ${result.account}.` : 'Connected to Google Drive.';
         }, 'primary')),
     );
     panel.replaceChildren(...parts);
@@ -85,13 +91,13 @@ function fill(panel: HTMLElement, ctx: Ctx, status: SyncStatus): void {
         return '';
       }
       if (choice === 'both' && result.added) return `Kept both. The Google Drive copy is now the profile ${result.added.name}.`;
-      return choice === 'device' ? 'Kept this computer’s copy and saved it to Google Drive.' : 'Kept the Google Drive copy.';
+      return choice === 'device' ? `Kept ${here}’s copy and saved it to Google Drive.` : 'Kept the Google Drive copy.';
     };
     parts.push(h('div', { className: 'notice warning sync-conflict', 'data-testid': 'sync-conflict' },
       h('p', {}, profile.driveModifiedTime ? `The Google Drive copy was changed ${when(profile.driveModifiedTime)}.` : 'The Google Drive copy was changed.'),
       h('p', {}, 'Nothing has been overwritten. Google Drive keeps earlier versions of the file, so whichever you choose, the other can still be found there.'),
       h('div', { className: 'actions' },
-        action('Keep this computer’s copy', 'sync-keep-device', resolve('device')),
+        action(`Keep ${here}’s copy`, 'sync-keep-device', resolve('device')),
         action('Keep the Google Drive copy', 'sync-keep-drive', resolve('drive')),
         action('Keep both', 'sync-keep-both', resolve('both'))),
     ));
@@ -121,7 +127,7 @@ function fill(panel: HTMLElement, ctx: Ctx, status: SyncStatus): void {
   }
   buttons.push(action('Disconnect Google Drive', 'sync-disconnect', async () => {
     await api.disconnectDrive();
-    return 'Disconnected from Google Drive. Your profiles are still on this computer.';
+    return `Disconnected from Google Drive. Your profiles are still on ${here}.`;
   }, 'link-button'));
   parts.push(h('div', { className: 'actions' }, ...buttons));
   panel.replaceChildren(...parts);

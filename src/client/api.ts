@@ -15,7 +15,7 @@ import type {
   VaultData,
 } from '../shared/types.js';
 import type { DeleteProfileInput, ImportVaultInput, NewProfileInput, ProfileInfo } from '../shared/profiles.js';
-import type { SyncChoice, SyncStatus } from '../shared/sync.js';
+import type { DriveVaults, SyncChoice, SyncStatus } from '../shared/sync.js';
 import { buildTemplateCsv, type ImportKind, type ImportPreview, type ImportRow } from '../shared/import.js';
 
 export interface ImportResult {
@@ -124,8 +124,14 @@ export const api = {
   previewImport: (kind: ImportKind, csv: string) => call<ImportPreview>('POST', `/api/import/${kind}/preview`, { csv }),
   importRecords: (kind: ImportKind, csv: string, skipInvalid = false) =>
     call<ImportResult>('POST', `/api/import/${kind}`, skipInvalid ? { csv, skipInvalid } : { csv }),
+  /** Phone only: vaults in Google Drive that aren't on this device yet. */
+  driveVaults: () => call<DriveVaults>('GET', '/api/sync/drive'),
+  /** Phone launch screen: sign in to Google, then the vaults in Drive. */
+  connectDriveHere: () => call<DriveVaults>('POST', '/api/sync/connect'),
+  openFromDrive: (input: { fileId: string; name: string; passphrase: string }) => call<ProfileInfo>('POST', '/api/sync/drive/open', input),
   syncStatus: () => call<SyncStatus>('GET', '/api/sync'),
-  connectDrive: () => call<{ url: string }>('POST', '/api/sync/connect'),
+  /** Desktop: the address of Google's sign-in page. Phone: signs in, then the new status. */
+  connectDrive: () => call<{ url: string } | SyncStatus>('POST', '/api/sync/connect'),
   disconnectDrive: () => call<SyncStatus>('DELETE', '/api/sync'),
   startSync: () => call<SyncStatus>('POST', '/api/sync/profile'),
   stopSync: () => call<SyncStatus>('DELETE', '/api/sync/profile'),

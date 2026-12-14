@@ -9,8 +9,9 @@ import type { FakeFile, FakeGoogleSettings, FakeGoogleStats } from './fake-googl
 export class FakeGoogleControl {
   private constructor(private readonly ctx: APIRequestContext) {}
 
-  static async connect(): Promise<FakeGoogleControl> {
-    return new FakeGoogleControl(await request.newContext({ baseURL: FAKE_GOOGLE_URL }));
+  /** `baseURL`: which fake Google (the phone tests have their own). */
+  static async connect(baseURL = FAKE_GOOGLE_URL): Promise<FakeGoogleControl> {
+    return new FakeGoogleControl(await request.newContext({ baseURL }));
   }
 
   private async ok(res: Promise<import('@playwright/test').APIResponse>) {
@@ -30,6 +31,11 @@ export class FakeGoogleControl {
   /** The Drive copy of a profile's vault, if there is one. */
   async vaultFile(profileId: string): Promise<FakeFile | undefined> {
     return (await this.files()).find((f) => f.name === `${profileId}.kinfolio.json` && !f.trashed);
+  }
+
+  /** Another device (the PC) uploads a vault, as Sync this profile does. */
+  async addVault(fileName: string, content: string, profileName: string): Promise<FakeFile> {
+    return (await (await this.ok(this.ctx.post('/__google/files', { data: { name: fileName, content, profileName } }))).json()) as FakeFile;
   }
 
   async editRemote(id: string, content: string): Promise<FakeFile> {
@@ -58,10 +64,10 @@ export class FakeGoogleControl {
   }
 
   /**
-   * Another device (the phone) opens the Drive copy with the passphrase, changes it and saves it
+   * Another device (say, the phone) opens the Drive copy with the passphrase, changes it and saves it
    * back: exactly what the Android app will do, with the same code.
    */
-  async editOnPhone(profileId: string, passphrase: string, change: (data: VaultData) => void): Promise<FakeFile> {
+  async editOnAnotherDevice(profileId: string, passphrase: string, change: (data: VaultData) => void): Promise<FakeFile> {
     const file = await this.vaultFile(profileId);
     expect(file, `${profileId} has a copy in Drive`).toBeTruthy();
     const vault = JSON.parse(file!.content) as VaultFile;

@@ -9,6 +9,8 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // Kinfolio's own native code: Google sign-in for Drive sync.
+        registerPlugin(GoogleDrivePlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         // Kinfolio shows account details and balances: no screenshots, no screen recording, and a

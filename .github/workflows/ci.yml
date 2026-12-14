@@ -111,6 +111,23 @@ jobs:
           npm install
           npm run build:local
 
+      # Kinfolio's signing key, from the repository's secrets, so Google sign-in works in the APK.
+      # Without the secrets (say, on a fork) the APK uses a throwaway key and only sign-in is affected.
+      - name: Use Kinfolio's signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KINFOLIO_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KINFOLIO_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::notice::No KINFOLIO_KEYSTORE_BASE64 secret: the APK is signed with a throwaway key, so Google sign-in won't work in it."
+            exit 0
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/kinfolio.jks"
+          echo "KINFOLIO_KEYSTORE_FILE=$RUNNER_TEMP/kinfolio.jks" >> "$GITHUB_ENV"
+          echo "KINFOLIO_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          # The certificate's SHA-1 is public: it's what the Android client in Google Cloud is registered with.
+          keytool -list -v -keystore "$RUNNER_TEMP/kinfolio.jks" -storepass "$KEYSTORE_PASSWORD" | grep -E "SHA1:|Alias name:"
+
       - name: Build the debug APK
         working-directory: mobile
         run: |

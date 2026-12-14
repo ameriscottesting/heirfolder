@@ -72,4 +72,17 @@ describe('Kinfolio on Android', () => {
     await app.native();
     await browser.setOrientation('PORTRAIT');
   });
+
+  it('offers to add a profile from Google Drive on the launch screen (the native sign-in plugin is there)', async () => {
+    await app.restart();
+    await expect(app.button('Add from Google Drive')).toBeDisplayed();
+  });
+
+  it('offers Google Drive sync in Settings', async () => {
+    await launch.unlock(profile.name, profile.ownerPassphrase);
+    await expect(app.roleBadge()).toHaveText('Owner');
+    await browser.execute(() => { location.hash = '#/settings'; });
+    await expect($('[data-testid="drive-sync"]')).toBeDisplayed();
+    await expect(app.button('Connect Google Drive')).toBeDisplayed();
+  });
 });

@@ -3,6 +3,16 @@ import { IndexedDbStorage } from './idb-storage.js';
 import { ApiError, createApi } from '../core/api.js';
 import { ProfileRegistry } from '../core/profiles.js';
 import { webCrypto } from '../core/web-crypto.js';
+import { Capacitor, registerPlugin } from '@capacitor/core';
+import { GOOGLE_DRIVE } from '../core/drive.js';
+import { PhoneGoogleAccount, type GoogleBridge } from '../core/phone-google.js';
+import { SyncEngine } from '../core/sync.js';
+
+/**
+ * Set at build time for the test build only (scripts/build-local.ts): every Google address points
+ * at the fake Google, and tests supply their own sign-in in place of Android's.
+ */
+declare const __GOOGLE_BASE__: string;
 
 /**
  * Serverless mode: Kinfolio's API (src/core/api.ts) runs inside the page, with vaults kept in
@@ -13,7 +23,8 @@ import { webCrypto } from '../core/web-crypto.js';
  * page can never hold (or change) the API's own objects.
  */
 
-const profiles = new ProfileRegistry(new IndexedDbStorage(), webCrypto);
+const storage = new IndexedDbStorage();
+const profiles = new ProfileRegistry(storage, webCrypto);
 
 /** Today in the device's own time zone, as YYYY-MM-DD. */
 function today(): string {
@@ -22,7 +33,44 @@ function today(): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
-const api = createApi({ profiles, today });
+/**
+ * Google Drive sync, where there's a way to sign in to Google: Android's own (the native plugin), or
+ * in the test build a stand-in the test provides. In a plain browser there's none, and Settings
+ * leaves sync out.
+ */
+function googleBridge(): GoogleBridge | null {
+  if (__GOOGLE_BASE__) return (window as unknown as { __kinfolioGoogleBridge?: GoogleBridge }).__kinfolioGoogleBridge ?? null;
+  return Capacitor.isNativePlatform() ? registerPlugin<GoogleBridge>('KinfolioGoogle') : null;
+}
+
+/**
+ * Google's sign-in screen is a separate Android screen, so the app goes to the background while
+ * it's open. That mustn't lock the app halfway through connecting: while an interactive sign-in is
+ * open, backgrounding doesn't lock.
+ */
+let googleSignInOpen = false;
+const native = googleBridge();
+const bridge: GoogleBridge | null = native && {
+  authorize: async (options) => {
+    if (options.interactive) googleSignInOpen = true;
+    try {
+      return await native.authorize(options);
+    } finally {
+      if (options.interactive) googleSignInOpen = false;
+    }
+  },
+};
+const sync = bridge
+  ? new SyncEngine({
+    storage,
+    profiles,
+    account: new PhoneGoogleAccount(storage, bridge, __GOOGLE_BASE__ ? `${__GOOGLE_BASE__}/revoke` : 'https://oauth2.googleapis.com/revoke'),
+    drive: { endpoints: __GOOGLE_BASE__ ? { api: `${__GOOGLE_BASE__}/drive/v3`, upload: `${__GOOGLE_BASE__}/upload/drive/v3` } : GOOGLE_DRIVE },
+    pushDelayMs: __GOOGLE_BASE__ ? 200 : undefined,
+  })
+  : undefined;
+
+const api = createApi({ profiles, today, sync });
 let session: string | undefined;
 
 const copy = (value: unknown): unknown => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
@@ -51,7 +99,7 @@ useLocalTransport(async (method, path, body) => {
  * and the recent-apps preview (MainActivity.java).
  */
 async function lockNow(): Promise<void> {
-  if (!session) return;
+  if (!session || googleSignInOpen) return;
   const ending = session;
   session = undefined;
   await api({ method: 'DELETE', path: '/api/session', session: ending, body: async () => ({}) });

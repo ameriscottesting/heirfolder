@@ -43,7 +43,7 @@ See **[docs/TEST-STRATEGY.md](docs/TEST-STRATEGY.md)** for the full strategy. Hi
 - **CI:** type-check, unit tests and a secret scan, then Chromium, Firefox and WebKit in parallel jobs. Reports are merged into one HTML report and published to GitHub Pages, with traces, screenshots and video on failure.
 
 ```bash
-npm run test:unit      # 503 unit tests, about 2 seconds
+npm run test:unit      # 513 unit tests, about 2 seconds
 npm run test:api       # API tests
 npm run test:e2e       # Chromium end-to-end tests
 npm run test:smoke     # @smoke-tagged tests only
@@ -86,8 +86,9 @@ Build it yourself with `npm run build:exe` (makes `dist/Kinfolio.exe` on Windows
 - blocks screenshots, screen recording and the recent-apps preview
 - is left out of Android's cloud backup and device-to-device transfer
 - can open a vault file copied over from the PC (**Open a vault file** on the launch screen; this works on the PC too)
+- syncs with Google Drive, like the PC: **Add from Google Drive** on the launch screen brings over a profile your computer synced, and it stays in step from then on. Sign-in is Android's own (Google Identity Services, in a small native plugin), and nothing long-lived is stored by the app.
 
-Google Drive sync on the phone comes next (the PC side is done, see below). CI builds a debug APK on every pull request (download it from the run's artifacts) and tests it on an Android emulator with Appium.
+CI builds a debug APK on every pull request (download it from the run's artifacts) and tests it on an Android emulator with Appium.
 
 ```bash
 cd mobile && npm install      # needs Node 24, JDK 21 and the Android SDK
@@ -174,7 +175,7 @@ The only thing sent to the rate service is that URL. No vault data ever leaves y
 
 ## Google Drive sync
 
-Kinfolio can keep a profile's vault in a **Kinfolio** folder in your Google Drive, so your phone can open the same profile. Set-up is a one-time job in the Google Cloud console: see **[docs/GOOGLE-SETUP.md](docs/GOOGLE-SETUP.md)**. Then, in **Settings → Google Drive sync**, choose **Connect Google Drive**, sign in, and choose **Sync this profile**.
+Kinfolio can keep a profile's vault in a **Kinfolio** folder in your Google Drive, so your phone can open the same profile (the Android app has the same sync, see above). Set-up is a one-time job in the Google Cloud console: see **[docs/GOOGLE-SETUP.md](docs/GOOGLE-SETUP.md)**. Then, in **Settings → Google Drive sync**, choose **Connect Google Drive**, sign in, and choose **Sync this profile**.
 
 - Only the **encrypted** vault file goes to Drive, exactly as it sits in `data/`. Google can't read it, and your passphrases never leave the computer.
 - Kinfolio asks for the narrowest Drive permission (`drive.file`): it can only see files it created, nothing else in your Drive.

@@ -14,6 +14,7 @@ import type { AddressInfo, Socket } from 'node:net';
  * object, for unit tests in the same process):
  *   POST   /__google/reset                   forget every file, token and setting
  *   GET    /__google/files                   every file, with its content
+ *   POST   /__google/files {name, content, profileName}  another device uploads a vault into the Kinfolio folder
  *   PUT    /__google/files/:id  {content}    change a file "from another device" (a new revision)
  *   DELETE /__google/files/:id               put a file in the bin
  *   POST   /__google/fail {status, times, match?}  answer the next `times` Drive/token requests
@@ -22,6 +23,12 @@ import type { AddressInfo, Socket } from 'node:net';
  *   POST   /__google/expire-access           every access token stops working (Kinfolio must renew)
  *   POST   /__google/revoke-all              every refresh token stops working (sign-in expired)
  *   GET    /__google/stats                   request counts
+ *   POST   /__google/authorize {interactive}  what Android's sign-in does on the phone (see
+ *                                            src/core/phone-google.ts): an access token, or
+ *                                            {code: "consent-required" | "consent-refused"}
+ *
+ * It answers cross-origin requests (CORS) like Google's APIs do, so the phone build running in a
+ * browser page can call it.
  */
 
 export const FAKE_ACCOUNT = 'alex.morgan@example.com';
@@ -67,6 +74,8 @@ export interface FakeGoogle {
   /** e.g. http://127.0.0.1:4395, to use as KINFOLIO_GOOGLE_BASE_URL */
   url: string;
   files: () => FakeFile[];
+  /** Another device uploads a vault into the Kinfolio folder (made if needed). */
+  addVault: (fileName: string, content: string, profileName: string) => FakeFile;
   /** Another device saves this file: new content, new revision. */
   editRemote: (id: string, content: string) => FakeFile;
   trash: (id: string) => void;
@@ -145,6 +154,8 @@ export async function startFakeGoogle(port = 0): Promise<FakeGoogle> {
   let failures: Failure[] = [];
   let settings: FakeGoogleSettings = { ...DEFAULT_SETTINGS };
   let stats: FakeGoogleStats = { uploads: 0, downloads: 0, tokenRefreshes: 0, driveRequests: 0 };
+  /** Phone sign-in: whether the person has allowed Kinfolio (Android remembers this). */
+  let granted = false;
   let clock = Date.parse('2026-12-01T09:00:00Z');
   const sockets = new Set<Socket>();
 
@@ -173,6 +184,9 @@ export async function startFakeGoogle(port = 0): Promise<FakeGoogle> {
     if (path === '/reset' && req.method === 'POST') return void (fake.reset(), send(res, 204));
     if (path === '/files' && req.method === 'GET') return send(res, 200, fake.files());
     const fileMatch = /^\/files\/([^/]+)$/.exec(path);
+    if (path === '/files' && req.method === 'POST') {
+      return send(res, 201, fake.addVault(String(body.name), String(body.content), String(body.profileName)));
+    }
     if (fileMatch && req.method === 'PUT') {
       if (!files.has(fileMatch[1])) return send(res, 404, { error: 'no such file' });
       return send(res, 200, fake.editRemote(fileMatch[1], String(body.content)));
@@ -187,6 +201,16 @@ export async function startFakeGoogle(port = 0): Promise<FakeGoogle> {
     if (path === '/revoke-all' && req.method === 'POST') return void (fake.revokeAll(), send(res, 204));
     if (path === '/stats' && req.method === 'GET') return send(res, 200, stats);
     if (path === '/health') return send(res, 200, { ok: true });
+    if (path === '/authorize' && req.method === 'POST') {
+      if (!granted && !body.interactive) return send(res, 401, { code: 'consent-required', message: 'Connect Google Drive again.' });
+      if (!granted && settings.deny) return send(res, 403, { code: 'consent-refused', message: 'Google Drive was not connected: access was not allowed.' });
+      if (settings.grantedScope !== DRIVE_SCOPE) {
+        return send(res, 403, { code: 'scope-missing', message: 'Google Drive was not connected: tick the box that lets Kinfolio see the files it creates.' });
+      }
+      granted = true;
+      if (typeof body.clearToken === 'string') accessTokens.delete(body.clearToken);
+      return send(res, 200, { accessToken: issueAccessToken() });
+    }
     send(res, 404, { error: 'unknown control endpoint' });
   }
 
@@ -287,6 +311,15 @@ export async function startFakeGoogle(port = 0): Promise<FakeGoogle> {
 
   const server: Server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://fake-google');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, {
+        'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE',
+        'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+        'Access-Control-Max-Age': '600',
+      });
+      return void res.end();
+    }
     try {
       if (url.pathname.startsWith('/__google')) return await handleControl(req, res, url);
 
@@ -317,7 +350,13 @@ export async function startFakeGoogle(port = 0): Promise<FakeGoogle> {
 
       if (url.pathname === '/token' && req.method === 'POST') return await handleToken(req, res);
       if (url.pathname === '/revoke' && req.method === 'POST') {
-        refreshTokens.delete(new URLSearchParams(await readBody(req)).get('token') ?? '');
+        const token = new URLSearchParams(await readBody(req)).get('token') ?? '';
+        refreshTokens.delete(token);
+        // Revoking an access token takes back the whole permission, as Google does.
+        if (accessTokens.has(token)) {
+          accessTokens = new Set();
+          granted = false;
+        }
         return send(res, 200, {});
       }
       if (url.pathname.startsWith('/drive/') || url.pathname.startsWith('/upload/')) return await handleDrive(req, res, url);
@@ -335,6 +374,22 @@ export async function startFakeGoogle(port = 0): Promise<FakeGoogle> {
   const fake: FakeGoogle = {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     files: () => [...files.values()].map((f) => ({ ...f })),
+    addVault: (fileName, content, profileName) => {
+      const blank = { appProperties: {}, content: '', headRevisionId: '', modifiedTime: '', trashed: false, revisions: 0 };
+      let folder = [...files.values()].find((f) => f.name === 'Kinfolio' && f.mimeType === FOLDER_MIME && !f.trashed);
+      if (!folder) {
+        folder = { ...blank, id: `fake${randomUUID().replace(/-/g, '').slice(0, 20)}`, name: 'Kinfolio', mimeType: FOLDER_MIME, parents: ['root'] };
+        newRevision(folder);
+        files.set(folder.id, folder);
+      }
+      const file: FakeFile = {
+        ...blank, id: `fake${randomUUID().replace(/-/g, '').slice(0, 20)}`, name: fileName, mimeType: 'application/json',
+        parents: [folder.id], appProperties: { kinfolioProfile: profileName }, content,
+      };
+      newRevision(file);
+      files.set(file.id, file);
+      return { ...file };
+    },
     editRemote: (id, content) => {
       const file = files.get(id);
       if (!file) throw new Error(`No fake file ${id}`);
@@ -352,7 +407,10 @@ export async function startFakeGoogle(port = 0): Promise<FakeGoogle> {
     fail: (status, times = 1, match = '') => void failures.push({ status, times, match }),
     set: (s) => void (settings = { ...settings, ...s }),
     expireAccessTokens: () => void (accessTokens = new Set()),
-    revokeAll: () => void (refreshTokens = new Set()),
+    revokeAll: () => {
+      refreshTokens = new Set();
+      granted = false;
+    },
     issueAccessToken,
     stats: () => ({ ...stats }),
     reset: () => {
@@ -360,6 +418,7 @@ export async function startFakeGoogle(port = 0): Promise<FakeGoogle> {
       codes.clear();
       accessTokens = new Set();
       refreshTokens = new Set();
+      granted = false;
       failures = [];
       settings = { ...DEFAULT_SETTINGS };
       stats = { uploads: 0, downloads: 0, tokenRefreshes: 0, driveRequests: 0 };
