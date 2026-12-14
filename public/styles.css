@@ -69,7 +69,7 @@ button:disabled { opacity: 0.6; cursor: progress; }
 /* Panels and layout */
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.25rem; box-shadow: var(--shadow); margin-bottom: 1.25rem; }
 .panel.highlight { border-left: 4px solid var(--accent); }
-.two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 1.25rem; align-items: start; }
+.two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 1.25rem; align-items: start; }
 .two-col > div > .panel:last-child { margin-bottom: 0; }
 
 .stat-row { display: grid; grid-template-columns: 1.4fr repeat(3, 1fr); gap: 1rem; margin-bottom: 1.25rem; }
@@ -124,7 +124,7 @@ button:disabled { opacity: 0.6; cursor: progress; }
 .contact-grid { display: grid; gap: 0.75rem; }
 .contact-card p { margin: 0; }
 .contact-name { font-weight: 600; }
-.card-list { list-style: none; padding: 0; margin: 0 0 1.5rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1rem; }
+.card-list { list-style: none; padding: 0; margin: 0 0 1.5rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 1rem; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.1rem; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 0.5rem; }
 .card-actions { margin-top: auto; }
 .group h2 { margin-top: 0.5rem; }
@@ -193,6 +193,31 @@ select[multiple] { min-height: 6.5rem; }
   main { padding: 1.25rem 1rem 3rem; }
   .dl-row { grid-template-columns: 1fr; gap: 0.1rem; }
   .bars li { grid-template-columns: 7rem 1fr auto; }
+}
+
+/*
+ * Phones: a table that can't fit becomes a list of cards, one per row. The row's name heads the
+ * card and every other cell shows its column name (data-label) beside its value, so nothing has
+ * to scroll sideways. Screen readers still get a real table.
+ */
+@media (max-width: 640px) {
+  .stat-row { grid-template-columns: minmax(0, 1fr); }
+  .stat-value { overflow-wrap: anywhere; }
+  .table.stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .table.stack, .table.stack tbody, .table.stack tr, .table.stack th, .table.stack td { display: block; width: auto; }
+  .table.stack tbody tr { padding: 0.6rem 0.85rem; border-bottom: 1px solid var(--line); }
+  .table.stack tbody tr:last-child { border-bottom: 0; }
+  .panel .table.stack tbody tr { padding-left: 0; padding-right: 0; }
+  .table.stack tbody th, .table.stack tbody td { border: 0; padding: 0.15rem 0; overflow-wrap: anywhere; }
+  .table.stack tbody th { font-size: 1.02rem; padding-bottom: 0.3rem; }
+  .table.stack td[data-label] { display: grid; grid-template-columns: minmax(6.5rem, 40%) minmax(0, 1fr); gap: 0.75rem; text-align: left; white-space: normal; }
+  .table.stack td[data-label]::before { content: attr(data-label); color: var(--muted); font-size: 0.85rem; font-weight: 600; }
+  .table.stack td.empty { text-align: center; }
+  .table.stack td.row-actions { padding-top: 0.35rem; }
+  .table-wrap:has(> .table.stack) { overflow-x: visible; }
+  .page-header, .page-header .actions { flex-wrap: wrap; }
+  .merge-diff { table-layout: fixed; }
+  .merge-diff th, .merge-diff td { overflow-wrap: anywhere; }
 }
 
 @media print {

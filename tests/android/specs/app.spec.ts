@@ -30,6 +30,35 @@ describe('Kinfolio on Android', () => {
     await app.expectHeading(1, 'Overview');
   });
 
+  it('fits every screen on the phone, with a long asset and a document listed', async () => {
+    // Long names and a big value are what used to push the tables past the edge of the screen.
+    await app.go('#/assets/new');
+    await app.field('asset-form-name').setValue('Apartamento en el barrio El Poblado, Medellín');
+    await app.field('asset-form-category').selectByAttribute('value', 'property');
+    await app.field('asset-form-country').selectByAttribute('value', 'CO');
+    await app.field('asset-form-institution').setValue('Oficina de Registro de Instrumentos Públicos');
+    await app.field('asset-form-value').setValue('1,650,000,000');
+    await app.button('Add item').click();
+    await app.expectHeading(1, 'Apartamento en el barrio El Poblado, Medellín');
+    await app.go('#/documents/new');
+    await app.field('document-form-title').setValue('Escritura pública del apartamento en Medellín');
+    await app.field('document-form-location').setValue('Caja fuerte en la oficina de casa, carpeta "Colombia"');
+    await app.button('Add document').click();
+    await expect($('th*=Escritura pública del apartamento')).toBeDisplayed();
+
+    const tooWide: string[] = [];
+    for (const [hash, heading] of [['#/overview', 'Overview'], ['#/assets', 'Assets & debts'], ['#/documents', 'Documents'], ['#/contacts', 'Contacts'], ['#/guide', 'Family guide'], ['#/settings', 'Settings']]) {
+      await app.go(hash);
+      await app.expectHeading(1, heading);
+      const { page, screen } = await app.pageWidth();
+      if (page > screen) tooWide.push(`${hash}: ${page}px on a ${screen}px screen`);
+    }
+    expect(tooWide).toEqual([]);
+    await app.go('#/assets');
+    await expect($('td[data-label="Institution"]')).toHaveText('Oficina de Registro de Instrumentos Públicos');
+    await app.go('#/overview');
+  });
+
   it('locks when the app goes to the background', async () => {
     await app.backgroundAndReturn();
     // The lock runs when Android resumes the app, which can take a moment on a busy emulator.
