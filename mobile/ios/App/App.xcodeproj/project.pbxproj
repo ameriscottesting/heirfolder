@@ -306,7 +306,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				INFOPLIST_FILE = App/Info.plist;
-				KINFOLIO_GOOGLE_IOS_CLIENT_ID = "";
+				KINFOLIO_GOOGLE_IOS_CLIENT_ID = "217042404448-bu2ldl9tco6q1b0bnb0ksu383l6gcbmb.apps.googleusercontent.com";
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -329,7 +329,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				INFOPLIST_FILE = App/Info.plist;
-				KINFOLIO_GOOGLE_IOS_CLIENT_ID = "";
+				KINFOLIO_GOOGLE_IOS_CLIENT_ID = "217042404448-bu2ldl9tco6q1b0bnb0ksu383l6gcbmb.apps.googleusercontent.com";
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
