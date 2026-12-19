@@ -36,6 +36,8 @@ export const config: WebdriverIO.Config = {
       // doesn't match to our bundle ID, so look at every inspectable app on the simulator. Only
       // Kinfolio runs there, so this can't pick up anything else.
       'appium:additionalWebviewBundleIds': ['*'],
+      // The web page's console (console.error from a failed share, say) for the failure log.
+      'appium:showSafariConsoleLog': true,
     },
   ],
   // Debug logging: the remote debugger's raw page listings show why a web view isn't offered.

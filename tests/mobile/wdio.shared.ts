@@ -29,6 +29,10 @@ export const shared: Omit<WebdriverIO.Config, 'capabilities'> = {
     await browser.switchContext('NATIVE_APP').catch(() => undefined);
     const source = await browser.getPageSource().catch((err: unknown) => `(no page source: ${String(err)})`);
     console.log(`--- Native screen when "${test.title}" failed ---\n${source.slice(0, 20_000)}\n---`);
+    if (browser.isIOS) {
+      const consoleLog = await browser.getLogs('safariConsole').catch(() => []);
+      if (consoleLog.length) console.log(`--- Web page console ---\n${JSON.stringify(consoleLog.slice(-30), null, 1).slice(0, 8_000)}\n---`);
+    }
     if (typeof context === 'string') await browser.switchContext(context).catch(() => undefined);
   },
 };

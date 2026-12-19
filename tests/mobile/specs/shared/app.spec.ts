@@ -6,6 +6,12 @@ import { KinfolioApp, LaunchScreen } from '../../pages/app.js';
  * objects, both phones. One spec file, one fresh install: the tests run in order and build on each
  * other (first launch, then a profile, then what happens to it).
  */
+/**
+ * The family passphrase and a wrong one are each tried against both key slots (owner first), so
+ * they take two scrypt runs. On a busy CI emulator that has come close to the default 20 s wait.
+ */
+const TWO_SLOTS_MS = 60_000;
+
 const app = new KinfolioApp();
 const launch = new LaunchScreen(app);
 const profile = {
@@ -98,13 +104,13 @@ describe('Kinfolio on the phone', () => {
   it('keeps the profile after the app is closed, and the family passphrase opens it read only', async () => {
     await app.restart();
     await launch.unlock(profile.name, profile.familyPassphrase);
-    await expect(app.roleBadge()).toHaveText('Family · read only');
+    await expect(app.roleBadge()).toHaveText('Family · read only', { wait: TWO_SLOTS_MS });
   });
 
   it('a wrong passphrase is refused', async () => {
     await app.restart();
     await launch.unlock(profile.name, 'not-the-right-passphrase');
-    await expect($('#login-summary')).toHaveText('That passphrase is not correct');
+    await expect($('#login-summary')).toHaveText('That passphrase is not correct', { wait: TWO_SLOTS_MS });
   });
 
   it('turns the screen sideways without losing the form', async () => {

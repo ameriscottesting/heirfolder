@@ -29,6 +29,21 @@ describe('Kinfolio on iPhone', () => {
     await expect(app.roleBadge()).toHaveText('Owner');
   });
 
+  beforeEach(async () => {
+    // A failed test can leave us in iOS's own screens: every test starts in the web view.
+    await app.web();
+  });
+
+  it("has Kinfolio's native file plugin, which downloads and printing go through", async () => {
+    const native = await browser.execute(() => {
+      const cap = (window as unknown as { Capacitor?: { getPlatform(): string; isPluginAvailable(name: string): boolean; PluginHeaders?: { name: string }[] } }).Capacitor;
+      return { platform: cap?.getPlatform(), files: cap?.isPluginAvailable('KinfolioFiles'), plugins: cap?.PluginHeaders?.map((p) => p.name) };
+    });
+    console.log(`Native side: ${JSON.stringify(native)}`);
+    expect(native.platform).toBe('ios');
+    expect(native.files).toBe(true);
+  });
+
   it('downloads the CSV template through the share sheet', async () => {
     await app.go('#/assets/import');
     await $('a=Download the template (CSV)').click();
