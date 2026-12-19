@@ -18,6 +18,7 @@
 		9575E847302683C1004C1ED7 /* CapacitorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E846302683BC004C1ED7 /* CapacitorView.swift */; };
 		4B1F00012F00000100000001 /* KinfolioViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B1F00012F00000100000002 /* KinfolioViewController.swift */; };
 		4B1F00012F00000100000003 /* KinfolioFilesPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B1F00012F00000100000004 /* KinfolioFilesPlugin.swift */; };
+		4B1F00012F00000100000005 /* KinfolioGooglePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B1F00012F00000100000006 /* KinfolioGooglePlugin.swift */; };
 		9575E849302683D7004C1ED7 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E848302683D5004C1ED7 /* SceneDelegate.swift */; };
 /* End PBXBuildFile section */
 
@@ -34,6 +35,7 @@
 		9575E846302683BC004C1ED7 /* CapacitorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapacitorView.swift; sourceTree = "<group>"; };
 		4B1F00012F00000100000002 /* KinfolioViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KinfolioViewController.swift; sourceTree = "<group>"; };
 		4B1F00012F00000100000004 /* KinfolioFilesPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KinfolioFilesPlugin.swift; sourceTree = "<group>"; };
+		4B1F00012F00000100000006 /* KinfolioGooglePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KinfolioGooglePlugin.swift; sourceTree = "<group>"; };
 		9575E848302683D5004C1ED7 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -73,6 +75,7 @@
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				9575E848302683D5004C1ED7 /* SceneDelegate.swift */,
+				4B1F00012F00000100000006 /* KinfolioGooglePlugin.swift */,
 				4B1F00012F00000100000004 /* KinfolioFilesPlugin.swift */,
 				4B1F00012F00000100000002 /* KinfolioViewController.swift */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
@@ -168,6 +171,7 @@
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				9575E847302683C1004C1ED7 /* CapacitorView.swift in Sources */,
 				9575E849302683D7004C1ED7 /* SceneDelegate.swift in Sources */,
+				4B1F00012F00000100000005 /* KinfolioGooglePlugin.swift in Sources */,
 				4B1F00012F00000100000003 /* KinfolioFilesPlugin.swift in Sources */,
 				4B1F00012F00000100000001 /* KinfolioViewController.swift in Sources */,
 			);
@@ -302,6 +306,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				INFOPLIST_FILE = App/Info.plist;
+				KINFOLIO_GOOGLE_IOS_CLIENT_ID = "217042404448-bu2ldl9tco6q1b0bnb0ksu383l6gcbmb.apps.googleusercontent.com";
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -324,6 +329,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				INFOPLIST_FILE = App/Info.plist;
+				KINFOLIO_GOOGLE_IOS_CLIENT_ID = "217042404448-bu2ldl9tco6q1b0bnb0ksu383l6gcbmb.apps.googleusercontent.com";
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",

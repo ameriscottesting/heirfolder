@@ -1,7 +1,8 @@
 import UIKit
 import Capacitor
 
-/// Kinfolio's own bridge view controller: registers Kinfolio's native plugins and hides the app's
+/// Kinfolio's own bridge view controller: registers Kinfolio's native plugins (files, Google sign-in)
+/// and hides the app's
 /// content whenever it isn't the active app.
 ///
 /// iOS can't block screenshots the way Android's FLAG_SECURE does, but it takes a snapshot of the
@@ -28,6 +29,10 @@ class KinfolioViewController: CAPBridgeViewController {
 
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(KinfolioFilesPlugin())
+        // Google Drive sync, only in builds that carry the iOS client ID (Info.plist).
+        if KinfolioGooglePlugin.configuredClientId() != nil {
+            bridge?.registerPluginInstance(KinfolioGooglePlugin())
+        }
     }
 
     override func viewDidLoad() {

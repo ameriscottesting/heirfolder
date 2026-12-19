@@ -35,15 +35,28 @@ export class KinfolioApp {
       const screen = await browser.getPageSource().catch((err: unknown) => String(err));
       throw new Error(`The app’s web view never appeared. Contexts: ${JSON.stringify(contexts)}\nScreen:\n${screen.slice(0, 6_000)}`);
     }
-    // After the app comes back from the background, an old WebView context can still be listed
-    // for a moment: the newest one is last.
-    const contexts = await browser.getContexts();
-    const webviews = contexts.map((c) => (typeof c === 'string' ? c : c.id)).filter((c) => c.startsWith('WEBVIEW'));
-    await browser.switchContext(webviews[webviews.length - 1]);
+    await browser.switchContext(await this.kinfolioWebview());
     await browser.waitUntil(
       async () => (await browser.execute(() => document.readyState)) === 'complete',
       { timeout: 30_000, timeoutMsg: 'The app’s page never finished loading' },
     );
+  }
+
+  /**
+   * Kinfolio's own web view. After the app comes back from the background, an old WebView context
+   * can still be listed for a moment: the newest one is last. On iPhone, Apple's Google sign-in
+   * sheet is a web page too, and can outlive the sheet in the list: so there, only a page at
+   * Kinfolio's own address (capacitor://localhost) counts.
+   */
+  private async kinfolioWebview(): Promise<string> {
+    if (browser.isIOS) {
+      const detailed = (await browser.execute('mobile: getContexts')) as { id: string; url?: string }[];
+      const ours = detailed.filter((c) => c.id.startsWith('WEBVIEW') && (c.url ?? '').startsWith('capacitor://'));
+      if (ours.length) return ours[ours.length - 1].id;
+    }
+    const contexts = await browser.getContexts();
+    const webviews = contexts.map((c) => (typeof c === 'string' ? c : c.id)).filter((c) => c.startsWith('WEBVIEW'));
+    return webviews[webviews.length - 1];
   }
 
   /** Wait until the phone reports the app in the foreground (state 4), bringing it back if needed. */

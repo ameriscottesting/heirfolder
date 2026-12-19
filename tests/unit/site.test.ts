@@ -59,6 +59,7 @@ describe('public site', () => {
     const scope = /https:\/\/www\.googleapis\.com\/auth\/drive\.file/;
     assert.match(readFileSync('src/core/drive.ts', 'utf8'), scope);
     assert.match(readFileSync('mobile/android/app/src/main/java/io/github/ameriscottesting/kinfolio/GoogleDrivePlugin.java', 'utf8'), scope);
+    assert.match(readFileSync('mobile/ios/App/App/KinfolioGooglePlugin.swift', 'utf8'), scope);
     assert.match(read('privacy/index.html'), scope);
   });
 });

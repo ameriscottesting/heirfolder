@@ -85,6 +85,17 @@ CI then signs every APK with it. The "Android app" job's log shows the key's SHA
 
 Install **Kinfolio.apk** from the [latest release](https://github.com/ameriscottesting/kinfolio/releases/latest), or the `kinfolio-release-apk` artifact of a recent CI run. Android asks you to allow installing apps from the browser or file manager you opened it with; it may also warn that the app isn't from the Play Store. A newer release installs over the old one and keeps your profiles. On the launch screen choose **Add from Google Drive → Connect Google Drive**, pick your Google account, and allow access. Then pick the profile your computer synced, and enter its passphrase. From then on the profile syncs in both directions, just as on the computer. A profile you create on the phone can be synced from **Settings → Google Drive sync**.
 
+## 7b. The iPhone
+
+The iPhone app signs in with its own **iOS** client: no key fingerprint is needed, only the app's bundle ID.
+
+1. In Google Auth Platform, open **Clients → Create client**.
+2. **Application type:** iOS. **Name:** Kinfolio iPhone. **Bundle ID:** `io.github.ameriscottesting.kinfolio`. Leave the App Store ID and Team ID empty.
+3. Choose **Create** and copy the **Client ID** (it ends in `.apps.googleusercontent.com`).
+4. Put it in `mobile/ios/App/App.xcodeproj/project.pbxproj` as `KINFOLIO_GOOGLE_IOS_CLIENT_ID` (both the Debug and Release settings of the App target). It isn't secret: every iPhone app carries its client ID inside it. A build without it simply has no Drive sync.
+
+On the iPhone, **Connect Google Drive** opens Google's sign-in in Apple's own sign-in sheet. Kinfolio asks for `drive.file` only, with PKCE. Google's refresh token is kept in the iPhone's Keychain, on that device only (not in backups or iCloud Keychain), and is forgotten if the app is deleted and installed again.
+
 ## 8. Publish the sign-in app (ends the 7-day limit)
 
 While the app is in **Testing**, Google ends the sign-in every 7 days. Publishing it keeps you signed in. Kinfolio only asks for `drive.file`, which Google treats as a non-sensitive permission, so there's no security review. Google does want a home page and a privacy policy, both on a domain you've proved you own. Kinfolio's are on GitHub Pages:
@@ -97,7 +108,7 @@ They're published from `site/` with every push to main (the test report moves to
 1. **Prove you own the domain.** Open [Google Search Console](https://search.google.com/search-console), add a **URL prefix** property `https://ameriscottesting.github.io/`, and choose the **HTML file** method. Download the `google….html` file it gives you. Because GitHub serves `ameriscottesting.github.io` from a repository of that exact name, create a public repository called `ameriscottesting.github.io`, upload that one file to it, and turn on Pages for it (Settings → Pages → Deploy from a branch → main). After a minute, choose **Verify** in Search Console. The file holds no secret: it only proves the account owns the site.
 2. **Fill in Branding** in Google Auth Platform: the home page and privacy policy links above, and under **Authorized domains** add `ameriscottesting.github.io`. Leave the logo empty: a logo makes Google review the branding first.
 3. **Publish:** open **Audience** and choose **Publish app**, then confirm. The status changes to **In production**.
-4. **Connect again** on the computer and the phone, once. Sign-ins made while the app was in Testing still expire, new ones don't.
+4. **Connect again** on the computer and the phones, once. Sign-ins made while the app was in Testing still expire, new ones don't.
 
 If Google still shows "Google hasn't verified this app" on the sign-in page, choose **Continue**: that's expected for your own app until it's verified, and it doesn't limit you.
 
