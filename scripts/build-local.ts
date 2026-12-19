@@ -5,7 +5,7 @@
  *
  *   npm run build:local
  */
-import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
@@ -38,6 +38,9 @@ await build({
 });
 
 copyFileSync(join(root, 'public', 'styles.css'), join(out, 'styles.css'));
+// The Kinfolio logo and tab icon (public/brand).
+mkdirSync(join(out, 'brand'), { recursive: true });
+for (const name of readdirSync(join(root, 'public', 'brand'))) copyFileSync(join(root, 'public', 'brand', name), join(out, 'brand', name));
 
 // The desktop page, pointed at the bundle. Paths are relative so it works from any folder (an
 // Android app serves it from its own files). With no server to send security headers, the
@@ -50,8 +53,9 @@ const csp = `default-src 'self'; img-src 'self' data:; style-src 'self'; script-
 const html = readFileSync(join(root, 'public', 'index.html'), 'utf8')
   .replace('<meta charset="utf-8" />', `<meta charset="utf-8" />\n    <meta http-equiv="Content-Security-Policy" content="${csp}" />`)
   .replace('href="/styles.css"', 'href="styles.css"')
+  .replace('href="/brand/kinfolio-favicon.svg"', 'href="brand/kinfolio-favicon.svg"')
   .replace('src="/js/client/main.js"', 'src="js/app.js"');
-if (!html.includes('src="js/app.js"') || !html.includes('href="styles.css"')) {
+if (!html.includes('src="js/app.js"') || !html.includes('href="styles.css"') || !html.includes('href="brand/kinfolio-favicon.svg"')) {
   throw new Error('public/index.html changed shape: update scripts/build-local.ts');
 }
 writeFileSync(join(out, 'index.html'), html);
