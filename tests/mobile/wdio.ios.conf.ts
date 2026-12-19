@@ -33,5 +33,6 @@ export const config: WebdriverIO.Config = {
       'appium:webviewConnectTimeout': 30_000,
     },
   ],
-  services: [['appium', { logPath: './logs' }]],
+  // Debug logging: the remote debugger's raw page listings show why a web view isn't offered.
+  services: [['appium', { logPath: './logs', args: { logLevel: 'debug' } }]],
 };

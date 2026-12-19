@@ -300,7 +300,7 @@ jobs:
         working-directory: tests/mobile/logs
         run: |
           ls -la
-          grep -h -i -E "remote ?debugger|web ?inspector|webinspectord|connected application|select(ed)? ?app|app dictionary|PID:|contexts?" *.log | head -150 || true
+          grep -h -E "WIRTypeKey|WIRApplication|pageArray|isInspectable|Received app|Received page|WebView|listing" *.log | grep -v "Empty page dictionary" | cut -c1-600 | head -120 || true
 
       - name: Upload Appium logs and screenshots
         if: ${{ !cancelled() }}
