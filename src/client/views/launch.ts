@@ -20,8 +20,9 @@ function card(...children: (Node | null)[]): Node {
     'main',
     { className: 'login', id: 'main' },
     h('div', { className: 'login-card' },
-      h('p', { className: 'brand-mark', 'aria-hidden': 'true' }, 'K'),
-      h('h1', {}, 'Kinfolio'),
+      // The wordmark is the logo (the key is its K); the heading's words stay for screen readers and tests.
+      h('h1', { className: 'login-logo' }, h('img', { src: 'brand/kinfolio-logo.svg', alt: '' }), h('span', { className: 'visually-hidden' }, 'Kinfolio')),
+      h('p', { className: 'tagline' }, 'Everything your family needs to know'),
       ...children,
     ),
   );

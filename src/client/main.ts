@@ -73,7 +73,7 @@ function layout(ctx: Ctx, content: Node): Node {
     h(
       'header',
       { className: 'topbar' },
-      h('a', { href: '#/guide', className: 'brand' }, h('span', { className: 'brand-mark small', 'aria-hidden': 'true' }, 'K'), 'Kinfolio'),
+      h('a', { href: '#/guide', className: 'brand' }, h('img', { className: 'brand-logo', src: 'brand/kinfolio-logo.svg', alt: '' }), h('span', { className: 'visually-hidden' }, 'Kinfolio')),
       h(
         'nav',
         { 'aria-label': 'Main' },
