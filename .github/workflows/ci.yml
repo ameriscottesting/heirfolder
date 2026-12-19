@@ -178,11 +178,11 @@ jobs:
           retention-days: 30
 
       - name: Install Appium, WebdriverIO and the UiAutomator2 driver
-        working-directory: tests/android
+        working-directory: tests/mobile
         run: |
           npm ci
           npx tsc -p tsconfig.json
-          npm run drivers
+          npm run drivers:android
 
       # The emulator needs hardware acceleration (KVM) on the Linux runner.
       - name: Enable KVM
@@ -199,25 +199,25 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          working-directory: tests/android
+          working-directory: tests/mobile
           # The debug build's full suite, then the signed release APK when there is one.
-          script: npm test && if [ -f ../../mobile/android/app/build/outputs/apk/release/app-release.apk ]; then npm run test:release; fi
+          script: npm run test:android && if [ -f ../../mobile/android/app/build/outputs/apk/release/app-release.apk ]; then npm run test:android:release; fi
 
       - name: Upload Appium logs and screenshots
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: android-test-logs
-          path: tests/android/logs
+          path: tests/mobile/logs
           retention-days: 7
 
   ios:
-    name: iPhone app (simulator build)
+    name: iPhone app (Appium on a simulator)
     needs: checks
     # GitHub's Xcode 27 image (macOS 27 on Apple silicon). Capacitor 9 needs Xcode 27, and the App
     # Store has taken only Xcode 26+ builds since April 2026.
     runs-on: xcode-27
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -230,11 +230,16 @@ jobs:
           npm install
           npm run build:local
 
+      # This simulator build is for testing only, so its web view is made inspectable: Appium reaches
+      # the page through Safari's Web Inspector. (Capacitor only does that by itself when it was
+      # compiled as debug.) Builds for the App Store never get this.
       - name: Copy it into the Xcode project
         working-directory: mobile
         run: |
           npm ci
           npx cap sync ios
+          node -e "const f='ios/App/App/capacitor.config.json', fs=require('fs'), c=JSON.parse(fs.readFileSync(f)); c.ios={...c.ios, webContentsDebuggingEnabled: true}; fs.writeFileSync(f, JSON.stringify(c, null, 2))"
+          cat ios/App/App/capacitor.config.json
 
       # No signing here: a simulator build needs none. Signed builds for TestFlight come later.
       - name: Build the app for the iPhone simulator
@@ -254,6 +259,56 @@ jobs:
       # still running after the web app has loaded. The screenshot shows what it opened on.
       - name: Launch it on an iPhone simulator
         run: npx tsx scripts/ios-simulator.ts smoke "$KINFOLIO_IOS_APP" "$RUNNER_TEMP/ios-launch.png"
+
+      - name: Install Appium, WebdriverIO and the XCUITest driver
+        working-directory: tests/mobile
+        run: |
+          npm ci
+          npx tsc -p tsconfig.json
+          npm run drivers:ios
+
+      # WebDriverAgent is the helper app Appium's XCUITest driver puts on the simulator. Building it
+      # here, rather than inside the first Appium session, puts any build error in this log.
+      - name: Build WebDriverAgent for the simulator
+        run: |
+          udid=$(npx tsx scripts/ios-simulator.ts pick)
+          echo "KINFOLIO_IOS_UDID=$udid" >> "$GITHUB_ENV"
+          # Where `appium driver install` put the driver: ~/.appium, or the project's node_modules
+          # when Appium is a local dependency, as here.
+          wda=$(find -L ~/.appium tests/mobile/node_modules -name WebDriverAgent.xcodeproj -path '*appium-webdriveragent*' 2>/dev/null | head -1)
+          echo "WebDriverAgent: $wda"
+          [ -n "$wda" ] || { echo "::error::WebDriverAgent.xcodeproj not found"; exit 1; }
+          set +e
+          xcodebuild build-for-testing -project "$wda" -scheme WebDriverAgentRunner \
+            -destination "id=$udid" -derivedDataPath "$RUNNER_TEMP/wda" \
+            CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/wda-build.log" 2>&1
+          status=$?
+          set -e
+          grep -E "error:|BUILD (SUCCEEDED|FAILED)|The following build commands failed" -A2 "$RUNNER_TEMP/wda-build.log" | head -80
+          [ $status -eq 0 ] || { tail -60 "$RUNNER_TEMP/wda-build.log"; exit $status; }
+          echo "KINFOLIO_WDA_DERIVED_DATA=$RUNNER_TEMP/wda" >> "$GITHUB_ENV"
+
+      # The same journeys as on Android (specs/shared) plus the iPhone's own (specs/ios), on the
+      # simulator the launch check booted, with the WebDriverAgent built above.
+      - name: Run the Appium tests on the iPhone simulator
+        working-directory: tests/mobile
+        run: npm run test:ios
+
+      # What Appium's remote debugger (its link to the web view) said, in the job log.
+      - name: Show Appium's web view log
+        if: failure()
+        working-directory: tests/mobile/logs
+        run: |
+          ls -la
+          grep -h -E "Selecting by url|No available web pages|No web frames|Found app id key|acting as proxy|not connectable|did not report|web application|Selected app|Available contexts|matched our page" *.log | awk '!seen[$0]++' | cut -c1-600 | head -120 || true
+
+      - name: Upload Appium logs and screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-test-logs
+          path: tests/mobile/logs
+          retention-days: 7
 
       - name: Upload the simulator app and launch screenshot
         if: ${{ !cancelled() }}

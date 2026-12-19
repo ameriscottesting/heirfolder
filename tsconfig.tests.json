@@ -20,6 +20,6 @@
     "playwright.exe.config.ts"
   ],
   "exclude": [
-    "tests/android"
+    "tests/mobile"
   ]
 }

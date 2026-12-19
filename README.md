@@ -106,7 +106,7 @@ npm run apk:debug             # android/app/build/outputs/apk/debug/app-debug.ap
 - covers its screen in the app switcher, since iOS can't block screenshots the way Android does
 - hands downloads (the CSV template, skipped rows) to the iOS share sheet, and the Family guide to the iOS print panel, because the iPhone's web view ignores both
 
-Google Drive sync, Appium tests on a simulator and signed TestFlight builds are next. No Mac is needed: CI builds the app with Xcode 27 on GitHub's macOS runners, launches it on an iPhone simulator and checks the web app loaded with no errors. On a Mac you can build it yourself:
+Google Drive sync and signed TestFlight builds are next. No Mac is needed: CI builds the app with Xcode 27 on GitHub's macOS runners, launches it on an iPhone simulator, checks the web app loaded with no errors, then runs the Appium suite on it: the same journeys the Android app is tested with (`tests/mobile/specs/shared`), plus the share sheet and print panel. On a Mac you can build it yourself:
 
 ```bash
 cd mobile && npm install      # needs Node 24 and Xcode 27
@@ -217,7 +217,7 @@ src/server/    the desktop app: localhost web server, data folder on disk, Node'
 src/client/    the web app: plain TypeScript, no framework; local*.ts runs it with no server
 mobile/        the Android and iPhone apps (Capacitor) around the serverless build
 scripts/       create a demo vault or your real one
-tests/         unit, api, e2e, local (serverless), android (Appium), page objects, fixtures
+tests/         unit, api, e2e, local (serverless), mobile (Appium: Android + iPhone), page objects, fixtures
 docs/          data model, test strategy, Google set-up
 ```
 

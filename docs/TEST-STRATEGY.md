@@ -109,9 +109,11 @@ The biggest risk in a parallel suite is tests interfering with each other. The r
 
 While building the suite, the "switch reporting currency" test passed on its own but failed in the full run. The trace showed the test navigating to the overview *while the save was still in flight*. When the save finished, the app's own redirect sent the page back to Settings. The fix was to wait for the "Settings saved." status before moving on, not to add a sleep or a retry. The suite was then run three times in a row with no failures.
 
-## Why two tools for Android
+## Why two tools for the phones
 
-The phone app's screens are the same web page as the desktop's, so Playwright tests them in Chromium in seconds, with the same page objects (`tests/local`). What a browser can't show is the device itself: installing the APK, Android's security flags, the app going to the background or being closed. That's what Appium is for (`tests/android`). It drives the real app on an emulator, switching between Android's native layer (adb, app lifecycle, rotation) and the WebView inside it. It's slower, so it covers only what Playwright can't.
+The phone apps' screens are the same web page as the desktop's, so Playwright tests them in Chromium in seconds, with the same page objects (`tests/local`). What a browser can't show is the device itself: installing the app, the platform's security settings, the app going to the background or being closed, and native screens such as the iPhone's share sheet. That's what Appium is for (`tests/mobile`). It drives the real apps, switching between the native layer and the web view inside them. It's slower, so it covers only what Playwright can't.
+
+One TypeScript project drives both phones. `specs/shared` holds the journeys both apps must pass (first run, a profile, money in three currencies, locking on background, data surviving a restart, rotation), run on an Android emulator with UiAutomator2 and on an iPhone simulator with XCUITest, through the same page objects. `specs/android` checks what only Android has (adb's view of `FLAG_SECURE` and backups, the Google sign-in plugin), and `specs/ios` checks the iPhone's share sheet and print panel, which stand in for downloads and printing there.
 
 ## Running it
 
@@ -122,7 +124,8 @@ npm run test:e2e                 # Chromium journeys
 npm run test:smoke               # tests tagged @smoke
 npx playwright test --project=local  # the serverless build (Android engine)
 npx playwright test --project=sync-api --project=sync  # Google Drive sync, against the fake Google
-cd tests/android && npm ci && npm run drivers && npm test   # Appium, with an emulator running and the APK built
+cd tests/mobile && npm ci && npm run drivers:android && npm run test:android   # Appium, emulator running, APK built
+cd tests/mobile && npm ci && npm run drivers:ios && npm run test:ios           # Appium on a Mac, simulator build made
 npm test                         # everything, every browser
 npx playwright test --ui         # interactive mode
 npm run report                   # open the last HTML report

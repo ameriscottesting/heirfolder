@@ -1,18 +1,40 @@
 import { browser, $, expect } from '@wdio/globals';
-import { APP_ID } from '../wdio.conf.js';
+import { APP_ID, IOS_APP } from '../apps.js';
 
 /**
- * The Kinfolio app on the device. Its screens are a web page inside a WebView, so most steps
- * switch to the WEBVIEW context and use the same accessible names as the Playwright page objects;
- * Android-level checks use the NATIVE_APP context or adb.
+ * The Kinfolio app on the phone, Android or iPhone. Its screens are a web page inside a web view
+ * (Android's WebView, iOS's WKWebView), so most steps switch to the WEBVIEW context and use the
+ * same accessible names as the Playwright page objects. Everything here works on both platforms;
+ * platform-only checks (adb, the iOS share sheet) live in their own specs and use NATIVE_APP.
  */
 export class KinfolioApp {
+  /** Start from a fresh install: no profiles, empty storage, on the launch screen. */
+  async freshStart(): Promise<void> {
+    // Android's session already reinstalled the app (fullReset). On iPhone, Appium leaves the app
+    // alone between spec files, so remove and reinstall it here.
+    if (browser.isIOS) {
+      await this.native();
+      await browser.execute('mobile: terminateApp', { bundleId: APP_ID });
+      await browser.execute('mobile: removeApp', { bundleId: APP_ID });
+      await browser.execute('mobile: installApp', { app: IOS_APP });
+      await browser.execute('mobile: launchApp', { bundleId: APP_ID });
+    }
+    await this.web();
+  }
+
   /** Switch into the app's WebView, waiting for it to load. */
   async web(): Promise<void> {
-    await browser.waitUntil(
+    const appeared = await browser.waitUntil(
       async () => (await browser.getContexts()).some((c) => String(typeof c === 'string' ? c : c.id).startsWith('WEBVIEW')),
-      { timeout: 60_000, timeoutMsg: 'The app’s WebView never appeared' },
-    );
+      { timeout: 60_000 },
+    ).catch(() => false);
+    if (!appeared) {
+      // Say what the phone had instead: its contexts, and what was on its screen.
+      const contexts = await browser.getContexts().catch(() => []);
+      await browser.switchContext('NATIVE_APP').catch(() => undefined);
+      const screen = await browser.getPageSource().catch((err: unknown) => String(err));
+      throw new Error(`The app’s web view never appeared. Contexts: ${JSON.stringify(contexts)}\nScreen:\n${screen.slice(0, 6_000)}`);
+    }
     // After the app comes back from the background, an old WebView context can still be listed
     // for a moment: the newest one is last.
     const contexts = await browser.getContexts();
@@ -24,7 +46,7 @@ export class KinfolioApp {
     );
   }
 
-  /** Wait until Android reports the app in the foreground (state 4), bringing it back if needed. */
+  /** Wait until the phone reports the app in the foreground (state 4), bringing it back if needed. */
   async foreground(): Promise<void> {
     await browser.waitUntil(async () => {
       if ((await browser.queryAppState(APP_ID)) === 4) return true;
@@ -37,13 +59,8 @@ export class KinfolioApp {
     await browser.switchContext('NATIVE_APP');
   }
 
-  /** Android's own description of the app, via adb. */
-  async shell(command: string, args: string[]): Promise<string> {
-    return String(await browser.execute('mobile: shell', { command, args }));
-  }
-
   /** Send the app to the background (home screen), then bring it back. */
-  async backgroundAndReturn(seconds = 2): Promise<void> {
+  async backgroundAndReturn(seconds = 3): Promise<void> {
     await this.native();
     await browser.execute('mobile: backgroundApp', { seconds });
     await this.foreground();
