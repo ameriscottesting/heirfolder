@@ -1,18 +1,21 @@
 {
-  "name": "kinfolio-android",
+  "name": "kinfolio-mobile",
   "version": "0.1.0",
   "private": true,
-  "description": "Kinfolio for Android: the serverless build (../dist/local) in a native Android app, via Capacitor.",
+  "description": "Kinfolio for Android and iPhone: the serverless build (../dist/local) in native apps, via Capacitor.",
   "engines": {
     "node": ">=24"
   },
   "scripts": {
     "sync": "npm --prefix .. run build:local && cap sync android",
-    "apk:debug": "npm run sync && cd android && ./gradlew assembleDebug"
+    "sync:ios": "npm --prefix .. run build:local && cap sync ios",
+    "apk:debug": "npm run sync && cd android && ./gradlew assembleDebug",
+    "ios:simulator": "npm run sync:ios && xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath ios/build CODE_SIGNING_ALLOWED=NO build"
   },
   "dependencies": {
     "@capacitor/android": "9.2.0",
-    "@capacitor/core": "9.2.0"
+    "@capacitor/core": "9.2.0",
+    "@capacitor/ios": "9.2.0"
   },
   "devDependencies": {
     "@capacitor/cli": "9.2.0"
