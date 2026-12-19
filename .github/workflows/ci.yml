@@ -268,8 +268,11 @@ jobs:
         run: |
           udid=$(npx tsx scripts/ios-simulator.ts pick)
           echo "KINFOLIO_IOS_UDID=$udid" >> "$GITHUB_ENV"
-          wda=$(find ~/.appium -name WebDriverAgent.xcodeproj -path '*appium-webdriveragent*' | head -1)
+          # Where `appium driver install` put the driver: ~/.appium, or the project's node_modules
+          # when Appium is a local dependency, as here.
+          wda=$(find -L ~/.appium tests/mobile/node_modules -name WebDriverAgent.xcodeproj -path '*appium-webdriveragent*' 2>/dev/null | head -1)
           echo "WebDriverAgent: $wda"
+          [ -n "$wda" ] || { echo "::error::WebDriverAgent.xcodeproj not found"; exit 1; }
           set +e
           xcodebuild build-for-testing -project "$wda" -scheme WebDriverAgentRunner \
             -destination "id=$udid" -derivedDataPath "$RUNNER_TEMP/wda" \
