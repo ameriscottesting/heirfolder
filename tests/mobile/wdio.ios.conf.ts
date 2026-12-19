@@ -31,6 +31,11 @@ export const config: WebdriverIO.Config = {
       'appium:wdaConnectionTimeout': 600_000,
       'appium:simulatorStartupTimeout': 300_000,
       'appium:webviewConnectTimeout': 30_000,
+      'appium:webviewConnectRetries': 20,
+      // On iOS 27 the web view's pages reach the remote debugger under an app entry that Appium
+      // doesn't match to our bundle ID, so look at every inspectable app on the simulator. Only
+      // Kinfolio runs there, so this can't pick up anything else.
+      'appium:additionalWebviewBundleIds': ['*'],
     },
   ],
   // Debug logging: the remote debugger's raw page listings show why a web view isn't offered.
