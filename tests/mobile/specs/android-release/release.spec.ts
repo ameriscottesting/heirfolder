@@ -1,5 +1,5 @@
 import { $, browser, expect } from '@wdio/globals';
-import { APP_ID } from '../wdio.conf.js';
+import { APP_ID } from '../../apps.js';
 
 /**
  * The signed release APK on the emulator: it installs, starts, shows the first-run screen and

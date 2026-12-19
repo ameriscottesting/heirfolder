@@ -178,11 +178,11 @@ jobs:
           retention-days: 30
 
       - name: Install Appium, WebdriverIO and the UiAutomator2 driver
-        working-directory: tests/android
+        working-directory: tests/mobile
         run: |
           npm ci
           npx tsc -p tsconfig.json
-          npm run drivers
+          npm run drivers:android
 
       # The emulator needs hardware acceleration (KVM) on the Linux runner.
       - name: Enable KVM
@@ -199,25 +199,25 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          working-directory: tests/android
+          working-directory: tests/mobile
           # The debug build's full suite, then the signed release APK when there is one.
-          script: npm test && if [ -f ../../mobile/android/app/build/outputs/apk/release/app-release.apk ]; then npm run test:release; fi
+          script: npm run test:android && if [ -f ../../mobile/android/app/build/outputs/apk/release/app-release.apk ]; then npm run test:android:release; fi
 
       - name: Upload Appium logs and screenshots
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: android-test-logs
-          path: tests/android/logs
+          path: tests/mobile/logs
           retention-days: 7
 
   ios:
-    name: iPhone app (simulator build)
+    name: iPhone app (Appium on a simulator)
     needs: checks
     # GitHub's Xcode 27 image (macOS 27 on Apple silicon). Capacitor 9 needs Xcode 27, and the App
     # Store has taken only Xcode 26+ builds since April 2026.
     runs-on: xcode-27
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -254,6 +254,29 @@ jobs:
       # still running after the web app has loaded. The screenshot shows what it opened on.
       - name: Launch it on an iPhone simulator
         run: npx tsx scripts/ios-simulator.ts smoke "$KINFOLIO_IOS_APP" "$RUNNER_TEMP/ios-launch.png"
+
+      - name: Install Appium, WebdriverIO and the XCUITest driver
+        working-directory: tests/mobile
+        run: |
+          npm ci
+          npx tsc -p tsconfig.json
+          npm run drivers:ios
+
+      # The same journeys as on Android (specs/shared) plus the iPhone's own (specs/ios), on the
+      # simulator the launch check booted. The first session builds WebDriverAgent, Appium's helper.
+      - name: Run the Appium tests on the iPhone simulator
+        working-directory: tests/mobile
+        run: |
+          export KINFOLIO_IOS_UDID=$(npx tsx ../../scripts/ios-simulator.ts pick)
+          npm run test:ios
+
+      - name: Upload Appium logs and screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-test-logs
+          path: tests/mobile/logs
+          retention-days: 7
 
       - name: Upload the simulator app and launch screenshot
         if: ${{ !cancelled() }}

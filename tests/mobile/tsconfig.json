@@ -8,5 +8,5 @@
     "noEmit": true,
     "types": ["node", "mocha", "@wdio/globals/types", "@wdio/mocha-framework", "@wdio/appium-service"]
   },
-  "include": ["wdio.conf.ts", "wdio.release.conf.ts", "pages", "specs", "release"]
+  "include": ["*.ts", "pages", "specs"]
 }

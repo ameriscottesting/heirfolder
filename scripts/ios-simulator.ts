@@ -1,7 +1,10 @@
 /**
  * iPhone simulator helpers for CI (macOS only: needs Xcode's `xcrun simctl`).
  *
+ *   npx tsx scripts/ios-simulator.ts pick
  *   npx tsx scripts/ios-simulator.ts smoke <App.app> <screenshot.png>
+ *
+ * pick: boots the iPhone simulator the tests use and prints its UDID (for KINFOLIO_IOS_UDID).
  *
  * smoke: boots an iPhone simulator, installs the app, launches it with its console attached, and
  * checks that the web app loaded with no JavaScript errors and the app is still running after a
@@ -20,13 +23,18 @@ function simctl(...args: string[]): string {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function smoke(appPath: string, screenshot: string): Promise<void> {
+/** The iPhone simulator to use, booted and ready. */
+function bootIphone() {
   const devices = JSON.parse(simctl('list', 'devices', 'available', '--json')) as SimctlDevices;
   const device = pickIphone(devices);
-  console.log(`Simulator: ${device.name} (${device.runtime}) ${device.udid}`);
-
+  console.error(`Simulator: ${device.name} (${device.runtime}) ${device.udid}`);
   if (device.state !== 'Booted') simctl('boot', device.udid);
   simctl('bootstatus', device.udid, '-b');
+  return device;
+}
+
+async function smoke(appPath: string, screenshot: string): Promise<void> {
+  const device = bootIphone();
   simctl('install', device.udid, appPath);
 
   // --console-pty passes the app's own output (Capacitor's log, the web page's console) to us.
@@ -61,12 +69,14 @@ async function smoke(appPath: string, screenshot: string): Promise<void> {
 }
 
 const [command, ...args] = process.argv.slice(2);
-if (command === 'smoke' && args.length === 2) {
+if (command === 'pick' && args.length === 0) {
+  console.log(bootIphone().udid);
+} else if (command === 'smoke' && args.length === 2) {
   smoke(args[0], args[1]).catch((err: unknown) => {
     console.error(err instanceof Error ? err.message : err);
     process.exit(1);
   });
 } else {
-  console.error('Usage: npx tsx scripts/ios-simulator.ts smoke <App.app> <screenshot.png>');
+  console.error('Usage: npx tsx scripts/ios-simulator.ts pick | smoke <App.app> <screenshot.png>');
   process.exit(2);
 }
