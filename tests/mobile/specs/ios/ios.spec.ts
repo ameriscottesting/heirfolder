@@ -80,9 +80,13 @@ describe('Kinfolio on iPhone', () => {
   it("opens Google's sign-in in Apple's sheet; cancelling it leaves Drive unconnected", async () => {
     await app.button('Connect Google Drive').click();
     await app.native();
+    // Google's page inside the sheet is a deep tree: keep each look at the screen short, so a
+    // slow page can't stall the search for the sheet's own Cancel button.
+    await browser.updateSettings({ snapshotMaxDepth: 30, customSnapshotTimeout: 5 });
     // ASWebAuthenticationSession's sheet, with Google's page in it and a Cancel button of its own.
     await expectNative(withLabel(['Cancel']), "Google's sign-in sheet");
     await closeSheet(['Cancel']);
+    await browser.updateSettings({ snapshotMaxDepth: 50, customSnapshotTimeout: 15 });
     await app.web();
     await expect($('[data-testid="drive-sync"]')).toHaveText(expect.stringContaining('sign-in was cancelled'));
     await expect(app.button('Connect Google Drive')).toBeDisplayed();

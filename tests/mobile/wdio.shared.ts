@@ -28,7 +28,9 @@ export const shared: Omit<WebdriverIO.Config, 'capabilities'> = {
     const context = await browser.getContext().catch(() => undefined);
     await browser.switchContext('NATIVE_APP').catch(() => undefined);
     const source = await browser.getPageSource().catch((err: unknown) => `(no page source: ${String(err)})`);
-    console.log(`--- Native screen when "${test.title}" failed ---\n${source.slice(0, 20_000)}\n---`);
+    // A sheet iOS shows over the app comes last in the tree, so a long screen keeps both ends.
+    const shown = source.length > 24_000 ? `${source.slice(0, 8_000)}\n…\n${source.slice(-16_000)}` : source;
+    console.log(`--- Native screen when "${test.title}" failed ---\n${shown}\n---`);
     if (browser.isIOS) {
       const consoleLog = await browser.getLogs('safariConsole').catch(() => []);
       if (consoleLog.length) console.log(`--- Web page console ---\n${JSON.stringify(consoleLog.slice(-30), null, 1).slice(0, 8_000)}\n---`);
