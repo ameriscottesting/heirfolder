@@ -7,6 +7,7 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 import { GOOGLE_DRIVE } from '../core/drive.js';
 import { PhoneGoogleAccount, type GoogleBridge } from '../core/phone-google.js';
 import { SyncEngine } from '../core/sync.js';
+import { useIosFiles } from './ios-files.js';
 
 /**
  * Set at build time for the test build only (scripts/build-local.ts): every Google address points
@@ -34,13 +35,13 @@ function today(): string {
 }
 
 /**
- * Google Drive sync, where there's a way to sign in to Google: Android's own (the native plugin), or
- * in the test build a stand-in the test provides. In a plain browser there's none, and Settings
- * leaves sync out.
+ * Google Drive sync, where there's a way to sign in to Google: the phone app's own (the native
+ * KinfolioGoogle plugin), or in the test build a stand-in the test provides. In a plain browser, or
+ * a phone app without the plugin yet (iPhone, for now), there's none and Settings leaves sync out.
  */
 function googleBridge(): GoogleBridge | null {
   if (__GOOGLE_BASE__) return (window as unknown as { __kinfolioGoogleBridge?: GoogleBridge }).__kinfolioGoogleBridge ?? null;
-  return Capacitor.isNativePlatform() ? registerPlugin<GoogleBridge>('KinfolioGoogle') : null;
+  return Capacitor.isPluginAvailable('KinfolioGoogle') ? registerPlugin<GoogleBridge>('KinfolioGoogle') : null;
 }
 
 /**
@@ -96,7 +97,8 @@ useLocalTransport(async (method, path, body) => {
  * Lock as soon as the app goes to the background (another app, the home screen, the screen
  * turning off). The decrypted data leaves memory and the screen goes back to the launch screen, so
  * whoever picks the phone up next needs a passphrase. On Android the app also blocks screenshots
- * and the recent-apps preview (MainActivity.java).
+ * and the recent-apps preview (MainActivity.java); on iPhone it covers the app-switcher preview
+ * (KinfolioViewController.swift).
  */
 async function lockNow(): Promise<void> {
   if (!session || googleSignInOpen) return;
@@ -111,5 +113,8 @@ async function lockNow(): Promise<void> {
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') void lockNow();
 });
-// Capacitor's own "app went to the background" event on Android.
+// Capacitor's own "app went to the background" event, on Android and iPhone.
 document.addEventListener('pause', () => void lockNow());
+
+// iPhone: downloads and printing go through iOS's share sheet and print panel.
+useIosFiles();

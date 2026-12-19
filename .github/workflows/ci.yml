@@ -211,6 +211,60 @@ jobs:
           path: tests/android/logs
           retention-days: 7
 
+  ios:
+    name: iPhone app (simulator build)
+    needs: checks
+    # GitHub's Xcode 27 image (macOS 27 on Apple silicon). Capacitor 9 needs Xcode 27, and the App
+    # Store has taken only Xcode 26+ builds since April 2026.
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Build the serverless web app
+        run: |
+          npm install
+          npm run build:local
+
+      - name: Copy it into the Xcode project
+        working-directory: mobile
+        run: |
+          npm ci
+          npx cap sync ios
+
+      # No signing here: a simulator build needs none. Signed builds for TestFlight come later.
+      - name: Build the app for the iPhone simulator
+        working-directory: mobile/ios/App
+        run: |
+          xcodebuild -version
+          set -o pipefail
+          xcodebuild -project App.xcodeproj -scheme App -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/ios-build" \
+            CODE_SIGNING_ALLOWED=NO build | tail -40
+          app="$RUNNER_TEMP/ios-build/Build/Products/Debug-iphonesimulator/App.app"
+          test -d "$app"
+          echo "KINFOLIO_IOS_APP=$app" >> "$GITHUB_ENV"
+
+      # A first check the app starts: install it on an iPhone simulator, launch it, and make sure it's
+      # still running after the web app has loaded. The screenshot shows what it opened on.
+      - name: Launch it on an iPhone simulator
+        run: npx tsx scripts/ios-simulator.ts smoke "$KINFOLIO_IOS_APP" "$RUNNER_TEMP/ios-launch.png"
+
+      - name: Upload the simulator app and launch screenshot
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: kinfolio-ios-simulator
+          path: |
+            ${{ runner.temp }}/ios-build/Build/Products/Debug-iphonesimulator/App.app
+            ${{ runner.temp }}/ios-launch.png
+          retention-days: 14
+
   report:
     name: Merge and publish report
     needs: e2e

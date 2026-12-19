@@ -98,6 +98,21 @@ cd mobile && npm install      # needs Node 24, JDK 21 and the Android SDK
 npm run apk:debug             # android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
+## iPhone app (in progress)
+
+`mobile/ios` wraps the same serverless build in a native iPhone app, also with Capacitor (iOS 16 or later). It's being built in steps towards the App Store; so far the app:
+
+- keeps vaults in the app's own storage and locks when it goes to the background, as on Android
+- covers its screen in the app switcher, since iOS can't block screenshots the way Android does
+- hands downloads (the CSV template, skipped rows) to the iOS share sheet, and the Family guide to the iOS print panel, because the iPhone's web view ignores both
+
+Google Drive sync, Appium tests on a simulator and signed TestFlight builds are next. No Mac is needed: CI builds the app with Xcode 27 on GitHub's macOS runners, launches it on an iPhone simulator and checks the web app loaded with no errors. On a Mac you can build it yourself:
+
+```bash
+cd mobile && npm install      # needs Node 24 and Xcode 27
+npm run ios:simulator         # or: npx cap open ios
+```
+
 ## Using it for real
 
 Start Kinfolio and choose **Add a profile** on the launch screen (or run `npm run vault:new`). Enter your name and two passphrases: yours, and one for your next of kin. Each person who uses this install gets their own profile and tile.
@@ -200,7 +215,7 @@ src/shared/    types, money maths, net-worth summary, validation (used by server
 src/core/      the API's rules, the vault format, profiles, demo data, Web Crypto engine: no Node needed
 src/server/    the desktop app: localhost web server, data folder on disk, Node's crypto
 src/client/    the web app: plain TypeScript, no framework; local*.ts runs it with no server
-mobile/        the Android app (Capacitor) around the serverless build
+mobile/        the Android and iPhone apps (Capacitor) around the serverless build
 scripts/       create a demo vault or your real one
 tests/         unit, api, e2e, local (serverless), android (Appium), page objects, fixtures
 docs/          data model, test strategy, Google set-up
