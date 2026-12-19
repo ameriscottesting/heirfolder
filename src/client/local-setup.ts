@@ -36,8 +36,9 @@ function today(): string {
 
 /**
  * Google Drive sync, where there's a way to sign in to Google: the phone app's own (the native
- * KinfolioGoogle plugin), or in the test build a stand-in the test provides. In a plain browser, or
- * a phone app without the plugin yet (iPhone, for now), there's none and Settings leaves sync out.
+ * KinfolioGoogle plugin, on Android and iPhone), or in the test build a stand-in the test provides.
+ * In a plain browser, or a phone build without a Google client ID, there's none and Settings
+ * leaves sync out.
  */
 function googleBridge(): GoogleBridge | null {
   if (__GOOGLE_BASE__) return (window as unknown as { __kinfolioGoogleBridge?: GoogleBridge }).__kinfolioGoogleBridge ?? null;
@@ -45,8 +46,8 @@ function googleBridge(): GoogleBridge | null {
 }
 
 /**
- * Google's sign-in screen is a separate Android screen, so the app goes to the background while
- * it's open. That mustn't lock the app halfway through connecting: while an interactive sign-in is
+ * Google's sign-in screen is a separate screen (Android's account picker, the iPhone's sign-in
+ * sheet), so the app can go to the background while it's open. That mustn't lock the app halfway through connecting: while an interactive sign-in is
  * open, backgrounding doesn't lock.
  */
 let googleSignInOpen = false;

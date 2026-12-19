@@ -3,9 +3,11 @@ import type { Storage } from './storage.js';
 import { SyncError, type DriveAccount } from './sync.js';
 
 /**
- * The Google account on a phone. Android does the signing in (Google Identity Services, through
- * Kinfolio's native plugin, mobile/android/.../GoogleDrivePlugin.java) and hands back short-lived
- * access tokens. Nothing long-lived is stored by Kinfolio: Android keeps the permission, and a new
+ * The Google account on a phone. The phone does the signing in, through Kinfolio's native plugin,
+ * and hands back short-lived access tokens: on Android Google Identity Services
+ * (mobile/android/.../GoogleDrivePlugin.java), which keeps the permission itself; on iPhone OAuth
+ * with PKCE in Apple's sign-in sheet (mobile/ios/App/App/KinfolioGooglePlugin.swift), which keeps the
+ * refresh token in the Keychain. Either way the web app stores no Google credential, and a new
  * token can be asked for silently whenever one runs out.
  *
  * Kinfolio remembers only that someone connected (google-account.json, with the time), so it

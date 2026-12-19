@@ -105,8 +105,9 @@ npm run apk:debug             # android/app/build/outputs/apk/debug/app-debug.ap
 - keeps vaults in the app's own storage and locks when it goes to the background, as on Android
 - covers its screen in the app switcher, since iOS can't block screenshots the way Android does
 - hands downloads (the CSV template, skipped rows) to the iOS share sheet, and the Family guide to the iOS print panel, because the iPhone's web view ignores both
+- syncs with Google Drive like the Android app: Google's sign-in opens in Apple's sign-in sheet, and the permission is kept in the iPhone's Keychain (set-up: [docs/GOOGLE-SETUP.md](docs/GOOGLE-SETUP.md), step 7b)
 
-Google Drive sync and signed TestFlight builds are next. No Mac is needed: CI builds the app with Xcode 27 on GitHub's macOS runners, launches it on an iPhone simulator, checks the web app loaded with no errors, then runs the Appium suite on it: the same journeys the Android app is tested with (`tests/mobile/specs/shared`), plus the share sheet and print panel. On a Mac you can build it yourself:
+Signed TestFlight builds are next. No Mac is needed: CI builds the app with Xcode 27 on GitHub's macOS runners, launches it on an iPhone simulator, checks the web app loaded with no errors, then runs the Appium suite on it: the same journeys the Android app is tested with (`tests/mobile/specs/shared`), plus the share sheet, the print panel and Google's sign-in sheet. On a Mac you can build it yourself:
 
 ```bash
 cd mobile && npm install      # needs Node 24 and Xcode 27
