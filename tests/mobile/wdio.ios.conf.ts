@@ -4,10 +4,12 @@ import { shared } from './wdio.shared.js';
 /**
  * The iPhone simulator build, with Appium's XCUITest driver (macOS + Xcode only).
  *
- *   KINFOLIO_IOS_UDID   the simulator to use (CI picks one with scripts/ios-simulator.ts pick);
- *                       without it, Appium looks for an "iPhone 17"
+ *   KINFOLIO_IOS_UDID           the simulator to use (CI picks one with scripts/ios-simulator.ts
+ *                               pick); without it, Appium looks for an "iPhone 17"
+ *   KINFOLIO_WDA_DERIVED_DATA   where CI already built WebDriverAgent; without it, Appium builds it
  */
 const udid = process.env.KINFOLIO_IOS_UDID;
+const wda = process.env.KINFOLIO_WDA_DERIVED_DATA;
 
 export const config: WebdriverIO.Config = {
   ...shared,
@@ -23,7 +25,8 @@ export const config: WebdriverIO.Config = {
       // so it starts with no profiles, like Android's full reset, without erasing the whole simulator.
       'appium:noReset': true,
       'appium:newCommandTimeout': 240,
-      // The first session builds WebDriverAgent, Appium's helper app, which takes a few minutes.
+      // WebDriverAgent, Appium's helper app: CI builds it first; otherwise the first session does.
+      ...(wda ? { 'appium:usePrebuiltWDA': true, 'appium:derivedDataPath': wda } : {}),
       'appium:wdaLaunchTimeout': 600_000,
       'appium:wdaConnectionTimeout': 600_000,
       'appium:simulatorStartupTimeout': 300_000,
