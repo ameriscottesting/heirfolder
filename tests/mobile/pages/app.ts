@@ -24,18 +24,18 @@ export class KinfolioApp {
 
   /** Switch into the app's WebView, waiting for it to load. */
   async web(): Promise<void> {
-    const appeared = await browser.waitUntil(
-      async () => (await browser.getContexts()).some((c) => String(typeof c === 'string' ? c : c.id).startsWith('WEBVIEW')),
-      { timeout: 60_000 },
-    ).catch(() => false);
-    if (!appeared) {
+    // Asked again each time: right after a restart the list can still name the old process's web
+    // view, then briefly none while the new one starts.
+    let webview: string | undefined;
+    await browser.waitUntil(async () => (webview = await this.kinfolioWebview()) !== undefined, { timeout: 60_000 }).catch(() => false);
+    if (!webview) {
       // Say what the phone had instead: its contexts, and what was on its screen.
       const contexts = await browser.getContexts().catch(() => []);
       await browser.switchContext('NATIVE_APP').catch(() => undefined);
       const screen = await browser.getPageSource().catch((err: unknown) => String(err));
       throw new Error(`The app’s web view never appeared. Contexts: ${JSON.stringify(contexts)}\nScreen:\n${screen.slice(0, 6_000)}`);
     }
-    await browser.switchContext(await this.kinfolioWebview());
+    await browser.switchContext(webview);
     await browser.waitUntil(
       async () => (await browser.execute(() => document.readyState)) === 'complete',
       { timeout: 30_000, timeoutMsg: 'The app’s page never finished loading' },
@@ -48,7 +48,7 @@ export class KinfolioApp {
    * sheet is a web page too, and can outlive the sheet in the list: so there, only a page at
    * Kinfolio's own address (capacitor://localhost) counts.
    */
-  private async kinfolioWebview(): Promise<string> {
+  private async kinfolioWebview(): Promise<string | undefined> {
     if (browser.isIOS) {
       const detailed = (await browser.execute('mobile: getContexts')) as { id: string; url?: string }[];
       const ours = detailed.filter((c) => c.id.startsWith('WEBVIEW') && (c.url ?? '').startsWith('capacitor://'));
