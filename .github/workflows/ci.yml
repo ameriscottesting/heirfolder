@@ -301,8 +301,6 @@ jobs:
         run: |
           ls -la
           grep -h -E "Selecting by url|No available web pages|No web frames|Found app id key|acting as proxy|not connectable|did not report|web application|Selected app|Available contexts|matched our page" *.log | awk '!seen[$0]++' | cut -c1-600 | head -120 || true
-          echo "--- The Appium commands before the first failure, with how long each took ---"
-          grep -h -E "\[HTTP\] (-->|<--)" wdio-appium.log | awk '{ l[NR] = $0 } /GET \/session\/[^ ]*\/source/ && !f { f = NR } END { if (!f) f = NR; for (i = (f > 60 ? f - 60 : 1); i <= f; i++) print l[i] }' | cut -c1-300 || true
 
       - name: Upload Appium logs and screenshots
         if: ${{ !cancelled() }}
