@@ -1,4 +1,4 @@
-import { $, browser, expect } from '@wdio/globals';
+import { $, $$, browser, expect } from '@wdio/globals';
 import { KinfolioApp, LaunchScreen } from '../../pages/app.js';
 
 /**
@@ -10,16 +10,20 @@ const app = new KinfolioApp();
 const launch = new LaunchScreen(app);
 const profile = { name: 'iPhone Test', ownerPassphrase: 'iphone-owner-passphrase', familyPassphrase: 'iphone-family-passphrase' };
 
-/** An iOS element whose label is (or contains) any of these words. */
-const anyLabel = (exact: string[], containing: string[] = []) =>
-  $(`-ios predicate string:${[...exact.map((l) => `label == '${l}'`), ...containing.map((l) => `label CONTAINS '${l}'`)].join(' OR ')}`);
+/** iOS elements whose label is (or contains) any of these words. A sheet can show several. */
+const withLabel = (exact: string[], containing: string[] = []) =>
+  `-ios predicate string:${[...exact.map((l) => `label == '${l}'`), ...containing.map((l) => `label CONTAINS '${l}'`)].join(' OR ')}`;
+
+async function expectNative(selector: string, what: string): Promise<void> {
+  await browser.waitUntil(async () => (await $$(selector).length) > 0, { timeout: 30_000, timeoutMsg: `${what} never appeared` });
+}
 
 /** Close an iOS sheet with its own button, or swipe it away. */
 async function closeSheet(labels: string[]): Promise<void> {
-  const button = anyLabel(labels);
-  if (await button.isExisting()) await button.click();
+  const buttons = $$(withLabel(labels));
+  if ((await buttons.length) > 0) await buttons[0].click();
   else await browser.execute('mobile: swipe', { direction: 'down' });
-  await browser.waitUntil(async () => !(await button.isExisting()), { timeout: 15_000, timeoutMsg: 'The sheet did not close' });
+  await browser.waitUntil(async () => (await $$(withLabel(labels)).length) === 0, { timeout: 15_000, timeoutMsg: 'The sheet did not close' });
 }
 
 describe('Kinfolio on iPhone', () => {
@@ -49,7 +53,7 @@ describe('Kinfolio on iPhone', () => {
     await $('a=Download the template (CSV)').click();
     await app.native();
     // The sheet names the file, and offers to save it to Files.
-    await expect(anyLabel(['Save to Files'], ['kinfolio-assets-template'])).toBeExisting({ wait: 30_000 });
+    await expectNative(withLabel(['Save to Files'], ['kinfolio-assets-template']), 'The share sheet');
     await closeSheet(['Close', 'Cancel']);
     await app.web();
     await app.expectHeading(1, 'Import assets & debts');
@@ -59,7 +63,7 @@ describe('Kinfolio on iPhone', () => {
     await app.go('#/guide');
     await app.button('Print this guide').click();
     await app.native();
-    await expect(anyLabel(['Print', 'Printer', 'Select Printer', 'Options'])).toBeExisting({ wait: 30_000 });
+    await expectNative(withLabel(['Print', 'Printer', 'Select Printer', 'Options']), 'The print panel');
     await closeSheet(['Cancel', 'Close']);
     await app.web();
     await app.expectHeading(1, 'Family guide');

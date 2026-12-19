@@ -42,10 +42,11 @@ copyFileSync(join(root, 'public', 'styles.css'), join(out, 'styles.css'));
 // The desktop page, pointed at the bundle. Paths are relative so it works from any folder (an
 // Android app serves it from its own files). With no server to send security headers, the
 // content security policy goes in the page itself. The only connections it allows are to Google
-// Drive (uploading and fetching the encrypted vault) and to Google's token service (taking back the
-// permission on disconnect).
+// Drive (uploading and fetching the encrypted vault), to Google's token service (taking back the
+// permission on disconnect) and to the page's own blob: files (the iPhone app reads a download's
+// file back to hand it to the share sheet: src/client/ios-files.ts).
 const connect = googleBase || 'https://www.googleapis.com https://oauth2.googleapis.com';
-const csp = `default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src ${connect}; object-src 'none'; base-uri 'none'; form-action 'none'`;
+const csp = `default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src ${connect} blob:; object-src 'none'; base-uri 'none'; form-action 'none'`;
 const html = readFileSync(join(root, 'public', 'index.html'), 'utf8')
   .replace('<meta charset="utf-8" />', `<meta charset="utf-8" />\n    <meta http-equiv="Content-Security-Policy" content="${csp}" />`)
   .replace('href="/styles.css"', 'href="styles.css"')
