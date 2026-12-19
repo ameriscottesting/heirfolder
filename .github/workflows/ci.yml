@@ -230,11 +230,16 @@ jobs:
           npm install
           npm run build:local
 
+      # This simulator build is for testing only, so its web view is made inspectable: Appium reaches
+      # the page through Safari's Web Inspector. (Capacitor only does that by itself when it was
+      # compiled as debug.) Builds for the App Store never get this.
       - name: Copy it into the Xcode project
         working-directory: mobile
         run: |
           npm ci
           npx cap sync ios
+          node -e "const f='ios/App/App/capacitor.config.json', fs=require('fs'), c=JSON.parse(fs.readFileSync(f)); c.ios={...c.ios, webContentsDebuggingEnabled: true}; fs.writeFileSync(f, JSON.stringify(c, null, 2))"
+          cat ios/App/App/capacitor.config.json
 
       # No signing here: a simulator build needs none. Signed builds for TestFlight come later.
       - name: Build the app for the iPhone simulator

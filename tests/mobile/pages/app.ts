@@ -24,10 +24,17 @@ export class KinfolioApp {
 
   /** Switch into the app's WebView, waiting for it to load. */
   async web(): Promise<void> {
-    await browser.waitUntil(
+    const appeared = await browser.waitUntil(
       async () => (await browser.getContexts()).some((c) => String(typeof c === 'string' ? c : c.id).startsWith('WEBVIEW')),
-      { timeout: 60_000, timeoutMsg: 'The app’s WebView never appeared' },
-    );
+      { timeout: 60_000 },
+    ).catch(() => false);
+    if (!appeared) {
+      // Say what the phone had instead: its contexts, and what was on its screen.
+      const contexts = await browser.getContexts().catch(() => []);
+      await browser.switchContext('NATIVE_APP').catch(() => undefined);
+      const screen = await browser.getPageSource().catch((err: unknown) => String(err));
+      throw new Error(`The app’s web view never appeared. Contexts: ${JSON.stringify(contexts)}\nScreen:\n${screen.slice(0, 6_000)}`);
+    }
     // After the app comes back from the background, an old WebView context can still be listed
     // for a moment: the newest one is last.
     const contexts = await browser.getContexts();
