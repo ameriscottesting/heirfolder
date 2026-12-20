@@ -19,7 +19,8 @@ import type { AddressInfo, Socket } from 'node:net';
  *   DELETE /__google/files/:id               put a file in the bin
  *   POST   /__google/fail {status, times, match?}  answer the next `times` Drive/token requests
  *                                            (whose path contains `match`) with `status`; status 0 drops the connection
- *   PATCH  /__google/settings {deny?, grantedScope?, delayMs?}
+ *   PATCH  /__google/settings {deny?, grantedScope?, delayMs?, pick?}   pick: the file ids the person
+ *                                            picks when Google's file picker opens (trigger_onepick)
  *   POST   /__google/forget-history          Drive drops old revisions (only current versions are left)
  *   POST   /__google/expire-access           every access token stops working (Kinfolio must renew)
  *   POST   /__google/revoke-all              every refresh token stops working (sign-in expired)
@@ -76,6 +77,8 @@ export interface FakeGoogleSettings {
   grantedScope: string;
   /** Wait this long before answering Drive requests. */
   delayMs: number;
+  /** What the person picks in Google's file picker (file ids). Empty: they close it without picking. */
+  pick: string[];
 }
 
 interface Failure {
@@ -115,7 +118,7 @@ export interface FakeGoogle {
   close: () => Promise<void>;
 }
 
-const DEFAULT_SETTINGS: FakeGoogleSettings = { deny: false, grantedScope: DRIVE_SCOPE, delayMs: 0 };
+const DEFAULT_SETTINGS: FakeGoogleSettings = { deny: false, grantedScope: DRIVE_SCOPE, delayMs: 0, pick: [] };
 
 async function readBody(req: IncomingMessage): Promise<string> {
   const chunks: Buffer[] = [];
@@ -240,6 +243,7 @@ export async function startFakeGoogle(port = 0): Promise<FakeGoogle> {
       }
       granted = true;
       if (typeof body.clearToken === 'string') accessTokens.delete(body.clearToken);
+      if (body.pick) return send(res, 200, { accessToken: issueAccessToken(), pickedFileIds: [...settings.pick] });
       return send(res, 200, { accessToken: issueAccessToken() });
     }
     send(res, 404, { error: 'unknown control endpoint' });
@@ -409,6 +413,10 @@ export async function startFakeGoogle(port = 0): Promise<FakeGoogle> {
           codes.set(code, { challenge: p.get('code_challenge')!, redirectUri: p.get('redirect_uri')!, clientId: p.get('client_id')! });
           back.searchParams.set('code', code);
           back.searchParams.set('scope', settings.grantedScope);
+          if (p.get('trigger_onepick') === 'true') {
+            if (p.get('prompt') !== 'consent') return send(res, 400, 'The file picker needs prompt=consent', 'text/plain');
+            if (settings.pick.length) back.searchParams.set('picked_file_ids', settings.pick.join(','));
+          }
         }
         res.writeHead(302, { Location: back.toString() });
         return void res.end();

@@ -4,6 +4,7 @@ import { ApiError, createApi } from '../core/api.js';
 import type { ProfileRegistry } from '../core/profiles.js';
 import type { RateUpdater } from '../core/rate-updater.js';
 import type { SyncEngine } from '../core/sync.js';
+import type { SharedCopies } from '../core/shared-copies.js';
 import type { VaultStore } from '../core/vault-store.js';
 import { CALLBACK_PATH, type GoogleAuth } from './google-auth.js';
 import { diskFiles, staticPath, type StaticFiles } from './static-files.js';
@@ -27,7 +28,7 @@ export interface AppOptions {
    */
   rateUpdaterFor?: (store: VaultStore) => RateUpdater;
   /** Google Drive sync, and the Google sign-in it uses. Optional. */
-  sync?: { engine: SyncEngine; auth: GoogleAuth };
+  sync?: { engine: SyncEngine; auth: GoogleAuth; shared?: SharedCopies };
 }
 
 const COOKIE = 'kinfolio_session';
@@ -91,7 +92,7 @@ function isLocalHost(req: IncomingMessage): boolean {
 }
 
 export function createApp({ profiles, publicDir, today, rateUpdaterFor, sync }: AppOptions): Server {
-  const api = createApi({ profiles, today, rateUpdaterFor, sync: sync?.engine });
+  const api = createApi({ profiles, today, rateUpdaterFor, sync: sync?.engine, shared: sync?.shared });
   const files = typeof publicDir === 'string' ? diskFiles(publicDir) : publicDir;
 
   async function serveStatic(res: ServerResponse, pathname: string): Promise<void> {
@@ -148,7 +149,13 @@ export function createApp({ profiles, publicDir, today, rateUpdaterFor, sync }: 
       return void res.end('This Google sign-in link has expired or was not started by Kinfolio. Go back to Kinfolio and choose "Connect Google Drive" again.');
     }
     if (result.ok) await sync!.engine.connected();
-    res.writeHead(302, { Location: `${result.returnTo}/#/settings`, 'Cache-Control': 'no-store' });
+    // From Google's file picker: back to the launch screen, to open the vault picked.
+    const next = result.picked === undefined
+      ? '#/settings'
+      : result.ok && result.picked.length
+        ? `#/shared?file=${encodeURIComponent(result.picked[0])}`
+        : `#/shared?error=${result.ok ? 'none-picked' : 'failed'}`;
+    res.writeHead(302, { Location: `${result.returnTo}/${next}`, 'Cache-Control': 'no-store' });
     res.end();
   }
 

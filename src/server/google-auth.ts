@@ -85,6 +85,10 @@ interface PendingSignIn {
   redirectUri: string;
   returnTo: string;
   expires: number;
+  /** Google's file picker, to choose a vault someone shared. */
+  pick?: boolean;
+  /** Already connected as this account: the pick must be made with the same one. */
+  account?: string | null;
 }
 
 interface SavedToken {
@@ -99,6 +103,18 @@ export interface GoogleAuthOptions {
   endpoints?: GoogleEndpoints;
   fetchImpl?: typeof fetch;
   now?: () => number;
+  /** The email of the account an access token belongs to (to check a pick used the connected account). */
+  accountOf?: (accessToken: string) => Promise<string | null>;
+  /** The email of the account Kinfolio is connected to now, if known. */
+  connectedAccount?: () => Promise<string | null>;
+}
+
+/** What came back from Google's page. */
+export interface CallbackResult {
+  returnTo: string;
+  ok: boolean;
+  /** Set when this was Google's file picker: the files picked (none if the person picked nothing). */
+  picked?: string[];
 }
 
 export class GoogleAuth implements DriveAccount {
@@ -110,8 +126,12 @@ export class GoogleAuth implements DriveAccount {
   private readonly pending = new Map<string, PendingSignIn>();
   private access: { token: string; expires: number } | null = null;
   private error: string | null = null;
+  private readonly accountOf?: (accessToken: string) => Promise<string | null>;
+  private readonly connectedAccount?: () => Promise<string | null>;
 
   constructor(options: GoogleAuthOptions) {
+    this.accountOf = options.accountOf;
+    this.connectedAccount = options.connectedAccount;
     this.storage = options.storage;
     this.client = options.client;
     this.endpoints = options.endpoints ?? GOOGLE_ENDPOINTS;
@@ -135,7 +155,19 @@ export class GoogleAuth implements DriveAccount {
    * Google's sign-in page for this computer. `returnTo` is the address Kinfolio was opened at
    * (http://localhost:4310); the browser comes back there once sign-in is done.
    */
-  async connectUrl(returnTo: string): Promise<string> {
+  connectUrl(returnTo: string): Promise<string> {
+    return this.authUrl(returnTo, false);
+  }
+
+  /**
+   * Google's file picker, which also signs in: to choose the vault someone shared with this Google
+   * account. If Kinfolio is already connected, the same account must be used.
+   */
+  pickUrl(returnTo: string): Promise<string> {
+    return this.authUrl(returnTo, true);
+  }
+
+  private async authUrl(returnTo: string, pick: boolean): Promise<string> {
     if (!this.client) {
       throw new SyncError(409, `Google sign-in isn't set up on this computer yet. Save your Google client file as ${CLIENT_FILE} in Kinfolio's data folder (see docs/GOOGLE-SETUP.md), then restart Kinfolio.`);
     }
@@ -145,7 +177,8 @@ export class GoogleAuth implements DriveAccount {
     const verifier = base64Url(randomBytes(32));
     const state = base64Url(randomBytes(24));
     for (const [key, p] of this.pending) if (p.expires < this.now()) this.pending.delete(key);
-    this.pending.set(state, { verifier, redirectUri, returnTo: origin.origin, expires: this.now() + 10 * 60_000 });
+    const account = pick && (await this.connected()) ? (await this.connectedAccount?.()) ?? null : null;
+    this.pending.set(state, { verifier, redirectUri, returnTo: origin.origin, expires: this.now() + 10 * 60_000, pick, account });
     const url = new URL(this.endpoints.auth);
     url.search = new URLSearchParams({
       client_id: this.client.clientId,
@@ -158,6 +191,9 @@ export class GoogleAuth implements DriveAccount {
       // A refresh token, so Kinfolio stays connected.
       access_type: 'offline',
       prompt: 'consent',
+      // Google's file picker (desktop and mobile apps): the person picks the shared vault.
+      ...(pick ? { trigger_onepick: 'true', mimetypes: 'application/json' } : {}),
+      ...(account ? { login_hint: account } : {}),
     }).toString();
     return url.toString();
   }
@@ -167,14 +203,14 @@ export class GoogleAuth implements DriveAccount {
    * to send the browser next, and whether it worked. An unknown or old `state` returns null: that
    * request didn't come from a sign-in this Kinfolio started.
    */
-  async handleCallback(params: URLSearchParams): Promise<{ returnTo: string; ok: boolean } | null> {
+  async handleCallback(params: URLSearchParams): Promise<CallbackResult | null> {
     const state = params.get('state') ?? '';
     const pending = this.pending.get(state);
     if (!pending || pending.expires < this.now()) return null;
     this.pending.delete(state);
     const fail = (message: string) => {
       this.error = message;
-      return { returnTo: pending.returnTo, ok: false };
+      return { returnTo: pending.returnTo, ok: false, ...(pending.pick ? { picked: [] } : {}) };
     };
     if (params.get('error')) {
       return fail(params.get('error') === 'access_denied' ? 'Google Drive was not connected: access was not allowed.' : `Google sign-in failed: ${params.get('error')}`);
@@ -192,11 +228,20 @@ export class GoogleAuth implements DriveAccount {
         redirect_uri: pending.redirectUri,
       });
       if (typeof tokens.refresh_token !== 'string') return fail('Google sign-in failed: Google sent no refresh token.');
+      if (pending.account && this.accountOf && typeof tokens.access_token === 'string') {
+        const used = await this.accountOf(tokens.access_token).catch(() => null);
+        if (used && used.toLowerCase() !== pending.account.toLowerCase()) {
+          // Don't swap the account every other profile syncs with. Give this sign-in back.
+          await this.revoke(tokens.refresh_token);
+          return fail(`Pick the file while signed in to Google as ${pending.account}, the account Kinfolio is connected to.`);
+        }
+      }
       const saved: SavedToken = { refresh_token: tokens.refresh_token, scope: tokens.scope as string | undefined, savedAt: new Date(this.now()).toISOString() };
       await this.storage.write(TOKEN_FILE, JSON.stringify(saved, null, 2));
       this.keepAccess(tokens);
       this.error = null;
-      return { returnTo: pending.returnTo, ok: true };
+      const picked = (params.get('picked_file_ids') ?? '').split(',').map((id) => id.trim()).filter(Boolean);
+      return { returnTo: pending.returnTo, ok: true, ...(pending.pick ? { picked } : {}) };
     } catch (err) {
       return fail(`Google sign-in failed: ${(err as Error).message}`);
     }
@@ -264,11 +309,14 @@ export class GoogleAuth implements DriveAccount {
     await this.storage.remove(TOKEN_FILE);
     if (!text) return;
     // Tell Google too, so the token stops working everywhere. If that fails, it's already gone from here.
-    const { refresh_token } = JSON.parse(text) as SavedToken;
+    await this.revoke((JSON.parse(text) as SavedToken).refresh_token);
+  }
+
+  private async revoke(token: string): Promise<void> {
     await this.fetchImpl(this.endpoints.revoke, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ token: refresh_token }).toString(),
+      body: new URLSearchParams({ token }).toString(),
       signal: AbortSignal.timeout(10_000),
     }).catch(() => undefined);
   }

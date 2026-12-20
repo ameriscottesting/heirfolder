@@ -161,3 +161,34 @@ test('@smoke share a family member\'s access in Google Drive, then stop', async 
   await expect(family.item('Family').getByTestId('family-share')).toHaveCount(0);
   expect((await google.vaultFile(profile.id))!.sharedWith).toEqual([]);
 });
+
+test('@smoke a family member opens the vault shared with them, and sees when it was last refreshed', async ({ page, profile, owner, google }) => {
+  await connectAndSync(page, profile);
+  const source = (await google.vaultFile(profile.id))!;
+  await google.set({ pick: [source.id] });
+  await page.request.delete('/api/session');
+
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Open a vault shared with me' }).click();
+  await expect(page.getByRole('heading', { name: 'Open a vault shared with me' })).toBeVisible();
+  await page.getByRole('button', { name: 'Choose the shared vault' }).click();
+  // Google's (fake) picker hands the pick straight back.
+  await expect(page.getByRole('heading', { name: 'Open the shared vault' })).toBeVisible();
+  const name = `Shared ${profile.name}`.slice(0, 40);
+  const form = page.locator('#open-shared');
+  await form.getByLabel('Name').fill(name);
+  await form.getByLabel('Family passphrase').fill(profile.familyPassphrase);
+  await form.getByRole('button', { name: 'Open vault' }).click();
+
+  const banner = page.getByTestId('shared-copy');
+  await expect(banner.getByTestId('shared-copy-message')).toHaveText(`A copy of ${profile.name}’s vault, refreshed each time you open it.`);
+  await expect(banner.getByTestId('shared-copy-refreshed')).toContainText('Last refreshed');
+  await banner.getByRole('button', { name: 'Refresh now' }).click();
+  await expect(banner).toContainText('Refreshed.');
+
+  // Clean up: the owner passphrase opens the copy too.
+  const profiles = (await (await owner.get('/api/profiles')).json()) as { id: string; name: string }[];
+  const copy = profiles.find((p) => p.name === name)!;
+  await page.request.post('/api/session', { data: { profileId: copy.id, passphrase: profile.ownerPassphrase } });
+  expect((await page.request.delete(`/api/profiles/${copy.id}`, { data: { ownerPassphrase: profile.ownerPassphrase, confirmName: copy.name } })).status()).toBe(204);
+});

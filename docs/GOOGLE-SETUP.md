@@ -11,6 +11,8 @@ Kinfolio signs in to Google with your own Google Cloud project, so your data goe
 
 **APIs & Services → Library**, search for **Google Drive API**, and choose **Enable**.
 
+Then do the same for **Google Picker API**. Family members need it to open a vault shared with them: Google's file picker is how they let Kinfolio read that one file.
+
 ## 3. Set up the sign-in page (Google Auth Platform)
 
 Go to **Google Auth Platform** and choose **Get started**:

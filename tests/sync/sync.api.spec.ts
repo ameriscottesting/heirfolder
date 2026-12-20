@@ -370,3 +370,83 @@ test.describe('sharing with family', () => {
     await family.dispose();
   });
 });
+
+test.describe('opening a vault shared with you', () => {
+  /** What the family member's Kinfolio does: pick the file in Google's picker, then open it. */
+  async function pickInGoogle(ctx: import('@playwright/test').APIRequestContext): Promise<string> {
+    const start = await ctx.post('/api/shared/pick');
+    expect(start.status(), await start.text()).toBe(200);
+    const { url } = (await start.json()) as { url: string };
+    const consent = await ctx.get(url, { maxRedirects: 0 });
+    expect(consent.status()).toBe(302);
+    const callback = await ctx.get(consent.headers().location, { maxRedirects: 0 });
+    expect(callback.status(), await callback.text()).toBe(302);
+    return callback.headers().location;
+  }
+
+  test('the launch screen can offer it, before anyone signs in', async () => {
+    const anyone = await request.newContext({ baseURL: SYNC_URL, storageState: NO_SESSION });
+    expect(await (await anyone.get('/api/shared/available')).json()).toEqual({ canPick: true });
+    await anyone.dispose();
+  });
+
+  test('the picker link asks for consent, opens Google\'s file picker and asks only for drive.file', async ({ owner }) => {
+    const { url } = (await (await owner.post('/api/shared/pick')).json()) as { url: string };
+    const params = new URL(url).searchParams;
+    expect(params.get('trigger_onepick')).toBe('true');
+    expect(params.get('prompt')).toBe('consent');
+    expect(params.get('scope')).toBe('https://www.googleapis.com/auth/drive.file');
+    expect(params.get('code_challenge_method')).toBe('S256');
+  });
+
+  test('@smoke picks the shared file, opens it with a family passphrase, and keeps a copy in their own Drive', async ({ owner, google, profile }) => {
+    await connectGoogle(owner);
+    await startSync(owner);
+    const source = (await google.vaultFile(profile.id))!;
+    await google.set({ pick: [source.id] });
+
+    const family = await request.newContext({ baseURL: SYNC_URL, storageState: NO_SESSION });
+    expect(await pickInGoogle(family)).toBe(`${SYNC_URL}/#/shared?file=${source.id}`);
+    const name = `From ${profile.name}`.slice(0, 40);
+    const res = await family.post('/api/shared/open', { data: { fileId: source.id, name, passphrase: profile.familyPassphrase } });
+    expect(res.status(), await res.text()).toBe(201);
+    const opened = (await res.json()) as { id: string; name: string };
+    try {
+      const copies = (await google.files()).filter((f) => f.appProperties.kinfolioSharedCopy === 'true');
+      expect(copies).toHaveLength(1);
+      expect(copies[0].content).toBe(source.content);
+
+      const signedIn = await family.post('/api/session', { data: { profileId: opened.id, passphrase: profile.familyPassphrase } });
+      expect(signedIn.status(), await signedIn.text()).toBe(200);
+      expect(await (await family.get('/api/shared')).json()).toMatchObject({ from: profile.name, lost: false, inOwnDrive: true, lastRefreshedAt: expect.any(String) });
+      const refreshed = await family.post('/api/shared/refresh');
+      expect(refreshed.status()).toBe(200);
+    } finally {
+      // Clean up with the owner passphrase, which opens the copy too.
+      const cleanup = await request.newContext({ baseURL: SYNC_URL, storageState: NO_SESSION });
+      await cleanup.post('/api/session', { data: { profileId: opened.id, passphrase: profile.ownerPassphrase } });
+      expect((await cleanup.delete(`/api/profiles/${opened.id}`, { data: { ownerPassphrase: profile.ownerPassphrase, confirmName: opened.name } })).status()).toBe(204);
+      await cleanup.dispose();
+      await family.dispose();
+    }
+  });
+
+  test('picking nothing comes back with a reason', async ({ owner }) => {
+    expect(await pickInGoogle(owner)).toBe(`${SYNC_URL}/#/shared?error=none-picked`);
+  });
+
+  test('a file Kinfolio can\'t see, a wrong passphrase and a bad id are refused', async ({ owner, google, profile }) => {
+    await connectGoogle(owner);
+    await startSync(owner);
+    const source = (await google.vaultFile(profile.id))!;
+    const wrong = await owner.post('/api/shared/open', { data: { fileId: source.id, name: 'Shared copy', passphrase: 'not-the-passphrase-at-all' } });
+    expect(wrong.status()).toBe(422);
+    expect((await wrong.json()).fields).toMatchObject({ passphrase: expect.any(String) });
+    expect((await owner.post('/api/shared/open', { data: { fileId: 'no-such-file', name: 'Shared copy', passphrase: profile.familyPassphrase } })).status()).toBe(404);
+    expect((await owner.post('/api/shared/open', { data: { fileId: '../etc', name: 'Shared copy', passphrase: profile.familyPassphrase } })).status()).toBe(422);
+  });
+
+  test('a profile that isn\'t a shared copy has no shared status', async ({ owner }) => {
+    expect(await (await owner.get('/api/shared')).json()).toBeNull();
+  });
+});

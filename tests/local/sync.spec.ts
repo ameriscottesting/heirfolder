@@ -97,6 +97,29 @@ async function vaultFromThePc(google: FakeGoogleControl) {
 }
 
 test.describe('Google Drive sync on the phone', () => {
+  test('open a vault someone shared, through Google\'s file picker, and see when it was refreshed', async ({ page, google }) => {
+    const pc = await vaultFromThePc(google);
+    await google.set({ pick: [pc.fileId] });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Open a vault shared with me' }).click();
+    await page.getByRole('button', { name: 'Choose the shared vault' }).click();
+    const form = page.locator('#open-shared');
+    await form.getByLabel('Name').fill('Shared with me');
+    await form.getByLabel('Family passphrase').fill(pc.family);
+    await form.getByRole('button', { name: 'Open vault' }).click();
+    await expect(page.getByTestId('shared-copy-message')).toHaveText(`A copy of ${pc.name}’s vault, refreshed each time you open it.`);
+    const copies = (await google.files()).filter((f) => f.appProperties.kinfolioSharedCopy === 'true');
+    expect(copies).toHaveLength(1);
+  });
+
+  test('picking nothing in Google\'s file picker says so', async ({ page, google }) => {
+    await google.set({ pick: [] });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Open a vault shared with me' }).click();
+    await page.getByRole('button', { name: 'Choose the shared vault' }).click();
+    await expect(page.getByTestId('shared-problem')).toHaveText('No file was picked');
+  });
+
   test('connect from Settings and sync the profile @smoke', async ({ page, profile, google, elsewhere }) => {
     await connectAndSync(page, profile.name);
     await expect(sync(page).getByTestId('sync-status')).toHaveAttribute('data-state', 'synced');

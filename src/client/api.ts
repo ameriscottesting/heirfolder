@@ -16,6 +16,7 @@ import type {
 } from '../shared/types.js';
 import type { DeleteProfileInput, ImportVaultInput, NewProfileInput, ProfileInfo } from '../shared/profiles.js';
 import type { FamilyPassphraseInfo, FamilyPassphrases } from '../shared/family.js';
+import type { PickResult, SharedCopyStatus } from '../shared/shared-copy.js';
 import type { DriveVaults, MergePreview, SyncChoice, SyncStatus } from '../shared/sync.js';
 import { buildTemplateCsv, type ImportKind, type ImportPreview, type ImportRow } from '../shared/import.js';
 
@@ -143,6 +144,14 @@ export const api = {
   connectDriveHere: () => call<DriveVaults>('POST', '/api/sync/connect'),
   openFromDrive: (input: { fileId: string; name: string; passphrase: string }) => call<ProfileInfo>('POST', '/api/sync/drive/open', input),
   syncStatus: () => call<SyncStatus>('GET', '/api/sync'),
+  /** Whether Google's file picker can be shown here, to open a vault someone shared. */
+  sharedAvailable: () => call<{ canPick: boolean }>('GET', '/api/shared/available'),
+  /** Desktop: the picker's address to go to. Phone: shows the picker, gives the files picked. */
+  pickShared: () => call<PickResult>('POST', '/api/shared/pick'),
+  openShared: (input: { fileId: string; name: string; passphrase: string }) => call<ProfileInfo>('POST', '/api/shared/open', input),
+  /** The open profile's shared copy, or null if it isn't one. */
+  sharedCopy: () => call<SharedCopyStatus | null>('GET', '/api/shared'),
+  refreshShared: () => call<SharedCopyStatus | null>('POST', '/api/shared/refresh'),
   /** Desktop: the address of Google's sign-in page. Phone: signs in, then the new status. */
   connectDrive: () => call<{ url: string } | SyncStatus>('POST', '/api/sync/connect'),
   disconnectDrive: () => call<SyncStatus>('DELETE', '/api/sync'),

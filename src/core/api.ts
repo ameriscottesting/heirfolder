@@ -4,6 +4,7 @@ import { buildEmptyVault } from './empty-vault.js';
 import { ProfileNotFoundError, ProfileRegistry, ProfileValidationError, TooManyProfilesError } from './profiles.js';
 import type { RateUpdater } from './rate-updater.js';
 import { SyncError, type SyncEngine } from './sync.js';
+import type { SharedCopies } from './shared-copies.js';
 import type { VaultStore } from './vault-store.js';
 import { buildTemplateCsv, IMPORT_VAULT_KEY, isImportKind, planImport, previewImport, templateFileName } from '../shared/import.js';
 import { hasRate, parseRate } from '../shared/money.js';
@@ -78,6 +79,8 @@ export interface ApiOptions {
   rateUpdaterFor?: (store: VaultStore) => RateUpdater;
   /** Makes ids for new records. Defaults to random UUIDs. */
   newId?: () => string;
+  /** Vaults shared with this device's Google account (the family side). Optional. */
+  shared?: SharedCopies;
   /** Google Drive sync. Optional, so the app also runs without it. */
   sync?: SyncEngine;
 }
@@ -190,7 +193,7 @@ interface SignedIn {
   profileId: string;
 }
 
-export function createApi({ profiles, today, rateUpdaterFor, sync, newId = () => crypto.randomUUID() }: ApiOptions): Api {
+export function createApi({ profiles, today, rateUpdaterFor, sync, shared, newId = () => crypto.randomUUID() }: ApiOptions): Api {
   const specs = buildSpecs(today);
   const rateUpdaters = new WeakMap<VaultStore, RateUpdater>();
   const rateUpdaterOf = (store: VaultStore): RateUpdater | undefined => {
@@ -266,6 +269,7 @@ export function createApi({ profiles, today, rateUpdaterFor, sync, newId = () =>
       try {
         if (method === 'PATCH') return json(200, await profiles.rename(id, body.name));
         await profiles.delete(id, { ownerPassphrase: body.ownerPassphrase, confirmName: body.confirmName });
+        await shared?.forget(id);
       } catch (err) {
         if (err instanceof ProfileValidationError) throw new ApiError(422, err.message, err.fields);
         if (err instanceof ProfileNotFoundError) throw new ApiError(404, err.message);
@@ -291,6 +295,7 @@ export function createApi({ profiles, today, rateUpdaterFor, sync, newId = () =>
         // Open the latest copy: fetch it from Google Drive first if the profile is synced. Waits at most
         // a few seconds and never fails the sign-in.
         await sync?.beforeSignIn(id);
+        await shared?.beforeSignIn(id);
         try {
           const { token, role } = await store.signIn(passphrase);
           // One session per browser: signing in to a profile ends any session this browser had before,
@@ -460,6 +465,30 @@ export function createApi({ profiles, today, rateUpdaterFor, sync, newId = () =>
         throw err;
       }
       throw new ApiError(405, 'Method not allowed');
+    }
+
+    // A vault someone shared with this Google account: picked in Google's file picker and opened
+    // from the launch screen, so before anyone has signed in. It only ever adds a profile that the
+    // passphrase given opens.
+    if (path.startsWith('/api/shared')) {
+      try {
+        if (path === '/api/shared/available' && method === 'GET') return json(200, { canPick: !!shared?.canPick });
+        if (!shared) throw new ApiError(404, 'Not found');
+        if (path === '/api/shared/pick' && method === 'POST') return json(200, await shared.pick(req.origin));
+        if (path === '/api/shared/open' && method === 'POST') {
+          const { fileId, name, passphrase } = await req.body();
+          if (typeof fileId !== 'string' || !/^[\w-]{1,200}$/.test(fileId)) throw new ApiError(422, 'Pick the vault that was shared with you');
+          return json(201, await shared.open(fileId, { name, passphrase }));
+        }
+        if (path === '/api/shared' && method === 'GET') return json(200, await shared.status(requireRole(req).profileId));
+        if (path === '/api/shared/refresh' && method === 'POST') return json(200, await shared.refresh(requireRole(req).profileId));
+      } catch (err) {
+        if (err instanceof SyncError) throw new ApiError(err.status, err.message);
+        if (err instanceof ProfileValidationError) throw new ApiError(422, err.message, err.fields);
+        if (err instanceof TooManyProfilesError) throw new ApiError(409, err.message);
+        throw err;
+      }
+      throw new ApiError(404, 'Not found');
     }
 
     // On a phone, the launch screen can connect Google and add a profile from Drive before anyone

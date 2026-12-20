@@ -22,7 +22,7 @@ export interface GoogleBridge {
    * An access token for drive.file. `interactive: false` never shows anything and rejects with
    * code "consent-required" if the person hasn't allowed it. `clearToken`: a token Drive refused.
    */
-  authorize(options: { interactive: boolean; clearToken?: string }): Promise<{ accessToken: string }>;
+  authorize(options: { interactive: boolean; clearToken?: string; pick?: boolean }): Promise<{ accessToken: string; pickedFileIds?: string[] }>;
 }
 
 interface BridgeError {
@@ -69,6 +69,27 @@ export class PhoneGoogleAccount implements DriveAccount {
     }
     this.error = null;
     await this.storage.write(ACCOUNT_FILE, JSON.stringify({ connectedAt: new Date(this.now()).toISOString() }));
+  }
+
+  /**
+   * Google's file picker (it signs in too), to choose a vault someone shared with this account.
+   * Returns the ids of the files picked.
+   */
+  async pick(): Promise<string[]> {
+    let result: { accessToken: string; pickedFileIds?: string[] };
+    try {
+      result = await this.bridge.authorize({ interactive: true, pick: true });
+    } catch (err) {
+      const { code, message } = err as BridgeError;
+      if (code === 'pick-unsupported') {
+        throw new SyncError(409, 'Google’s file picker isn’t available on this phone. Pick the shared vault once in Kinfolio on a computer or another phone with the same Google account, then try again here.');
+      }
+      throw new SyncError(409, code === 'consent-refused' || code === 'scope-missing' ? message ?? 'Nothing was picked.' : `Google’s file picker failed: ${message ?? 'unknown error'}`);
+    }
+    this.keep(result.accessToken);
+    this.error = null;
+    await this.storage.write(ACCOUNT_FILE, JSON.stringify({ connectedAt: new Date(this.now()).toISOString() }));
+    return result.pickedFileIds ?? [];
   }
 
   token = async (fresh = false): Promise<string> => {

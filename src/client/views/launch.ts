@@ -54,6 +54,16 @@ export async function renderLaunch(app: HTMLElement, onSignedIn: SignedIn, notic
     mount(app, card(h('p', { role: 'alert' }, 'Could not reach Kinfolio. Is it still running?')));
     return;
   }
+  // Back from Google's file picker (desktop): open the vault picked.
+  if (location.hash.startsWith('#/shared')) {
+    const params = new URLSearchParams(location.hash.split('?')[1] ?? '');
+    history.replaceState(null, '', location.pathname);
+    const fileId = params.get('file');
+    if (fileId) return renderOpenShared(app, onSignedIn, profiles, fileId);
+    return renderShared(app, onSignedIn, profiles, params.get('error') === 'none-picked'
+      ? 'No file was picked. Choose the vault file that was shared with you.'
+      : 'Google didn’t give Kinfolio the file. Try again, signed in to the Google account it was shared with.');
+  }
   if (profiles.length === 0) return renderCreateProfile(app, onSignedIn, profiles, notice);
   renderPicker(app, onSignedIn, profiles, notice);
 }
@@ -93,6 +103,7 @@ function renderPicker(app: HTMLElement, onSignedIn: SignedIn, profiles: ProfileI
         }, 'Add a profile'),
         openVaultButton(app, onSignedIn, profiles),
         fromDriveButton(app, onSignedIn, profiles),
+        sharedButton(app, onSignedIn, profiles),
       ),
     ),
   );
@@ -239,6 +250,7 @@ function renderCreateProfile(app: HTMLElement, onSignedIn: SignedIn, profiles: P
       form,
       first ? openVaultButton(app, onSignedIn, profiles) : null,
       first ? fromDriveButton(app, onSignedIn, profiles) : null,
+      first ? sharedButton(app, onSignedIn, profiles) : null,
     ),
   );
   form.querySelector('input')!.focus();
@@ -351,6 +363,94 @@ function renderOpenFromDrive(app: HTMLElement, onSignedIn: SignedIn, profiles: P
   asPassword(form, 'passphrase', 'current-password');
   mount(app, card(h('h2', {}, `Add ${vault.name}`), form));
   form.querySelector<HTMLInputElement>(taken ? 'input[name="name"]' : 'input[name="passphrase"]')!.focus();
+}
+
+/**
+ * "Someone shared their Kinfolio with me": shown where Google's file picker can open (the desktop
+ * app with Google sign-in set up, and the phone apps).
+ */
+function sharedButton(app: HTMLElement, onSignedIn: SignedIn, profiles: ProfileInfo[]): Node {
+  const button = h('button', {
+    type: 'button',
+    className: 'link-button open-shared',
+    hidden: true,
+    onclick: () => renderShared(app, onSignedIn, profiles),
+  }, 'Open a vault shared with me');
+  api.sharedAvailable().then(({ canPick }) => (button.hidden = !canPick), () => undefined);
+  return button;
+}
+
+function renderShared(app: HTMLElement, onSignedIn: SignedIn, profiles: ProfileInfo[], problem = ''): void {
+  document.title = 'Open a vault shared with me · Kinfolio';
+  const status = h('p', { role: 'status', className: 'muted small' });
+  const choose = h('button', { type: 'button', className: 'primary' }, 'Choose the shared vault');
+  choose.addEventListener('click', async () => {
+    choose.disabled = true;
+    status.textContent = 'Opening Google’s file picker…';
+    try {
+      const picked = await api.pickShared();
+      if (picked.url) return void (location.href = picked.url);
+      if (picked.fileIds?.length) return renderOpenShared(app, onSignedIn, profiles, picked.fileIds[0]);
+      throw new ApiError(409, 'No file was picked');
+    } catch (err) {
+      status.textContent = '';
+      alertBox.textContent = err instanceof ApiError ? err.message : 'Could not reach Google';
+      alertBox.hidden = false;
+      choose.disabled = false;
+    }
+  });
+  const alertBox = h('p', { className: 'notice warning', role: 'alert', 'data-testid': 'shared-problem', hidden: !problem }, problem);
+  mount(app, card(
+    h('h2', {}, 'Open a vault shared with me'),
+    h('p', {}, 'If a family member shared their Kinfolio vault with your Google account, Google emailed you a link. Kinfolio opens it here, and keeps a copy in your own Google Drive.'),
+    h('ol', { className: 'steps-list' },
+      h('li', {}, 'Choose the shared vault: Google shows its file picker. Sign in to the Google account it was shared with.'),
+      h('li', {}, 'Under "Shared with me", pick the file ending in .kinfolio.json.'),
+      h('li', {}, 'Type the family passphrase you were given.')),
+    alertBox,
+    h('div', { className: 'actions' }, choose,
+      h('button', { type: 'button', onclick: () => void renderLaunch(app, onSignedIn) }, 'Cancel')),
+    status,
+  ));
+  choose.focus();
+}
+
+function renderOpenShared(app: HTMLElement, onSignedIn: SignedIn, profiles: ProfileInfo[], fileId: string): void {
+  document.title = 'Open a vault shared with me · Kinfolio';
+  const form = buildForm(
+    'open-shared',
+    [
+      { name: 'name', label: 'Name', required: true, hint: 'Shown on the launch screen, e.g. Dad’s Kinfolio.' },
+      { name: 'passphrase', label: 'Family passphrase', required: true, hint: 'The passphrase you were given for this vault.' },
+    ],
+    {},
+    'Open vault',
+    async (data, el) => {
+      const input = { fileId, name: String(data.get('name') ?? '').trim(), passphrase: String(data.get('passphrase') ?? '') };
+      const errors: Record<string, string> = {};
+      const nameError = validateProfileName(input.name, profiles.map((p) => p.name));
+      if (nameError) errors.name = nameError;
+      if (!input.passphrase) errors.passphrase = 'Enter the family passphrase';
+      if (Object.keys(errors).length) return showErrors(el, 'Some fields need attention', errors);
+      busy(el, 'Opening…');
+      try {
+        const profile = await api.openShared(input);
+        onSignedIn(await api.signIn(profile.id, input.passphrase));
+      } catch (err) {
+        if (err instanceof ApiError) showErrors(el, err.message, err.fields);
+        else showErrors(el, 'Could not reach Google Drive');
+        busy(el, null);
+      }
+    },
+    [h('button', { type: 'button', onclick: () => void renderLaunch(app, onSignedIn) }, 'Cancel')],
+  );
+  asPassword(form, 'passphrase', 'current-password');
+  mount(app, card(
+    h('h2', {}, 'Open the shared vault'),
+    h('p', { className: 'muted small' }, 'It stays encrypted. Kinfolio keeps a copy on this device and in your own Google Drive, and refreshes both each time you open it.'),
+    form,
+  ));
+  form.querySelector('input')!.focus();
 }
 
 /** "My vault is on my other computer": add a profile from a vault file copied over by hand. */
