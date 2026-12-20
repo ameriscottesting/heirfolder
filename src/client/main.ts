@@ -1,3 +1,4 @@
+import { renderExecutorLetter } from './views/executor-letter.js';
 import { api, ApiError, type SessionInfo } from './api.js';
 import { h, mount } from './dom.js';
 import { renderOverview } from './views/overview.js';
@@ -8,7 +9,7 @@ import { renderImport } from './views/import.js';
 import { renderLaunch } from './views/launch.js';
 import { renderSettings } from './views/settings.js';
 import type { NetWorthSummary, VaultData } from '../shared/types.js';
-import type { SharedCopyStatus } from '../shared/shared-copy.js';
+import { REFRESH_REMINDER_DAYS, type SharedCopyStatus } from '../shared/shared-copy.js';
 
 export interface Ctx {
   session: SessionInfo;
@@ -127,9 +128,13 @@ function sharedCopyBanner(): HTMLElement {
         show(status, 'Couldn’t refresh. Kinfolio will try again next time.');
       }
     });
-    banner.className = status.lost ? 'notice warning shared-copy' : 'notice shared-copy';
+    const stale = !status.lost && Date.now() - new Date(status.lastRefreshedAt).getTime() > REFRESH_REMINDER_DAYS * 86_400_000;
+    banner.className = status.lost || stale ? 'notice warning shared-copy' : 'notice shared-copy';
     banner.replaceChildren(
       h('p', { 'data-testid': 'shared-copy-message' }, status.message),
+      ...(stale
+        ? [h('p', { 'data-testid': 'shared-copy-reminder' }, `This copy hasn’t been refreshed for over ${Math.round(REFRESH_REMINDER_DAYS / 30)} months. Choose Refresh now while you’re online. If it still can’t refresh, ask ${status.from} whether they still share it with you.`)]
+        : []),
       h('p', { className: 'small' },
         h('span', { 'data-testid': 'shared-copy-refreshed' }, `Last refreshed ${dateFormat.format(new Date(status.lastRefreshedAt))}.`),
         ' ', refresh, note ? ` ${note}` : ''),
@@ -203,7 +208,7 @@ async function render(): Promise<void> {
       else if (id && action === 'edit') view = ownerOnly(renderStepForm(ctx, id));
       else view = renderGuide(ctx);
       break;
-    case 'settings': view = ownerOnly(renderSettings(ctx)); break;
+    case 'settings': view = ownerOnly(id === 'letter' ? renderExecutorLetter(ctx) : renderSettings(ctx)); break;
     default: view = h('section', {}, h('h1', {}, 'Page not found'), h('a', { href: '#/guide' }, 'Go to the family guide'));
   }
   mount(app, layout(ctx, view));

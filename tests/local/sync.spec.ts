@@ -112,6 +112,31 @@ test.describe('Google Drive sync on the phone', () => {
     expect(copies).toHaveLength(1);
   });
 
+  test('a copy not refreshed for over 3 months reminds them to refresh it', async ({ page, google, loginPage }) => {
+    const pc = await vaultFromThePc(google);
+    await google.set({ pick: [pc.fileId] });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Open a vault shared with me' }).click();
+    await page.getByRole('button', { name: 'Choose the shared vault' }).click();
+    const form = page.locator('#open-shared');
+    await form.getByLabel('Name').fill('Shared with me');
+    await form.getByLabel('Family passphrase').fill(pc.family);
+    await form.getByRole('button', { name: 'Open vault' }).click();
+    const banner = page.getByTestId('shared-copy');
+    await expect(banner.getByTestId('shared-copy-message')).toBeVisible();
+    await expect(banner.getByTestId('shared-copy-reminder')).toHaveCount(0);
+
+    // 91 days on, they open it again, and Google Drive can't be reached: the copy is still the old one.
+    await page.clock.setFixedTime(new Date(`${TEST_TODAY}T12:00:00`).getTime() + 91 * 86_400_000);
+    await google.fail(503, 50);
+    await page.reload();
+    await loginPage.chooseProfile('Shared with me');
+    await loginPage.unlock(pc.family);
+    await expect(banner.getByTestId('shared-copy-reminder')).toHaveText(`This copy hasn’t been refreshed for over 3 months. Choose Refresh now while you’re online. If it still can’t refresh, ask ${pc.name} whether they still share it with you.`);
+    await expect(banner).toHaveClass(/warning/);
+
+  });
+
   test('picking nothing in Google\'s file picker says so', async ({ page, google }) => {
     await google.set({ pick: [] });
     await page.goto('/');
