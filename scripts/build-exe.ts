@@ -9,7 +9,8 @@
  *  2. List the web page's files (public/, including the compiled client in public/js) as assets,
  *     so the .exe can serve them without a public folder next to it.
  *  3. Ask Node to turn the script and assets into a "preparation blob".
- *  4. Copy the node executable that's running this script, and inject the blob with postject.
+ *  4. Copy the node executable that's running this script, give it Kinfolio's icon and name on
+ *     Windows (rcedit, build-assets/kinfolio.ico), and inject the blob with postject.
  *
  * Kinfolio itself still has no runtime dependencies: esbuild and postject are only used here.
  * Run `npm run build` first (build:exe does) so public/js holds the current client code.
@@ -74,6 +75,15 @@ run(process.execPath, ['--experimental-sea-config', config]);
 // 4. A copy of node with the blob injected.
 copyFileSync(process.execPath, exe);
 chmodSync(exe, 0o755);
+// On Windows, Kinfolio's own icon and name (Explorer, the taskbar, Properties) instead of Node's.
+// Done before the blob goes in: rcedit rewrites the file's resources.
+if (isWindows) {
+  const { rcedit } = await import('rcedit');
+  await rcedit(exe, {
+    icon: join(root, 'build-assets', 'kinfolio.ico'),
+    'version-string': { ProductName: 'Kinfolio', FileDescription: 'Kinfolio', OriginalFilename: 'Kinfolio.exe', InternalFilename: 'Kinfolio', CompanyName: 'Kinfolio' },
+  });
+}
 if (process.platform === 'darwin') run('codesign', ['--remove-signature', exe]);
 run('npx', ['postject', exe, 'NODE_SEA_BLOB', blob, '--sentinel-fuse', SENTINEL,
   ...(process.platform === 'darwin' ? ['--macho-segment-name', 'NODE_SEA'] : [])]);
