@@ -307,3 +307,10 @@ input[type="file"] { font: inherit; }
 .family-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
 .family-share p { margin: 0.4rem 0 0; }
 .family-share .link-button { padding: 0; }
+
+/* A vault shared with you (family side) */
+.shared-copy p { margin: 0; }
+.shared-copy p + p { margin-top: 0.35rem; }
+.shared-copy .link-button { padding: 0; }
+.steps-list { padding-left: 1.25rem; }
+.steps-list li { margin: 0.3rem 0; }

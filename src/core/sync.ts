@@ -40,6 +40,13 @@ export interface DriveAccount {
   connectUrl?(returnTo: string): Promise<string>;
   /** Phone: sign in right here (Android shows its own account picker). Throws SyncError if it didn't work. */
   connect?(): Promise<void>;
+  /**
+   * Desktop: the address of Google's file picker (which also signs in), to choose a file someone
+   * shared. The browser comes back to `returnTo` with the file picked.
+   */
+  pickUrl?(returnTo: string): Promise<string>;
+  /** Phone: show Google's file picker (signing in if needed) and give the ids of the files picked. */
+  pick?(): Promise<string[]>;
   /** Sign out: forget (and revoke) the saved token. */
   disconnect(): Promise<void>;
   /** Why the last sign-in didn't work, if it didn't. */

@@ -7,6 +7,7 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 import { GOOGLE_DRIVE } from '../core/drive.js';
 import { PhoneGoogleAccount, type GoogleBridge } from '../core/phone-google.js';
 import { SyncEngine } from '../core/sync.js';
+import { SharedCopies } from '../core/shared-copies.js';
 import { useIosFiles } from './ios-files.js';
 
 /**
@@ -62,17 +63,28 @@ const bridge: GoogleBridge | null = native && {
     }
   },
 };
-const sync = bridge
+const account = bridge
+  ? new PhoneGoogleAccount(storage, bridge, __GOOGLE_BASE__ ? `${__GOOGLE_BASE__}/revoke` : 'https://oauth2.googleapis.com/revoke')
+  : null;
+const sync = account
   ? new SyncEngine({
     storage,
     profiles,
-    account: new PhoneGoogleAccount(storage, bridge, __GOOGLE_BASE__ ? `${__GOOGLE_BASE__}/revoke` : 'https://oauth2.googleapis.com/revoke'),
+    account,
     drive: { endpoints: __GOOGLE_BASE__ ? { api: `${__GOOGLE_BASE__}/drive/v3`, upload: `${__GOOGLE_BASE__}/upload/drive/v3` } : GOOGLE_DRIVE },
     pushDelayMs: __GOOGLE_BASE__ ? 200 : undefined,
   })
   : undefined;
 
-const api = createApi({ profiles, today, sync });
+const shared = account
+  ? new SharedCopies({
+    storage,
+    profiles,
+    account,
+    drive: { endpoints: __GOOGLE_BASE__ ? { api: `${__GOOGLE_BASE__}/drive/v3`, upload: `${__GOOGLE_BASE__}/upload/drive/v3` } : GOOGLE_DRIVE },
+  })
+  : undefined;
+const api = createApi({ profiles, today, sync, shared });
 let session: string | undefined;
 
 const copy = (value: unknown): unknown => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));

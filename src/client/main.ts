@@ -8,6 +8,7 @@ import { renderImport } from './views/import.js';
 import { renderLaunch } from './views/launch.js';
 import { renderSettings } from './views/settings.js';
 import type { NetWorthSummary, VaultData } from '../shared/types.js';
+import type { SharedCopyStatus } from '../shared/shared-copy.js';
 
 export interface Ctx {
   session: SessionInfo;
@@ -101,15 +102,53 @@ function layout(ctx: Ctx, content: Node): Node {
     ),
     h('main', { id: 'main', tabindex: -1 },
       flash ? h('p', { className: 'flash', role: 'status' }, flash) : null,
+      sharedCopyBanner(),
       content,
     ),
   );
 }
 
 
+const dateFormat = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+
+/** On a vault shared with you: where it comes from, when it was last refreshed, and Refresh now. */
+function sharedCopyBanner(): HTMLElement {
+  const banner = h('div', { className: 'notice shared-copy', 'data-testid': 'shared-copy', hidden: true });
+  const show = (status: SharedCopyStatus | null, note = '') => {
+    if (!status) return void (banner.hidden = true);
+    const refresh = h('button', { type: 'button', className: 'link-button' }, 'Refresh now');
+    refresh.addEventListener('click', async () => {
+      refresh.disabled = true;
+      refresh.textContent = 'Refreshing…';
+      try {
+        show(await api.refreshShared(), 'Refreshed.');
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) return signedOut('The vault was re-locked by its owner. Sign in again.');
+        show(status, 'Couldn’t refresh. Kinfolio will try again next time.');
+      }
+    });
+    banner.className = status.lost ? 'notice warning shared-copy' : 'notice shared-copy';
+    banner.replaceChildren(
+      h('p', { 'data-testid': 'shared-copy-message' }, status.message),
+      h('p', { className: 'small' },
+        h('span', { 'data-testid': 'shared-copy-refreshed' }, `Last refreshed ${dateFormat.format(new Date(status.lastRefreshedAt))}.`),
+        ' ', refresh, note ? ` ${note}` : ''),
+    );
+    banner.hidden = false;
+  };
+  api.sharedCopy().then((status) => show(status), () => undefined);
+  return banner;
+}
+
 async function render(): Promise<void> {
   const thisRender = ++renderCount;
   const stale = () => thisRender !== renderCount;
+  // Back from Google's file picker: that's the launch screen's, so lock whatever was open first.
+  if (location.hash.startsWith('#/shared')) {
+    if (session) await api.signOut().catch(() => undefined);
+    session = null;
+    return renderLogin();
+  }
   if (!session) {
     try {
       session = await api.session();

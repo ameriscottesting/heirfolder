@@ -5,6 +5,8 @@ import { DEFAULT_RATES_URL } from '../core/rate-feed.js';
 import { ProfileRegistry } from './profiles.js';
 import { RateUpdater } from '../core/rate-updater.js';
 import { SyncEngine } from '../core/sync.js';
+import { SharedCopies } from '../core/shared-copies.js';
+import { DriveClient } from '../core/drive.js';
 import { GOOGLE_DRIVE } from '../core/drive.js';
 import { GOOGLE_ENDPOINTS, GoogleAuth, loadGoogleClient } from './google-auth.js';
 import { FolderStorage } from './node-storage.js';
@@ -50,24 +52,29 @@ export async function startServer({ port, dataDir, publicDir, env = process.env 
     throw new StartError((err as Error).message);
   }
   const fake = env.KINFOLIO_GOOGLE_BASE_URL?.replace(/\/$/, '');
+  const driveEndpoints = fake ? { api: `${fake}/drive/v3`, upload: `${fake}/upload/drive/v3` } : GOOGLE_DRIVE;
+  let engine: SyncEngine | undefined;
   const auth = new GoogleAuth({
     storage,
     client,
     endpoints: fake ? { auth: `${fake}/o/oauth2/v2/auth`, token: `${fake}/token`, revoke: `${fake}/revoke` } : GOOGLE_ENDPOINTS,
+    accountOf: (token) => new DriveClient(async () => token, { endpoints: driveEndpoints }).accountEmail(),
+    connectedAccount: async () => (engine ? (await engine.status('')).account : null),
   });
-  const engine = new SyncEngine({
+  engine = new SyncEngine({
     storage,
     profiles,
     account: auth,
-    drive: { endpoints: fake ? { api: `${fake}/drive/v3`, upload: `${fake}/upload/drive/v3` } : GOOGLE_DRIVE },
+    drive: { endpoints: driveEndpoints },
     pushDelayMs: env.KINFOLIO_SYNC_DELAY_MS ? Number(env.KINFOLIO_SYNC_DELAY_MS) : undefined,
   });
+  const shared = new SharedCopies({ storage, profiles, account: auth, drive: { endpoints: driveEndpoints } });
 
   const server = createApp({
     profiles,
     publicDir,
     today,
-    sync: { engine, auth },
+    sync: { engine, auth, shared },
     rateUpdaterFor: (store) =>
       new RateUpdater({
         url: ratesUrl,
