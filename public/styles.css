@@ -305,3 +305,5 @@ input[type="file"] { font: inherit; }
 .family-head { display: flex; gap: 0.75rem; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; }
 .family-head p { margin: 0.15rem 0 0; }
 .family-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.family-share p { margin: 0.4rem 0 0; }
+.family-share .link-button { padding: 0; }

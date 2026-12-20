@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { buildAsset } from '../data/factories';
+import { FamilySettingsPage } from '../pages';
 import { FAKE_ACCOUNT } from '../support/fake-google-server';
 import type { TempProfile } from '../support/temp-profiles';
 import { expect, signIn, test } from './sync-fixtures';
@@ -122,4 +123,41 @@ test('disconnect from Settings', async ({ page, profile, owner }) => {
   await page.getByRole('button', { name: 'Disconnect Google Drive' }).click();
   await expect(page.getByRole('status')).toHaveText('Disconnected from Google Drive. Your profiles are still on this computer.');
   await expect(page.getByRole('button', { name: 'Connect Google Drive' })).toBeVisible();
+});
+
+// Sharing with family from Settings: a family passphrase is shared with that person's Google account.
+test('@smoke share a family member\'s access in Google Drive, then stop', async ({ page, profile, owner, google }) => {
+  void owner;
+  await signIn(page.request, profile);
+  const family = new FamilySettingsPage(page);
+  await family.goto();
+  // Not synced yet: no share button, and a pointer to sync.
+  await expect(page.getByTestId('share-needs-sync')).toBeVisible();
+  await expect(family.item('Family').getByRole('button', { name: 'Share in Google Drive…' })).toHaveCount(0);
+
+  await page.getByTestId('drive-sync').getByRole('button', { name: 'Connect Google Drive' }).click();
+  await expect(page.getByTestId('sync-account')).toHaveText(`Connected as ${FAKE_ACCOUNT}.`);
+  await page.getByRole('button', { name: 'Sync this profile' }).click();
+  await expect(page.getByTestId('sync-status')).toHaveAttribute('data-state', 'synced');
+  await page.reload();
+  await expect(page.getByTestId('share-needs-sync')).toHaveCount(0);
+
+  const item = family.item('Family');
+  await item.getByRole('button', { name: 'Share in Google Drive…' }).click();
+  const email = item.getByLabel('Family’s Google account');
+  await expect(email).toBeFocused();
+  await email.fill('maria');
+  await item.getByRole('button', { name: 'Share', exact: true }).click();
+  await expect(page.locator(`#share-family-family-email-error`)).toHaveText('Enter an email address like maria@gmail.com');
+  await email.fill('maria@example.com');
+  await item.getByRole('button', { name: 'Share', exact: true }).click();
+  await expect(page.getByRole('status')).toHaveText('Shared with maria@example.com in Google Drive.');
+  await expect(family.item('Family').getByTestId('family-share')).toContainText('Shared in Google Drive with maria@example.com.');
+  await expect(family.item('Family').getByTestId('share-missing')).toBeHidden();
+  expect((await google.vaultFile(profile.id))!.sharedWith.map((p) => p.emailAddress)).toEqual(['maria@example.com']);
+
+  await family.item('Family').getByRole('button', { name: 'Stop sharing' }).click();
+  await expect(page.getByRole('status')).toHaveText('Stopped sharing with maria@example.com.');
+  await expect(family.item('Family').getByTestId('family-share')).toHaveCount(0);
+  expect((await google.vaultFile(profile.id))!.sharedWith).toEqual([]);
 });

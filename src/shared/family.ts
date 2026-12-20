@@ -14,6 +14,8 @@ export interface FamilyPassphraseInfo {
    * Kinfolio needs that before it can remove anyone else and keep this passphrase working.
    */
   confirmed: boolean;
+  /** The Google account the vault is shared with in Drive, for this person, if any. */
+  sharedWith: { email: string; sharedAt: string } | null;
 }
 
 export interface FamilyPassphrases {
@@ -36,4 +38,23 @@ export function validateFamilyName(value: unknown, otherNames: string[]): string
   if (/[\u0000-\u001f\u007f]/.test(name)) return 'The name contains characters that are not allowed';
   if (otherNames.some((n) => n.toLowerCase() === name.toLowerCase())) return 'There is already a family passphrase with this name';
   return null;
+}
+
+/** Checks a Google account's email address, before Drive is asked to share with it. */
+export function validateShareEmail(value: unknown): string | null {
+  const email = typeof value === 'string' ? value.trim() : '';
+  if (!email) return 'Enter their Google account’s email address';
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return 'Enter an email address like maria@gmail.com';
+  return null;
+}
+
+/** Where family members get Kinfolio. */
+export const KINFOLIO_HOME = 'https://ameriscottesting.github.io/kinfolio/';
+
+/** The note in Google's "shared with you" email. */
+export function shareMessage(ownerName: string): string {
+  const who = ownerName.trim() || 'Someone';
+  return `${who} shared their Kinfolio vault with you, so you have it if your family ever needs it. ` +
+    `To open it, install Kinfolio from ${KINFOLIO_HOME} and choose "Open a vault shared with me". ` +
+    `You'll need the family passphrase ${who} gave you. Kinfolio keeps a copy in your own Google Drive.`;
 }

@@ -18,6 +18,7 @@ import {
 import { NUMBER_STYLES, type NumberStyle, type Role, type VaultData } from '../shared/types.js';
 import { isCurrencyCode } from '../shared/world.js';
 import { SYNC_CHOICES, type SyncChoice } from '../shared/sync.js';
+import { shareMessage, validateShareEmail } from '../shared/family.js';
 
 /**
  * Kinfolio's API, with no web server attached.
@@ -392,26 +393,68 @@ export function createApi({ profiles, today, rateUpdaterFor, sync, newId = () =>
       return json(200, next);
     }
 
-    if (segments[0] === 'family-passphrases' && segments.length <= 2) {
-      const { store } = requireRole(req, 'owner');
-      const id = segments[1];
+    if (segments[0] === 'family-passphrases' && segments.length <= 3) {
+      const { store, profileId } = requireRole(req, 'owner');
+      const [, id, sub] = segments;
+      const needSync = (): SyncEngine => {
+        if (!sync) throw new ApiError(404, 'Google Drive is not available here');
+        return sync;
+      };
       try {
         if (!id && method === 'GET') return json(200, { passphrases: await store.familyPassphrases(), max: MAX_FAMILY_PASSPHRASES });
         if (!id && method === 'POST') {
           const body = await req.body();
           return json(201, await store.addFamilyPassphrase({ name: body.name, passphrase: body.passphrase }));
         }
-        if (id && method === 'PATCH') {
+        // Whether each share still stands in Drive (null: couldn't check).
+        if (id === 'sharing' && !sub && method === 'GET') {
+          const shared = (await store.familyPassphrases()).filter((p) => p.sharedWith);
+          const live = shared.length && sync ? await sync.sharedWith(profileId) : null;
+          const active: Record<string, boolean | null> = {};
+          for (const p of shared) {
+            const share = await store.familyShare(p.id);
+            active[p.id] = live && share ? live.includes(share.permissionId) : null;
+          }
+          return json(200, { active });
+        }
+        if (id && sub === 'share' && method === 'POST') {
+          const engine = needSync();
+          const body = await req.body();
+          const emailError = validateShareEmail(body.email);
+          if (emailError) throw new ApiError(422, 'Some fields need attention', { email: emailError });
+          const email = (body.email as string).trim().toLowerCase();
+          const current = (await store.familyPassphrases()).find((p) => p.id === id);
+          if (!current) throw new ApiError(404, 'That family passphrase does not exist');
+          if (!current.confirmed) throw new ApiError(409, 'Type this family passphrase once to confirm it before sharing');
+          const before = await store.familyShare(id);
+          const { permissionId } = await engine.share(profileId, email, shareMessage(store.read().settings.ownerName));
+          // Shared with a different account before: that one loses access.
+          if (before && before.permissionId !== permissionId) await engine.unshare(profileId, before.permissionId);
+          return json(200, await store.setFamilyShare(id, { email, permissionId, sharedAt: new Date().toISOString() }));
+        }
+        if (id && sub === 'share' && method === 'DELETE') {
+          const share = await store.familyShare(id);
+          if (share) await needSync().unshare(profileId, share.permissionId);
+          return json(200, await store.setFamilyShare(id, null));
+        }
+        if (id && !sub && method === 'PATCH') {
           const body = await req.body();
           return json(200, await store.updateFamilyPassphrase(id, { name: body.name, passphrase: body.passphrase }));
         }
-        if (id && method === 'DELETE') {
+        if (id && !sub && method === 'DELETE') {
+          // Stop sharing first, so nobody keeps access to a copy their passphrase can't open.
+          const share = (await store.familyPassphrases()).some((p) => p.id === id) ? await store.familyShare(id) : null;
+          if (share) await needSync().unshare(profileId, share.permissionId);
           await store.removeFamilyPassphrase(id);
           return { status: 204 };
         }
       } catch (err) {
         if (err instanceof FamilyKeyError) {
           if (err.field) throw new ApiError(422, 'Some fields need attention', { [err.field]: err.message });
+          throw new ApiError(err.status, err.message);
+        }
+        if (err instanceof SyncError) {
+          if (err.status === 422) throw new ApiError(422, 'Some fields need attention', { email: err.message });
           throw new ApiError(err.status, err.message);
         }
         throw err;

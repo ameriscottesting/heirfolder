@@ -128,6 +128,12 @@ export const api = {
   updateFamilyPassphrase: (id: string, input: { name: string; passphrase?: string }) =>
     call<FamilyPassphraseInfo>('PATCH', `/api/family-passphrases/${encodeURIComponent(id)}`, input),
   removeFamilyPassphrase: (id: string) => call<void>('DELETE', `/api/family-passphrases/${encodeURIComponent(id)}`),
+  /** Share the vault in Google Drive with this person's Google account. */
+  shareWithFamily: (id: string, email: string) =>
+    call<FamilyPassphraseInfo>('POST', `/api/family-passphrases/${encodeURIComponent(id)}/share`, { email }),
+  stopSharing: (id: string) => call<FamilyPassphraseInfo>('DELETE', `/api/family-passphrases/${encodeURIComponent(id)}/share`),
+  /** Whether each share still stands in Drive: true, false, or null when it couldn't be checked. */
+  familySharing: () => call<{ active: Record<string, boolean | null> }>('GET', '/api/family-passphrases/sharing'),
   previewImport: (kind: ImportKind, csv: string) => call<ImportPreview>('POST', `/api/import/${kind}/preview`, { csv }),
   importRecords: (kind: ImportKind, csv: string, skipInvalid = false) =>
     call<ImportResult>('POST', `/api/import/${kind}`, skipInvalid ? { csv, skipInvalid } : { csv }),

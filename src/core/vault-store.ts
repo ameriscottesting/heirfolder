@@ -7,9 +7,10 @@ import {
   writePayload,
   type CryptoEngine,
   type KdfParams,
+  type KeyringEntry,
   type VaultFile,
 } from './crypto.js';
-import { addFamily, confirmFamily, FamilyKeyError, listFamily, removeFamily, renameFamily } from './family-keys.js';
+import { addFamily, confirmFamily, FamilyKeyError, familyShare, listFamily, removeFamily, renameFamily, setFamilyShare } from './family-keys.js';
 import type { Storage } from './storage.js';
 import type { Role, VaultData } from '../shared/types.js';
 import { MIN_PASSPHRASE_LENGTH } from '../shared/profiles.js';
@@ -278,6 +279,18 @@ export class VaultStore {
   async removeFamilyPassphrase(id: string): Promise<void> {
     await this.changeKeys(async (file, dataKey, ownerKey) => ({ ...(await removeFamily(this.engine, file, dataKey, ownerKey, id)), result: undefined }));
     for (const [token, session] of this.sessions) if (session.slotId === id) this.signOut(token);
+  }
+
+  /** Who a family passphrase's vault is shared with in Drive, with Drive's id for it. Owner only. */
+  async familyShare(id: string): Promise<KeyringEntry['share'] | null> {
+    if (!this.ownerKey) throw new Error('Vault is locked');
+    return familyShare(this.engine, await this.load(), this.ownerKey, id);
+  }
+
+  /** Remember (or forget, with null) who a family passphrase's vault is shared with. Owner only. */
+  async setFamilyShare(id: string, share: KeyringEntry['share'] | null): Promise<FamilyPassphraseInfo> {
+    await this.changeKeys(async (file, _dataKey, ownerKey) => ({ file: await setFamilyShare(this.engine, file, ownerKey, id, share), result: undefined }));
+    return (await this.familyPassphrases()).find((p) => p.id === id)!;
   }
 
   static async create(

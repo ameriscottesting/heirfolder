@@ -50,7 +50,7 @@ describe('family passphrases', () => {
   test('each person added gets a passphrase that opens the family view', async () => {
     const { store, path, file } = await ownerStore();
     const added = await store.addFamilyPassphrase(maria, new Date('2026-12-20T10:00:00Z'));
-    assert.deepEqual(added, { id: added.id, name: 'Maria', addedAt: '2026-12-20T10:00:00.000Z', confirmed: true });
+    assert.deepEqual(added, { id: added.id, name: 'Maria', addedAt: '2026-12-20T10:00:00.000Z', confirmed: true, sharedWith: null });
     assert.deepEqual((await store.familyPassphrases()).map((p) => p.name), ['Family', 'Maria']);
     const other = vaultAt(path);
     assert.equal((await other.signIn(maria.passphrase)).role, 'nextOfKin');
@@ -151,6 +151,22 @@ describe('family passphrases', () => {
     await assert.rejects(store.familyPassphrases(), /locked/);
   });
 
+  test('who each passphrase is shared with is kept in the owner\'s keyring only', async () => {
+    const { store, path } = await ownerStore();
+    const m = await store.addFamilyPassphrase(maria);
+    const share = { email: 'maria@example.com', permissionId: 'perm-123', sharedAt: '2026-12-20T10:00:00.000Z' };
+    const info = await store.setFamilyShare(m.id, share);
+    assert.deepEqual(info.sharedWith, { email: 'maria@example.com', sharedAt: '2026-12-20T10:00:00.000Z' });
+    assert.deepEqual(await store.familyShare(m.id), share);
+    assert.ok(!readFileSync(path, 'utf8').includes('maria@example.com'));
+    // Survives a restart, and is forgotten with null.
+    const reopened = vaultAt(path);
+    await reopened.signIn(pass.owner);
+    assert.deepEqual(await reopened.familyShare(m.id), share);
+    assert.equal((await reopened.setFamilyShare(m.id, null)).sharedWith, null);
+    assert.equal(await reopened.familyShare(m.id), null);
+  });
+
   describe('a vault made before version 2', () => {
     async function legacy() {
       const path = join(dir, `legacy-${n++}.json`);
@@ -162,7 +178,7 @@ describe('family passphrases', () => {
 
     test('its family passphrase is listed, waiting to be confirmed', async () => {
       const { store } = await legacy();
-      assert.deepEqual(await store.familyPassphrases(), [{ id: 'family', name: 'Family passphrase', addedAt: null, confirmed: false }]);
+      assert.deepEqual(await store.familyPassphrases(), [{ id: 'family', name: 'Family passphrase', addedAt: null, confirmed: false, sharedWith: null }]);
     });
 
     test('adding someone upgrades it, and the old passphrase still works', async () => {
@@ -182,6 +198,7 @@ describe('family passphrases', () => {
       await rejectsWith(store.updateFamilyPassphrase('family', { name: 'Old family', passphrase: 'not-the-right-one' }), { field: 'passphrase', message: /not this/ });
       const confirmed = await store.updateFamilyPassphrase('family', { name: 'Old family', passphrase: GOLDEN_PASSPHRASES.nextOfKin });
       assert.equal(confirmed.confirmed, true);
+      await rejectsWith(store.setFamilyShare(m.id, null).then(() => store.removeFamilyPassphrase('nobody')), { status: 404 });
       await store.removeFamilyPassphrase(m.id);
       assert.equal((await vaultAt(path).signIn(GOLDEN_PASSPHRASES.nextOfKin)).role, 'nextOfKin');
       await assert.rejects(vaultAt(path).signIn(maria.passphrase), WrongPassphraseError);

@@ -22,7 +22,7 @@ test.describe('Family passphrases', () => {
     const res = await ctx.get('/api/family-passphrases');
     expect(res.status()).toBe(200);
     expect(await res.json()).toEqual({
-      passphrases: [{ id: 'family', name: 'Family', addedAt: expect.any(String), confirmed: true }],
+      passphrases: [{ id: 'family', name: 'Family', addedAt: expect.any(String), confirmed: true, sharedWith: null }],
       max: 8,
     });
     await ctx.dispose();

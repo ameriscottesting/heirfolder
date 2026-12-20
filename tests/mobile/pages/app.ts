@@ -17,7 +17,18 @@ export class KinfolioApp {
       await browser.execute('mobile: terminateApp', { bundleId: APP_ID });
       await browser.execute('mobile: removeApp', { bundleId: APP_ID });
       await browser.execute('mobile: installApp', { app: IOS_APP });
-      await browser.execute('mobile: launchApp', { bundleId: APP_ID });
+      // Right after installing, SpringBoard can still call the app "unknown": try again for a bit.
+      let lastError: unknown;
+      const launched = await browser.waitUntil(async () => {
+        try {
+          await browser.execute('mobile: launchApp', { bundleId: APP_ID });
+          return true;
+        } catch (err) {
+          lastError = err;
+          return false;
+        }
+      }, { timeout: 60_000, interval: 2_000 }).catch(() => false);
+      if (!launched) throw lastError instanceof Error ? lastError : new Error(`Kinfolio didn’t launch after reinstalling: ${String(lastError)}`);
     }
     await this.web();
   }

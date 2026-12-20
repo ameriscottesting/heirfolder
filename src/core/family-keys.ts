@@ -11,6 +11,7 @@ import {
   slotId,
   type CryptoEngine,
   type Keyring,
+  type KeyringEntry,
   type VaultFile,
 } from './crypto.js';
 import { utf8 } from './bytes.js';
@@ -55,8 +56,14 @@ export async function listFamily(engine: CryptoEngine, file: VaultFile, ownerKey
   return familySlots(file).map((slot) => {
     const entry = keyring.family.find((e) => e.id === slotId(slot));
     return entry
-      ? { id: entry.id, name: entry.name, addedAt: entry.addedAt, confirmed: true }
-      : { id: slotId(slot), name: UNNAMED_FAMILY_NAME, addedAt: null, confirmed: false };
+      ? {
+        id: entry.id,
+        name: entry.name,
+        addedAt: entry.addedAt,
+        confirmed: true,
+        sharedWith: entry.share ? { email: entry.share.email, sharedAt: entry.share.sharedAt } : null,
+      }
+      : { id: slotId(slot), name: UNNAMED_FAMILY_NAME, addedAt: null, confirmed: false, sharedWith: null };
   });
 }
 
@@ -87,7 +94,7 @@ export async function addFamily(
   slotKey.fill(0);
   return {
     file: { ...file, keySlots: [...file.keySlots, slot], keyring: await sealKeyring(engine, ownerKey, keyring) },
-    added: { id, name: input.name, addedAt: input.now, confirmed: true },
+    added: { id, name: input.name, addedAt: input.now, confirmed: true, sharedWith: null },
   };
 }
 
@@ -105,6 +112,29 @@ export async function renameFamily(engine: CryptoEngine, current: VaultFile, own
   const entry = keyring.family.find((e) => e.id === id);
   if (!entry) throw new FamilyKeyError(409, 'Type this passphrase once to confirm it, then you can name it', 'passphrase');
   entry.name = name;
+  return { ...file, keyring: await sealKeyring(engine, ownerKey, keyring) };
+}
+
+/** Who a family passphrase's vault is shared with in Drive, with Drive's id for it. */
+export async function familyShare(engine: CryptoEngine, file: VaultFile, ownerKey: Uint8Array, id: string): Promise<KeyringEntry['share'] | null> {
+  return (await openKeyring(engine, file, ownerKey)).family.find((e) => e.id === id)?.share ?? null;
+}
+
+/** Remember (or forget, with null) who a family passphrase's vault is shared with in Drive. */
+export async function setFamilyShare(
+  engine: CryptoEngine,
+  current: VaultFile,
+  ownerKey: Uint8Array,
+  id: string,
+  share: KeyringEntry['share'] | null,
+): Promise<VaultFile> {
+  const file = upgradeFile(current);
+  requireFamilySlot(file, id);
+  const keyring = await openKeyring(engine, file, ownerKey);
+  const entry = keyring.family.find((e) => e.id === id);
+  if (!entry) throw new FamilyKeyError(409, 'Type this family passphrase once to confirm it before sharing');
+  if (share) entry.share = share;
+  else delete entry.share;
   return { ...file, keyring: await sealKeyring(engine, ownerKey, keyring) };
 }
 

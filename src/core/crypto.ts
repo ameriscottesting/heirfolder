@@ -126,6 +126,8 @@ export interface KeyringEntry {
   /** Their slot key (base64), so the owner can re-lock the vault for them without their passphrase. */
   key: string;
   addedAt: string;
+  /** The Google account the vault is shared with for them, and Drive's id for that access. */
+  share?: { email: string; permissionId: string; sharedAt: string };
 }
 
 /** What only the owner can read: who each family passphrase is for, and its slot key. */

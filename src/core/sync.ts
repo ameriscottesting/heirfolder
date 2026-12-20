@@ -301,6 +301,53 @@ export class SyncEngine {
     if (!(await this.account.connected())) throw new SyncError(409, 'Connect Google Drive first');
   }
 
+  /** The profile's file in Drive, for sharing. Throws SyncError if the profile isn't synced. */
+  private async sharedFile(profileId: string): Promise<string> {
+    await this.requireConnected();
+    const entry = await this.entry(profileId);
+    if (!entry) throw new SyncError(409, 'Turn on Google Drive sync for this profile first. What you share is its copy in Google Drive.');
+    return entry.fileId;
+  }
+
+  /**
+   * Share the profile's vault file in Drive with someone's Google account, read-only. Google emails
+   * them a link with `message`. Returns Drive's id for that person's access (to stop sharing later).
+   */
+  async share(profileId: string, email: string, message: string): Promise<{ permissionId: string }> {
+    const fileId = await this.sharedFile(profileId);
+    try {
+      return { permissionId: (await this.drive.share(fileId, email, message)).id };
+    } catch (err) {
+      if (err instanceof DriveError && err.status === 400) {
+        throw new SyncError(422, `Google Drive couldn't share with ${email}. Check the address: it needs to be the person's Google account.`);
+      }
+      throw new SyncError(err instanceof SyncError ? err.status : 502, describe(err));
+    }
+  }
+
+  /** Stop sharing the profile's vault file with someone. Already stopped counts as done. */
+  async unshare(profileId: string, permissionId: string): Promise<void> {
+    const fileId = await this.sharedFile(profileId);
+    try {
+      await this.drive.unshare(fileId, permissionId);
+    } catch (err) {
+      throw new SyncError(err instanceof SyncError ? err.status : 502, describe(err));
+    }
+  }
+
+  /**
+   * The Drive access ids the profile's file is shared through right now, or null when that can't be
+   * checked (not synced, not connected, or Drive out of reach).
+   */
+  async sharedWith(profileId: string): Promise<string[] | null> {
+    try {
+      const fileId = await this.sharedFile(profileId);
+      return (await this.drive.permissions(fileId)).filter((p) => p.role !== 'owner').map((p) => p.id);
+    } catch {
+      return null;
+    }
+  }
+
   /** Start syncing a profile: upload it, or link it to the copy already in Drive. */
   enable(profileId: string): Promise<ProfileSyncStatus> {
     return this.exclusive(async () => {

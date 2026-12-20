@@ -1,7 +1,8 @@
 import { api, ApiError } from '../api.js';
 import { buildForm, h, infoTip, showErrors } from '../dom.js';
 import { MIN_PASSPHRASE_LENGTH } from '../../shared/profiles.js';
-import { validateFamilyName, type FamilyPassphraseInfo, type FamilyPassphrases } from '../../shared/family.js';
+import { validateFamilyName, validateShareEmail, type FamilyPassphraseInfo, type FamilyPassphrases } from '../../shared/family.js';
+import type { SyncStatus } from '../../shared/sync.js';
 import type { Ctx } from '../main.js';
 
 /**
@@ -16,11 +17,28 @@ export function familyPanel(ctx: Ctx): HTMLElement {
     h('p', { className: 'muted small' }, 'Give each person who may need this vault their own passphrase. Removing one doesn’t change anyone else’s.'),
     body,
   );
-  api.familyPassphrases().then(
-    (list) => body.replaceChildren(...familyList(ctx, list)),
+  Promise.all([api.familyPassphrases(), api.syncStatus().catch(() => null)]).then(
+    ([list, sync]) => {
+      body.replaceChildren(...familyList(ctx, list, sync));
+      // Then check, in the background, that each share still stands in Drive.
+      if (list.passphrases.some((p) => p.sharedWith)) {
+        api.familySharing().then(({ active }) => {
+          for (const [id, ok] of Object.entries(active)) {
+            if (ok !== false) continue;
+            const warning = body.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"] [data-testid="share-missing"]`);
+            if (warning) warning.hidden = false;
+          }
+        }, () => undefined);
+      }
+    },
     () => body.replaceChildren(h('p', { className: 'notice warning' }, 'Couldn’t load the family passphrases.')),
   );
   return panel;
+}
+
+/** Sharing needs Drive: this profile synced, through a connected Google account. */
+function canShare(sync: SyncStatus | null): boolean {
+  return !!sync && sync.connected && sync.profile.state !== 'off';
 }
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
@@ -31,13 +49,17 @@ function asPassword(form: HTMLFormElement, name: string): void {
   input.setAttribute('autocomplete', 'new-password');
 }
 
-function familyList(ctx: Ctx, { passphrases, max }: FamilyPassphrases): Node[] {
+function familyList(ctx: Ctx, { passphrases, max }: FamilyPassphrases, sync: SyncStatus | null): Node[] {
   const names = (exceptId?: string) => passphrases.filter((p) => p.id !== exceptId && p.confirmed).map((p) => p.name);
   const list = h('ul', { className: 'family-list', 'data-testid': 'family-passphrases' },
-    ...passphrases.map((p) => familyRow(ctx, p, passphrases.length, names(p.id))));
+    ...passphrases.map((p) => familyRow(ctx, p, passphrases.length, names(p.id), canShare(sync))));
+  const shareHint = sync && !canShare(sync)
+    ? h('p', { className: 'notice', 'data-testid': 'share-needs-sync' },
+      'To share this vault with family in their own Google Drive, turn on Google Drive sync for this profile below.')
+    : null;
 
   if (passphrases.length >= max) {
-    return [list, h('p', { className: 'muted small', 'data-testid': 'family-full' }, `This vault holds up to ${max} family passphrases.`)];
+    return [list, ...(shareHint ? [shareHint] : []), h('p', { className: 'muted small', 'data-testid': 'family-full' }, `This vault holds up to ${max} family passphrases.`)];
   }
 
   const addForm = buildForm('add-family', [
@@ -72,10 +94,10 @@ function familyList(ctx: Ctx, { passphrases, max }: FamilyPassphrases): Node[] {
     addSection.hidden = false;
     addForm.querySelector('input')!.focus();
   });
-  return [list, start, addSection];
+  return [list, ...(shareHint ? [shareHint] : []), start, addSection];
 }
 
-function familyRow(ctx: Ctx, p: FamilyPassphraseInfo, count: number, otherNames: string[]): HTMLElement {
+function familyRow(ctx: Ctx, p: FamilyPassphraseInfo, count: number, otherNames: string[], shareable: boolean): HTMLElement {
   const actions = h('div', { className: 'family-actions' });
   const detail = h('div', {});
   const meta = p.confirmed
@@ -85,13 +107,48 @@ function familyRow(ctx: Ctx, p: FamilyPassphraseInfo, count: number, otherNames:
   const renameButton = h('button', { type: 'button' }, p.confirmed ? 'Rename' : 'Name and confirm');
   const removeButton = h('button', { type: 'button', className: 'danger-outline', disabled: count <= 1 }, 'Remove…');
   if (count <= 1) removeButton.title = 'Your family needs at least one passphrase';
-  actions.append(renameButton, removeButton);
+  const shareButton = p.confirmed && shareable
+    ? h('button', { type: 'button' }, p.sharedWith ? 'Change account' : 'Share in Google Drive…')
+    : null;
+  actions.append(...[shareButton, renameButton, removeButton].filter((b): b is HTMLButtonElement => b !== null));
 
   const closeDetail = (focus: HTMLElement) => {
     detail.replaceChildren();
     actions.hidden = false;
     focus.focus();
   };
+
+  shareButton?.addEventListener('click', () => {
+    const form = buildForm(`share-family-${p.id}`, [
+      {
+        name: 'email',
+        label: `${p.name}’s Google account`,
+        required: true,
+        hint: 'The email they sign in to Google with. Google emails them a link, and they can only read the file.',
+        info: 'Kinfolio shares the encrypted vault file in your Google Drive with this account. They open it in their own Kinfolio with the family passphrase, and Kinfolio keeps a copy in their own Drive.',
+      },
+    ], { email: p.sharedWith?.email ?? '' }, 'Share', async (data, el) => {
+      const email = String(data.get('email') ?? '').trim();
+      const error = validateShareEmail(email);
+      if (error) return showErrors(el, 'Some fields need attention', { email: error });
+      const submit = el.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+      submit.disabled = true;
+      try {
+        const saved = await api.shareWithFamily(p.id, email);
+        ctx.go('#/settings', `Shared with ${saved.sharedWith?.email ?? email} in Google Drive.`);
+      } catch (err) {
+        if (err instanceof ApiError) showErrors(el, err.message, err.fields);
+        else showErrors(el, 'Could not share. Is Kinfolio still running?');
+        submit.disabled = false;
+      }
+    }, [h('button', { type: 'button', onclick: () => closeDetail(shareButton) }, 'Cancel')]);
+    const input = form.querySelector<HTMLInputElement>('input[name="email"]')!;
+    input.type = 'email';
+    input.setAttribute('autocomplete', 'off');
+    actions.hidden = true;
+    detail.replaceChildren(form);
+    input.focus();
+  });
 
   renameButton.addEventListener('click', () => {
     const form = buildForm(`rename-family-${p.id}`, [
@@ -146,12 +203,33 @@ function familyRow(ctx: Ctx, p: FamilyPassphraseInfo, count: number, otherNames:
     confirmButton.focus();
   });
 
+  let shared: HTMLElement | null = null;
+  if (p.sharedWith) {
+    const stop = h('button', { type: 'button', className: 'link-button' }, 'Stop sharing');
+    const error = h('span', { className: 'error', role: 'alert' });
+    stop.addEventListener('click', async () => {
+      stop.disabled = true;
+      try {
+        await api.stopSharing(p.id);
+        ctx.go('#/settings', `Stopped sharing with ${p.sharedWith!.email}.`);
+      } catch (err) {
+        error.textContent = err instanceof ApiError ? err.message : 'Could not stop sharing. Is Kinfolio still running?';
+        stop.disabled = false;
+      }
+    });
+    shared = h('div', { className: 'family-share', 'data-testid': 'family-share' },
+      h('p', { className: 'small' }, 'Shared in Google Drive with ', h('strong', {}, p.sharedWith.email), '. ', stop, ' ', error),
+      h('p', { className: 'notice warning small', 'data-testid': 'share-missing', hidden: true },
+        'Google Drive no longer shares the vault with this account, perhaps because the file in Drive was replaced. Share it again.'));
+  }
+
   return h('li', { className: 'family-item', 'data-testid': 'family-passphrase', 'data-id': p.id },
     h('div', { className: 'family-head' },
       h('div', {},
         h('strong', { className: 'family-name' }, p.name),
         h('p', { className: 'muted small' }, meta)),
       actions),
+    shared,
     detail,
   );
 }
