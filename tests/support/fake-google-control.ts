@@ -3,7 +3,7 @@ import { createVaultFile, openSlot, readPayload, writePayload, type VaultFile } 
 import { nodeCrypto } from '../../src/server/node-crypto';
 import type { VaultData } from '../../src/shared/types';
 import { FAKE_GOOGLE_URL } from './constants';
-import type { FakeFile, FakeGoogleSettings, FakeGoogleStats } from './fake-google-server';
+import type { FakeFile, FakeGoogleSettings, FakeGoogleStats, FakeInvitation } from './fake-google-server';
 
 /** Drives the fake Google from Playwright tests, over its /__google control endpoints. */
 export class FakeGoogleControl {
@@ -22,6 +22,11 @@ export class FakeGoogleControl {
 
   async reset(): Promise<void> {
     await this.ok(this.ctx.post('/__google/reset'));
+  }
+
+  /** Every "shared with you" email Drive would have sent, oldest first. */
+  async invitations(): Promise<FakeInvitation[]> {
+    return (await (await this.ok(this.ctx.get('/__google/invitations'))).json()) as FakeInvitation[];
   }
 
   async files(): Promise<FakeFile[]> {

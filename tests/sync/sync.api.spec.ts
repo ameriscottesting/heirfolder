@@ -1,6 +1,6 @@
 import { request } from '@playwright/test';
 import { buildAsset } from '../data/factories';
-import { FAKE_ACCOUNT } from '../support/fake-google-server';
+import { FAKE_ACCOUNT, NO_GOOGLE_ACCOUNT_DOMAIN } from '../support/fake-google-server';
 import { NO_SESSION, SYNC_URL } from '../support/constants';
 import type { VaultData } from '../../src/shared/types';
 import { connectGoogle, expect, localVault, signIn, startSync, syncStatus, test, tokenFileExists } from './sync-fixtures';
@@ -262,5 +262,111 @@ test.describe('when Google fails', () => {
     await signIn(owner, profile);
     expect(Date.now() - started).toBeLessThan(7_500);
     await google.set({ delayMs: 0 });
+  });
+});
+
+/**
+ * Sharing the vault with family in Google Drive: each family passphrase can be shared with that
+ * person's Google account. Drive emails them a link; their Kinfolio opens it with their passphrase.
+ */
+test.describe('sharing with family', () => {
+  const maria = { name: 'Maria', passphrase: 'maria-passphrase-789' };
+
+  async function addMaria(owner: import('@playwright/test').APIRequestContext): Promise<string> {
+    const res = await owner.post('/api/family-passphrases', { data: maria });
+    expect(res.status(), await res.text()).toBe(201);
+    return ((await res.json()) as { id: string }).id;
+  }
+
+  test('@smoke shares the vault file read-only with a family member, and Google emails them', async ({ owner, google, profile }) => {
+    await connectGoogle(owner);
+    await startSync(owner);
+    const id = await addMaria(owner);
+
+    const res = await owner.post(`/api/family-passphrases/${id}/share`, { data: { email: ' Maria@Example.com ' } });
+    expect(res.status(), await res.text()).toBe(200);
+    expect(await res.json()).toMatchObject({ id, name: 'Maria', sharedWith: { email: 'maria@example.com', sharedAt: expect.any(String) } });
+
+    const file = await google.vaultFile(profile.id);
+    expect(file!.sharedWith).toEqual([expect.objectContaining({ role: 'reader', emailAddress: 'maria@example.com' })]);
+    const [invite] = await google.invitations();
+    expect(invite).toMatchObject({ fileId: file!.id, to: 'maria@example.com' });
+    expect(invite.message).toContain(`${profile.name} shared their Kinfolio vault with you`);
+    expect(invite.message).toContain('Open a vault shared with me');
+    expect(invite.message).not.toContain(maria.passphrase);
+
+    expect(await (await owner.get('/api/family-passphrases/sharing')).json()).toEqual({ active: { [id]: true } });
+  });
+
+  test('stopping sharing removes their access in Drive', async ({ owner, google, profile }) => {
+    await connectGoogle(owner);
+    await startSync(owner);
+    const id = await addMaria(owner);
+    await owner.post(`/api/family-passphrases/${id}/share`, { data: { email: 'maria@example.com' } });
+
+    const res = await owner.delete(`/api/family-passphrases/${id}/share`);
+    expect(await res.json()).toMatchObject({ id, sharedWith: null });
+    expect((await google.vaultFile(profile.id))!.sharedWith).toEqual([]);
+  });
+
+  test('sharing with a different account takes access away from the old one', async ({ owner, google, profile }) => {
+    await connectGoogle(owner);
+    await startSync(owner);
+    const id = await addMaria(owner);
+    await owner.post(`/api/family-passphrases/${id}/share`, { data: { email: 'maria.old@example.com' } });
+    await owner.post(`/api/family-passphrases/${id}/share`, { data: { email: 'maria@example.com' } });
+    expect((await google.vaultFile(profile.id))!.sharedWith.map((p) => p.emailAddress)).toEqual(['maria@example.com']);
+  });
+
+  test('removing a family passphrase also stops sharing with that person', async ({ owner, google, profile }) => {
+    await connectGoogle(owner);
+    await startSync(owner);
+    const id = await addMaria(owner);
+    await owner.post(`/api/family-passphrases/${id}/share`, { data: { email: 'maria@example.com' } });
+    expect((await owner.delete(`/api/family-passphrases/${id}`)).status()).toBe(204);
+    expect((await google.vaultFile(profile.id))!.sharedWith).toEqual([]);
+  });
+
+  test('a share lost in Drive shows as no longer active', async ({ owner, google, profile }) => {
+    await connectGoogle(owner);
+    await startSync(owner);
+    const id = await addMaria(owner);
+    await owner.post(`/api/family-passphrases/${id}/share`, { data: { email: 'maria@example.com' } });
+    // The file in Drive is deleted, so the next sync uploads a new one, which isn't shared.
+    await google.trash((await google.vaultFile(profile.id))!.id);
+    expect((await owner.post('/api/sync/now')).status()).toBe(200);
+    expect((await google.vaultFile(profile.id))!.sharedWith).toEqual([]);
+    expect(await (await owner.get('/api/family-passphrases/sharing')).json()).toEqual({ active: { [id]: false } });
+  });
+
+  test('needs Google Drive sync on for the profile', async ({ owner }) => {
+    const id = await addMaria(owner);
+    let res = await owner.post(`/api/family-passphrases/${id}/share`, { data: { email: 'maria@example.com' } });
+    expect(res.status()).toBe(409);
+    expect((await res.json()).error).toBe('Connect Google Drive first');
+    await connectGoogle(owner);
+    res = await owner.post(`/api/family-passphrases/${id}/share`, { data: { email: 'maria@example.com' } });
+    expect(res.status()).toBe(409);
+    expect((await res.json()).error).toMatch(/Turn on Google Drive sync for this profile first/);
+  });
+
+  test('checks the address, and explains an address Google can\'t share with', async ({ owner }) => {
+    await connectGoogle(owner);
+    await startSync(owner);
+    const id = await addMaria(owner);
+    let res = await owner.post(`/api/family-passphrases/${id}/share`, { data: { email: 'not an email' } });
+    expect(res.status()).toBe(422);
+    expect((await res.json()).fields).toEqual({ email: 'Enter an email address like maria@gmail.com' });
+    res = await owner.post(`/api/family-passphrases/${id}/share`, { data: { email: `maria@${NO_GOOGLE_ACCOUNT_DOMAIN}` } });
+    expect(res.status()).toBe(422);
+    expect((await res.json()).fields.email).toMatch(/needs to be the person's Google account/);
+  });
+
+  test('family members can\'t share or see sharing', async ({ profile }) => {
+    const family = await request.newContext({ baseURL: SYNC_URL, storageState: NO_SESSION });
+    await family.post('/api/session', { data: { profileId: profile.id, passphrase: profile.familyPassphrase } });
+    expect((await family.post('/api/family-passphrases/family/share', { data: { email: 'x@example.com' } })).status()).toBe(403);
+    expect((await family.get('/api/family-passphrases/sharing')).status()).toBe(403);
+    await family.dispose();
   });
 });

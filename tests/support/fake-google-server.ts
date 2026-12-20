@@ -24,6 +24,7 @@ import type { AddressInfo, Socket } from 'node:net';
  *   POST   /__google/expire-access           every access token stops working (Kinfolio must renew)
  *   POST   /__google/revoke-all              every refresh token stops working (sign-in expired)
  *   GET    /__google/stats                   request counts
+ *   GET    /__google/invitations             every "shared with you" email Drive would have sent
  *   POST   /__google/authorize {interactive}  what Android's sign-in does on the phone (see
  *                                            src/core/phone-google.ts): an access token, or
  *                                            {code: "consent-required" | "consent-refused"}
@@ -47,7 +48,26 @@ export interface FakeFile {
   modifiedTime: string;
   trashed: boolean;
   revisions: number;
+  /** Who else the file is shared with (the owner isn't listed). */
+  sharedWith: FakePermission[];
 }
+
+export interface FakePermission {
+  id: string;
+  type: 'user';
+  role: 'reader' | 'writer';
+  emailAddress: string;
+}
+
+/** A "shared with you" email Drive sends when a file is shared. */
+export interface FakeInvitation {
+  fileId: string;
+  to: string;
+  message: string;
+}
+
+/** Addresses with no Google account behind them: sharing with one fails, as it does on Drive. */
+export const NO_GOOGLE_ACCOUNT_DOMAIN = 'no-google.example';
 
 export interface FakeGoogleSettings {
   /** The person clicks "Cancel" on Google's page. */
@@ -89,6 +109,8 @@ export interface FakeGoogle {
   /** A valid access token, for tests that drive the Drive client directly. */
   issueAccessToken: () => string;
   stats: () => FakeGoogleStats;
+  /** Every "shared with you" email sent, oldest first. */
+  invitations: () => FakeInvitation[];
   reset: () => void;
   close: () => Promise<void>;
 }
@@ -163,6 +185,7 @@ export async function startFakeGoogle(port = 0): Promise<FakeGoogle> {
   const sockets = new Set<Socket>();
   /** Every revision's content, by file and revision id, like Drive's revision history. */
   let history = new Map<string, string>();
+  let invitations: FakeInvitation[] = [];
 
   const tick = () => new Date((clock += 1000)).toISOString();
   const newRevision = (file: FakeFile) => {
@@ -207,6 +230,7 @@ export async function startFakeGoogle(port = 0): Promise<FakeGoogle> {
     if (path === '/expire-access' && req.method === 'POST') return void (fake.expireAccessTokens(), send(res, 204));
     if (path === '/revoke-all' && req.method === 'POST') return void (fake.revokeAll(), send(res, 204));
     if (path === '/stats' && req.method === 'GET') return send(res, 200, stats);
+    if (path === '/invitations' && req.method === 'GET') return send(res, 200, invitations);
     if (path === '/health') return send(res, 200, { ok: true });
     if (path === '/authorize' && req.method === 'POST') {
       if (!granted && !body.interactive) return send(res, 401, { code: 'consent-required', message: 'Connect Google Drive again.' });
@@ -267,6 +291,7 @@ export async function startFakeGoogle(port = 0): Promise<FakeGoogle> {
       const file: FakeFile = {
         id: `fake${randomUUID().replace(/-/g, '').slice(0, 20)}`, name: metadata.name, mimeType: metadata.mimeType,
         parents: metadata.parents ?? ['root'], appProperties: {}, content: '', headRevisionId: '', modifiedTime: '', trashed: false, revisions: 0,
+        sharedWith: [],
       };
       newRevision(file);
       files.set(file.id, file);
@@ -279,6 +304,39 @@ export async function startFakeGoogle(port = 0): Promise<FakeGoogle> {
       if (content === undefined) return driveError(res, 404, 'Revision not found');
       stats.downloads++;
       return send(res, 200, content, 'application/json');
+    }
+
+    const permissionsMatch = /^\/drive\/v3\/files\/([^/]+)\/permissions(?:\/([^/]+))?$/.exec(path);
+    if (permissionsMatch) {
+      const file = files.get(permissionsMatch[1]);
+      if (!file || file.trashed) return driveError(res, 404, `File not found: ${permissionsMatch[1]}.`);
+      const permissionId = permissionsMatch[2];
+      if (!permissionId && req.method === 'GET') {
+        return send(res, 200, { permissions: [{ id: 'owner-permission', type: 'user', role: 'owner', emailAddress: FAKE_ACCOUNT }, ...file.sharedWith] });
+      }
+      if (!permissionId && req.method === 'POST') {
+        const body = JSON.parse(await readBody(req)) as { type?: string; role?: string; emailAddress?: string };
+        const email = String(body.emailAddress ?? '').toLowerCase();
+        if (body.type !== 'user' || (body.role !== 'reader' && body.role !== 'writer') || !email.includes('@')) {
+          return driveError(res, 400, 'Invalid permission');
+        }
+        if (email.endsWith(`@${NO_GOOGLE_ACCOUNT_DOMAIN}`)) {
+          return driveError(res, 400, `Bad Request. User message: "You are trying to invite ${email}. Since there is no Google account associated with this email address, you must check the 'Notify people' box to invite this recipient."`);
+        }
+        // Drive gives each person the same permission id on every file.
+        const permission: FakePermission = { id: `perm-${createHash('sha256').update(email).digest('hex').slice(0, 12)}`, type: 'user', role: body.role, emailAddress: email };
+        file.sharedWith = [...file.sharedWith.filter((p) => p.id !== permission.id), permission];
+        if (url.searchParams.get('sendNotificationEmail') !== 'false') {
+          invitations.push({ fileId: file.id, to: email, message: url.searchParams.get('emailMessage') ?? '' });
+        }
+        return send(res, 200, permission);
+      }
+      if (permissionId && req.method === 'DELETE') {
+        if (!file.sharedWith.some((p) => p.id === permissionId)) return driveError(res, 404, `Permission not found: ${permissionId}.`);
+        file.sharedWith = file.sharedWith.filter((p) => p.id !== permissionId);
+        res.writeHead(204).end();
+        return;
+      }
     }
 
     const fileMatch = /^\/drive\/v3\/files\/([^/]+)$/.exec(path);
@@ -302,7 +360,7 @@ export async function startFakeGoogle(port = 0): Promise<FakeGoogle> {
         mimeType: String(metadata.mimeType ?? 'application/octet-stream'),
         parents: (metadata.parents as string[]) ?? ['root'],
         appProperties: (metadata.appProperties as Record<string, string>) ?? {},
-        content, headRevisionId: '', modifiedTime: '', trashed: false, revisions: 0,
+        content, headRevisionId: '', modifiedTime: '', trashed: false, revisions: 0, sharedWith: [],
       };
       if (!file.parents.every((p) => p === 'root' || files.get(p)?.mimeType === FOLDER_MIME)) return driveError(res, 404, 'Parent folder not found');
       newRevision(file);
@@ -388,9 +446,9 @@ export async function startFakeGoogle(port = 0): Promise<FakeGoogle> {
 
   const fake: FakeGoogle = {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
-    files: () => [...files.values()].map((f) => ({ ...f })),
+    files: () => [...files.values()].map((f) => ({ ...f, sharedWith: f.sharedWith.map((p) => ({ ...p })) })),
     addVault: (fileName, content, profileName) => {
-      const blank = { appProperties: {}, content: '', headRevisionId: '', modifiedTime: '', trashed: false, revisions: 0 };
+      const blank = { appProperties: {}, content: '', headRevisionId: '', modifiedTime: '', trashed: false, revisions: 0, sharedWith: [] };
       let folder = [...files.values()].find((f) => f.name === 'Kinfolio' && f.mimeType === FOLDER_MIME && !f.trashed);
       if (!folder) {
         folder = { ...blank, id: `fake${randomUUID().replace(/-/g, '').slice(0, 20)}`, name: 'Kinfolio', mimeType: FOLDER_MIME, parents: ['root'] };
@@ -429,8 +487,10 @@ export async function startFakeGoogle(port = 0): Promise<FakeGoogle> {
     },
     issueAccessToken,
     stats: () => ({ ...stats }),
+    invitations: () => invitations.map((i) => ({ ...i })),
     reset: () => {
       files = new Map();
+      invitations = [];
       history = new Map();
       codes.clear();
       accessTokens = new Set();

@@ -199,6 +199,7 @@ The only thing sent to the rate service is that URL, which lists the currency co
 
 Kinfolio can keep a profile's vault in a **Kinfolio** folder in your Google Drive, so your phone can open the same profile (the Android app has the same sync, see above). Set-up is a one-time job in the Google Cloud console: see **[docs/GOOGLE-SETUP.md](docs/GOOGLE-SETUP.md)**. Then, in **Settings → Google Drive sync**, choose **Connect Google Drive**, sign in, and choose **Sync this profile**.
 
+- **Share with family:** once a profile syncs, **Settings → Family passphrases** can share it with each family member's Google account (read-only). Google emails them a link. Stopping sharing, or removing their passphrase, takes their access away in Drive. Kinfolio still only asks Google for `drive.file`.
 - Only the **encrypted** vault file goes to Drive, exactly as it sits in `data/`. Google can't read it, and your passphrases never leave the computer.
 - Kinfolio asks for the narrowest Drive permission (`drive.file`): it can only see files it created, nothing else in your Drive.
 - After each change Kinfolio uploads the vault a few seconds later. Before you sign in, it fetches the latest copy (waiting at most 5 seconds). **Sync now** does both at any time.

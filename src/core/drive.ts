@@ -35,6 +35,13 @@ export interface DriveFile {
   appProperties?: Record<string, string>;
 }
 
+/** Someone a file is shared with. */
+export interface DrivePermission {
+  id: string;
+  role: string;
+  emailAddress?: string;
+}
+
 /** Drive answered with an error, or couldn't be reached (status 0). */
 export class DriveError extends Error {
   constructor(
@@ -177,6 +184,35 @@ export class DriveClient {
       headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
       body,
     });
+  }
+
+  /**
+   * Let someone read a file: Drive emails them a link, with `message` in the email. Their Google
+   * account must exist (Drive refuses an address it can't invite).
+   */
+  async share(fileId: string, email: string, message: string): Promise<DrivePermission> {
+    const query = new URLSearchParams({ sendNotificationEmail: 'true', emailMessage: message, fields: 'id,role,emailAddress' });
+    return this.json<DrivePermission>(`${this.endpoints.api}/files/${encodeURIComponent(fileId)}/permissions?${query}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 'user', role: 'reader', emailAddress: email }),
+    });
+  }
+
+  /** Who a file is shared with, its owner included. */
+  async permissions(fileId: string): Promise<DrivePermission[]> {
+    const fields = encodeURIComponent('permissions(id,role,emailAddress)');
+    return (await this.json<{ permissions: DrivePermission[] }>(`${this.endpoints.api}/files/${encodeURIComponent(fileId)}/permissions?fields=${fields}`)).permissions;
+  }
+
+  /** Stop sharing a file with someone. Already stopped (or the file is gone) counts as done. */
+  async unshare(fileId: string, permissionId: string): Promise<void> {
+    try {
+      await this.request(`${this.endpoints.api}/files/${encodeURIComponent(fileId)}/permissions/${encodeURIComponent(permissionId)}`, { method: 'DELETE' });
+    } catch (err) {
+      if (err instanceof DriveError && err.status === 404) return;
+      throw err;
+    }
   }
 
   /** Replace a vault file's content. */
