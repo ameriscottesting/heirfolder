@@ -32,15 +32,33 @@ export interface Sealed {
 export interface KeySlot extends Sealed {
   role: Role;
   salt: string;
+  /**
+   * Version 2: which passphrase this is. "owner" for the owner; for family, "family" (the first one)
+   * or a random id. Version 1 files have no ids: their slots are "owner" and "family".
+   */
+  id?: string;
 }
 
+/**
+ * Version 1 holds two passphrases: the owner's and one shared family passphrase.
+ * Version 2 holds the owner's and up to MAX_FAMILY_PASSPHRASES family passphrases, one per person,
+ * plus a keyring only the owner can open (see family-keys.ts).
+ */
 export interface VaultFile {
   format: 'kinfolio-vault';
-  version: 1;
+  version: 1 | 2;
   kdf: KdfParams;
   keySlots: KeySlot[];
+  /** Version 2: the owner's keyring, sealed with the owner's passphrase key. */
+  keyring?: Sealed;
   payload: Sealed;
 }
+
+/** The most family passphrases one vault holds. Each one adds a little time to every sign-in. */
+export const MAX_FAMILY_PASSPHRASES = 8;
+
+/** A slot's id, for version 1 files too. */
+export const slotId = (slot: KeySlot): string => slot.id ?? (slot.role === 'owner' ? 'owner' : 'family');
 
 /** The primitives the vault format needs. All keys are 32 bytes, IVs 12 bytes and tags 16 bytes. */
 export interface CryptoEngine {
@@ -76,17 +94,64 @@ export function unseal(engine: CryptoEngine, key: Uint8Array, sealed: Sealed, aa
   return engine.aesGcmDecrypt(key, fromBase64(sealed.iv), fromBase64(sealed.ciphertext), fromBase64(sealed.tag), utf8(aad));
 }
 
-async function makeSlot(engine: CryptoEngine, role: Role, passphrase: string, dataKey: Uint8Array, kdf: KdfParams): Promise<KeySlot> {
+/**
+ * A new key slot for a passphrase. Returns the slot and the key made from the passphrase (its
+ * "slot key"), which the caller must wipe when done with it.
+ */
+export async function makeSlot(
+  engine: CryptoEngine,
+  role: Role,
+  id: string,
+  passphrase: string,
+  dataKey: Uint8Array,
+  kdf: KdfParams,
+): Promise<{ slot: KeySlot; slotKey: Uint8Array }> {
   const salt = engine.randomBytes(16);
-  const wrapped = await seal(engine, await deriveKey(engine, passphrase, salt, kdf), dataKey, `slot:${role}`);
-  return { role, salt: toBase64(salt), ...wrapped };
+  const slotKey = await deriveKey(engine, passphrase, salt, kdf);
+  const wrapped = await seal(engine, slotKey, dataKey, `slot:${role}`);
+  return { slot: { id, role, salt: toBase64(salt), ...wrapped }, slotKey };
 }
+
+/** The same slot, wrapping a different data key: same salt, so the same passphrase opens it. */
+export async function rewrapSlot(engine: CryptoEngine, slot: KeySlot, slotKey: Uint8Array, dataKey: Uint8Array): Promise<KeySlot> {
+  return { id: slotId(slot), role: slot.role, salt: slot.salt, ...(await seal(engine, slotKey, dataKey, `slot:${slot.role}`)) };
+}
+
+/** One family member's entry in the owner's keyring. */
+export interface KeyringEntry {
+  /** The slot's id. */
+  id: string;
+  /** Who it's for, e.g. "Maria". */
+  name: string;
+  /** Their slot key (base64), so the owner can re-lock the vault for them without their passphrase. */
+  key: string;
+  addedAt: string;
+}
+
+/** What only the owner can read: who each family passphrase is for, and its slot key. */
+export interface Keyring {
+  family: KeyringEntry[];
+}
+
+export function sealKeyring(engine: CryptoEngine, ownerKey: Uint8Array, keyring: Keyring): Promise<Sealed> {
+  return seal(engine, ownerKey, utf8(JSON.stringify(keyring)), 'keyring');
+}
+
+/** The owner's keyring. A version 1 file has none yet: an empty one. Rejects if the key is wrong. */
+export async function openKeyring(engine: CryptoEngine, file: VaultFile, ownerKey: Uint8Array): Promise<Keyring> {
+  if (!file.keyring) return { family: [] };
+  return JSON.parse(fromUtf8(await unseal(engine, ownerKey, file.keyring, 'keyring'))) as Keyring;
+}
+
+/** The name the first family passphrase is given. The owner can rename it. */
+export const FIRST_FAMILY_NAME = 'Family';
 
 export async function createVaultFile(
   engine: CryptoEngine,
   plaintext: string,
   passphrases: Record<Role, string>,
   kdf: KdfParams = DEFAULT_KDF,
+  addedAt?: string,
 ): Promise<{ file: VaultFile; dataKey: Uint8Array }> {
   if (passphrases.owner === passphrases.nextOfKin) {
     throw new Error('Owner and next-of-kin passphrases must be different');
@@ -97,30 +162,55 @@ export async function createVaultFile(
     }
   }
   const dataKey = engine.randomBytes(32);
+  const owner = await makeSlot(engine, 'owner', 'owner', passphrases.owner, dataKey, kdf);
+  const family = await makeSlot(engine, 'nextOfKin', 'family', passphrases.nextOfKin, dataKey, kdf);
+  const keyring: Keyring = {
+    family: [{ id: 'family', name: FIRST_FAMILY_NAME, key: toBase64(family.slotKey), addedAt: addedAt ?? new Date().toISOString() }],
+  };
   const file: VaultFile = {
     format: 'kinfolio-vault',
-    version: 1,
+    version: 2,
     kdf,
-    keySlots: [
-      await makeSlot(engine, 'owner', passphrases.owner, dataKey, kdf),
-      await makeSlot(engine, 'nextOfKin', passphrases.nextOfKin, dataKey, kdf),
-    ],
+    keySlots: [owner.slot, family.slot],
+    keyring: await sealKeyring(engine, owner.slotKey, keyring),
     payload: await seal(engine, dataKey, utf8(plaintext), 'payload'),
   };
+  owner.slotKey.fill(0);
+  family.slotKey.fill(0);
   return { file, dataKey };
 }
 
-/** Try the passphrase against every slot. Returns the role it unlocks and the data key. */
-export async function openSlot(engine: CryptoEngine, file: VaultFile, passphrase: string): Promise<{ role: Role; dataKey: Uint8Array }> {
+export interface OpenedSlot {
+  role: Role;
+  dataKey: Uint8Array;
+  /** Which slot opened. */
+  slotId: string;
+  /** The slot key, only when asked for (keepSlotKey). The caller must wipe it. */
+  slotKey?: Uint8Array;
+}
+
+/**
+ * Try the passphrase against every slot (or only the one given). Returns the role it unlocks, the
+ * data key and which slot it was.
+ */
+export async function openSlot(
+  engine: CryptoEngine,
+  file: VaultFile,
+  passphrase: string,
+  options: { keepSlotKey?: boolean; onlySlot?: string } = {},
+): Promise<OpenedSlot> {
   for (const slot of file.keySlots) {
+    if (options.onlySlot !== undefined && slotId(slot) !== options.onlySlot) continue;
     const key = await deriveKey(engine, passphrase, fromBase64(slot.salt), file.kdf);
+    let kept = false;
     try {
       const dataKey = await unseal(engine, key, slot, `slot:${slot.role}`);
-      return { role: slot.role, dataKey };
+      kept = Boolean(options.keepSlotKey);
+      return { role: slot.role, dataKey, slotId: slotId(slot), ...(kept ? { slotKey: key } : {}) };
     } catch {
       // Wrong key for this slot; try the next one.
     } finally {
-      key.fill(0);
+      if (!kept) key.fill(0);
     }
   }
   throw new WrongPassphraseError();
@@ -159,7 +249,8 @@ export function parseVaultFile(text: string): VaultFile | string {
   }
   const v = raw as Record<string, unknown> | null;
   if (typeof v !== 'object' || v === null || v.format !== 'kinfolio-vault') return 'This is not a Kinfolio vault file';
-  if (v.version !== 1) return 'This vault was made by a newer version of Kinfolio';
+  if (v.version !== 1 && v.version !== 2) return 'This vault was made by a newer version of Kinfolio';
+  const version = v.version as 1 | 2;
   const kdf = v.kdf as Record<string, unknown> | null;
   const whole = (n: unknown, max: number) => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= max;
   if (
@@ -170,13 +261,28 @@ export function parseVaultFile(text: string): VaultFile | string {
     return 'This vault file is damaged';
   }
   const slots = v.keySlots;
+  const isSealedObject = (s: unknown): s is Record<string, unknown> => typeof s === 'object' && s !== null && isSealed(s as Record<string, unknown>);
   if (
-    !Array.isArray(slots) || slots.length !== 2 ||
-    !slots.every((s: unknown) => typeof s === 'object' && s !== null && isSealed(s as Record<string, unknown>) && isBase64((s as KeySlot).salt, 16)) ||
-    new Set(slots.map((s: KeySlot) => s.role)).size !== 2 ||
-    !slots.every((s: KeySlot) => s.role === 'owner' || s.role === 'nextOfKin')
+    !Array.isArray(slots) ||
+    !slots.every((s: unknown) => isSealedObject(s) && isBase64(s.salt, 16)) ||
+    !slots.every((s: KeySlot) => s.role === 'owner' || s.role === 'nextOfKin') ||
+    slots.filter((s: KeySlot) => s.role === 'owner').length !== 1
   ) {
     return 'This vault file is damaged';
+  }
+  const family = slots.filter((s: KeySlot) => s.role === 'nextOfKin').length;
+  if (version === 1 && slots.length !== 2) return 'This vault file is damaged';
+  if (version === 2) {
+    const ids = slots.map((s: KeySlot) => s.id);
+    if (
+      family < 1 || family > MAX_FAMILY_PASSPHRASES ||
+      !ids.every((id) => typeof id === 'string' && /^[a-z0-9-]{1,32}$/.test(id)) ||
+      new Set(ids).size !== ids.length ||
+      slots.some((s: KeySlot) => (s.role === 'owner') !== (s.id === 'owner')) ||
+      (v.keyring !== undefined && !isSealedObject(v.keyring))
+    ) {
+      return 'This vault file is damaged';
+    }
   }
   const payload = v.payload as Record<string, unknown> | null;
   if (typeof payload !== 'object' || payload === null || !isSealed(payload)) return 'This vault file is damaged';
@@ -184,9 +290,15 @@ export function parseVaultFile(text: string): VaultFile | string {
   // Rebuild it from the known fields only, so nothing else in the file is ever kept.
   return {
     format: 'kinfolio-vault',
-    version: 1,
+    version,
     kdf: { name: 'scrypt', N: kdf.N as number, r: kdf.r as number, p: kdf.p as number },
-    keySlots: (slots as KeySlot[]).map((s) => ({ role: s.role, salt: s.salt, ...pickSealed(s as unknown as Record<string, unknown>) })),
+    keySlots: (slots as KeySlot[]).map((s) => ({
+      ...(version === 2 ? { id: s.id } : {}),
+      role: s.role,
+      salt: s.salt,
+      ...pickSealed(s as unknown as Record<string, unknown>),
+    })),
+    ...(version === 2 && v.keyring ? { keyring: pickSealed(v.keyring as Record<string, unknown>) } : {}),
     payload: pickSealed(payload),
   };
 }

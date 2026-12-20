@@ -1,4 +1,5 @@
-import { WrongPassphraseError } from './crypto.js';
+import { MAX_FAMILY_PASSPHRASES, WrongPassphraseError } from './crypto.js';
+import { FamilyKeyError } from './family-keys.js';
 import { buildEmptyVault } from './empty-vault.js';
 import { ProfileNotFoundError, ProfileRegistry, ProfileValidationError, TooManyProfilesError } from './profiles.js';
 import type { RateUpdater } from './rate-updater.js';
@@ -389,6 +390,33 @@ export function createApi({ profiles, today, rateUpdaterFor, sync, newId = () =>
       assertValid(errors);
       await store.update((d) => void (d.settings = next));
       return json(200, next);
+    }
+
+    if (segments[0] === 'family-passphrases' && segments.length <= 2) {
+      const { store } = requireRole(req, 'owner');
+      const id = segments[1];
+      try {
+        if (!id && method === 'GET') return json(200, { passphrases: await store.familyPassphrases(), max: MAX_FAMILY_PASSPHRASES });
+        if (!id && method === 'POST') {
+          const body = await req.body();
+          return json(201, await store.addFamilyPassphrase({ name: body.name, passphrase: body.passphrase }));
+        }
+        if (id && method === 'PATCH') {
+          const body = await req.body();
+          return json(200, await store.updateFamilyPassphrase(id, { name: body.name, passphrase: body.passphrase }));
+        }
+        if (id && method === 'DELETE') {
+          await store.removeFamilyPassphrase(id);
+          return { status: 204 };
+        }
+      } catch (err) {
+        if (err instanceof FamilyKeyError) {
+          if (err.field) throw new ApiError(422, 'Some fields need attention', { [err.field]: err.message });
+          throw new ApiError(err.status, err.message);
+        }
+        throw err;
+      }
+      throw new ApiError(405, 'Method not allowed');
     }
 
     // On a phone, the launch screen can connect Google and add a profile from Drive before anyone

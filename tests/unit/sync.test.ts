@@ -530,3 +530,34 @@ describe('stopping', () => {
     assert.equal((await pc.sync.status('demo')).account, FAKE_ACCOUNT);
   });
 });
+
+describe('family passphrases changed on another device', () => {
+  const maria = { name: 'Maria', passphrase: 'maria-passphrase-789' };
+
+  test('a family passphrase added on the PC reaches the phone without a conflict', async () => {
+    const pc = await pcWithSyncedDemo();
+    const phone = await phoneLinkedTo(pc);
+    await (await signIn(pc)).addFamilyPassphrase(maria);
+    await pc.sync.sync('demo');
+    assert.equal((await phone.sync.sync('demo')).state, 'synced');
+    assert.equal(await localVault(phone), await localVault(pc));
+    assert.equal((await (await phone.profiles.store('demo'))!.signIn(maria.passphrase)).role, 'nextOfKin');
+  });
+
+  test('removing one on the PC re-locks the phone copy too, and signs the phone out', async () => {
+    const pc = await pcWithSyncedDemo();
+    const pcStore = await signIn(pc);
+    const added = await pcStore.addFamilyPassphrase(maria);
+    await pc.sync.sync('demo');
+    const phone = await phoneLinkedTo(pc);
+    const phoneStore = await signIn(phone);
+
+    await pcStore.removeFamilyPassphrase(added.id);
+    await pc.sync.sync('demo');
+    assert.equal((await phone.sync.sync('demo')).state, 'synced');
+    assert.equal(await localVault(phone), await localVault(pc));
+    assert.throws(() => phoneStore.read(), /locked/);
+    await assert.rejects(phoneStore.signIn(maria.passphrase), /did not match/);
+    assert.equal((await phoneStore.signIn(DEMO_PASSPHRASES.nextOfKin)).role, 'nextOfKin');
+  });
+});

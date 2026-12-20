@@ -395,7 +395,12 @@ describe('opening a vault file made elsewhere', () => {
   const damaged: [string, (v: Record<string, any>) => unknown, RegExp][] = [
     ['not JSON at all', () => 'hello', /not a Kinfolio vault/],
     ['some other JSON file', () => ({ profiles: [] }), /not a Kinfolio vault/],
-    ['a newer format version', (v) => ({ ...v, version: 2 }), /newer version/],
+    ['a newer format version', (v) => ({ ...v, version: 3 }), /newer version/],
+    ['two slots with the same id', (v) => ({ ...v, keySlots: [v.keySlots[0], { ...v.keySlots[1], id: 'owner' }] }), /damaged/],
+    ['a family slot called owner', (v) => ({ ...v, keySlots: [{ ...v.keySlots[0], id: 'me' }, v.keySlots[1]] }), /damaged/],
+    ['no family slot', (v) => ({ ...v, keySlots: [v.keySlots[0]] }), /damaged/],
+    ['too many family slots', (v) => ({ ...v, keySlots: [v.keySlots[0], ...Array.from({ length: 9 }, (_, i) => ({ ...v.keySlots[1], id: `f${i}` }))] }), /damaged/],
+    ['a damaged keyring', (v) => ({ ...v, keyring: { iv: 'x' } }), /damaged/],
     ['an unknown key derivation', (v) => ({ ...v, kdf: { ...v.kdf, name: 'pbkdf2' } }), /damaged/],
     ['key derivation costly enough to freeze the app', (v) => ({ ...v, kdf: { ...v.kdf, N: 2 ** 24 } }), /damaged/],
     ['a cost that is not a power of two', (v) => ({ ...v, kdf: { ...v.kdf, N: 1000 } }), /damaged/],

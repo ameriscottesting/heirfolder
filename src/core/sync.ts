@@ -91,9 +91,14 @@ export async function sha256(text: string): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/** Same key slots means the same vault (with the same passphrases), so one copy may replace the other. */
+/**
+ * The same owner passphrase slot (same salt) means the same vault, so one copy may replace the other.
+ * Family passphrases can be added or removed on another device, and removing one gives the vault a
+ * new data key, but the owner's slot keeps its salt.
+ */
 function sameVault(a: VaultFile, b: VaultFile): boolean {
-  return JSON.stringify(a.keySlots) === JSON.stringify(b.keySlots);
+  const owner = (f: VaultFile) => f.keySlots.find((s) => s.role === 'owner')?.salt;
+  return owner(a) !== undefined && owner(a) === owner(b);
 }
 
 function describe(err: unknown): string {
@@ -439,12 +444,15 @@ export class SyncEngine {
     // Only Drive changed: take its copy, unless this device saved in the meantime.
     const store = await this.profiles.store(profileId);
     if (!store) throw new SyncError(404, 'That profile does not exist');
-    const result = await store.replaceFile(text, async (current) => current !== null && (await sha256(current)) === localHash);
-    if (result === 'replaced') await this.markSynced(profileId, entry, remote, remoteHash);
-    else if (result === 'other-vault') {
-      entry.conflict = { driveModifiedTime: remote.modifiedTime };
-      await this.put(profileId, entry);
+    const unchangedHere = async (current: string | null) => current !== null && (await sha256(current)) === localHash;
+    let result = await store.replaceFile(text, unchangedHere);
+    if (result === 'other-vault') {
+      // The owner removed a family passphrase on another device, which re-locked the vault with a
+      // new key. Sign everyone out here so they sign in again with the new copy.
+      store.close();
+      result = await store.replaceFile(text, unchangedHere);
     }
+    if (result === 'replaced') await this.markSynced(profileId, entry, remote, remoteHash);
     // 'changed': saved here while downloading. The next sync sees both changed.
   }
 
