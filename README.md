@@ -22,7 +22,7 @@ Kinfolio is also a showcase for a **Playwright + TypeScript test suite**: 442 un
 - **Amounts written your way:** 1,234.56, 1.234,56 or 1 234,56, for what you see, what you type and the spreadsheets you import.
 - **A family guide:** ordered first steps, then country by country: how to claim each item, who to call and where the papers are. It's printable.
 - **Profiles:** one install can hold several people's records. The launch screen shows a tile per profile, and each profile has its own encrypted vault. The owner can rename a profile or delete it (and its vault) from Settings.
-- **Two passphrases, two roles:** you (the owner) can edit. Your next of kin gets a read-only view.
+- **Two roles:** you (the owner) can edit. Your next of kin gets a read-only view, and each family member can have their own family passphrase.
 - **Reminders:** items not reviewed for 180 days and exchange rates older than 30 days are flagged.
 - **Help along the way:** a getting-started checklist on the overview ticks itself off as you add things, every empty page says what goes there and how to add or import it, and info icons explain the tricky fields and totals.
 
@@ -139,6 +139,7 @@ data/
 - The server only listens on `localhost` and refuses requests addressed to any other host name. It's a personal tool, not something to put on the internet.
 - Upgrading from a version before profiles? An existing `data/vault.kinfolio.json` is picked up automatically: as **Demo** if the demo passphrase opens it, otherwise as **My vault**. The file isn't moved or changed.
 - Set `KINFOLIO_DATA_DIR` to keep the data folder somewhere else.
+- **A family passphrase for each person:** in **Settings → Family passphrases** the owner can give each family member (say, a spouse and a sister) their own passphrase, rename them, and remove one. Removing one re-locks the vault with a new key, so that passphrase stops opening it, while everyone else's keeps working. A vault holds up to 8. A vault made before this shows its one family passphrase as waiting to be confirmed: type it once there so it keeps working when you remove someone else.
 - **Renaming or deleting a profile:** sign in with the owner passphrase and go to **Settings → Profile**. Renaming only changes the name on the tile. Deleting removes the tile *and deletes the vault file*, so it asks you to type the profile's name and your passphrase again. Family can't do either. A backup of the `data/` folder is the only way to get a deleted profile back.
 
 ## Importing from a spreadsheet
@@ -207,7 +208,7 @@ Kinfolio can keep a profile's vault in a **Kinfolio** folder in your Google Driv
 
 ## How the data is protected
 
-The vault is encrypted with **AES-256-GCM** using a random data key. That key is wrapped twice, once with a key derived from each passphrase using **scrypt**. Either passphrase can open the vault, and which one opened it decides the role. The role is bound into the encryption, so relabelling a key slot doesn't turn the family passphrase into the owner's. Decrypted data is only held in memory while someone is signed in, and sessions expire after 15 minutes idle.
+The vault is encrypted with **AES-256-GCM** using a random data key. That key is wrapped once for each passphrase, with a key derived from it using **scrypt**: the owner's and each family member's. Any of them can open the vault, and which one opened it decides the role. The owner also has a keyring, sealed with the owner's own key, that holds each family passphrase's name and wrapping key. That lets the owner remove one person: the vault gets a new data key, re-wrapped for everyone who stays, without anyone else's passphrase being needed. The role is bound into the encryption, so relabelling a key slot doesn't turn the family passphrase into the owner's. Decrypted data is only held in memory while someone is signed in, and sessions expire after 15 minutes idle.
 
 ## Project layout
 

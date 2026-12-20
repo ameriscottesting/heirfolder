@@ -9,11 +9,16 @@ import {
   type KdfParams,
   type VaultFile,
 } from './crypto.js';
+import { addFamily, confirmFamily, FamilyKeyError, listFamily, removeFamily, renameFamily } from './family-keys.js';
 import type { Storage } from './storage.js';
 import type { Role, VaultData } from '../shared/types.js';
+import { MIN_PASSPHRASE_LENGTH } from '../shared/profiles.js';
+import { validateFamilyName, type FamilyPassphraseInfo } from '../shared/family.js';
 
 interface Session {
   role: Role;
+  /** Which passphrase opened it. */
+  slotId: string;
   lastSeen: number;
 }
 
@@ -25,6 +30,8 @@ export class VaultStore {
   private file: VaultFile | null = null;
   private dataKey: Uint8Array | null = null;
   private data: VaultData | null = null;
+  /** The owner's slot key, kept only while the owner is signed in: it opens the family keyring. */
+  private ownerKey: Uint8Array | null = null;
   private readonly sessions = new Map<string, Session>();
   /** Saves run one at a time, in order, so two quick edits can't overwrite each other. */
   private saving: Promise<unknown> = Promise.resolve();
@@ -55,7 +62,9 @@ export class VaultStore {
   /** Rejects with WrongPassphraseError if the passphrase opens no slot. Returns a session token. */
   async signIn(passphrase: string): Promise<{ token: string; role: Role }> {
     const file = await this.load();
-    const { role, dataKey } = await openSlot(this.engine, file, passphrase);
+    const { role, dataKey, slotId, slotKey } = await openSlot(this.engine, file, passphrase, { keepSlotKey: true });
+    if (role === 'owner' && !this.ownerKey) this.ownerKey = slotKey!;
+    else slotKey!.fill(0);
     if (!this.data) {
       const data = JSON.parse(await readPayload(this.engine, file, dataKey)) as VaultData;
       // Another sign-in may have finished while this one was decrypting.
@@ -66,7 +75,7 @@ export class VaultStore {
     }
     if (this.dataKey !== dataKey) dataKey.fill(0);
     const token = toBase64Url(this.engine.randomBytes(32));
-    this.sessions.set(token, { role, lastSeen: Date.now() });
+    this.sessions.set(token, { role, slotId, lastSeen: Date.now() });
     return { token, role };
   }
 
@@ -85,6 +94,10 @@ export class VaultStore {
 
   signOut(token: string): void {
     this.sessions.delete(token);
+    if (![...this.sessions.values()].some((s) => s.role === 'owner')) {
+      this.ownerKey?.fill(0);
+      this.ownerKey = null;
+    }
     if (this.sessions.size === 0) {
       // Last person out: drop the decrypted data and key from memory.
       this.data = null;
@@ -176,6 +189,95 @@ export class VaultStore {
     });
     this.saving = run.catch(() => undefined);
     return run;
+  }
+
+  /** The family passphrases. Needs the owner signed in. */
+  async familyPassphrases(): Promise<FamilyPassphraseInfo[]> {
+    if (!this.ownerKey) throw new Error('Vault is locked');
+    return listFamily(this.engine, await this.load(), this.ownerKey);
+  }
+
+  /**
+   * Change the vault file's key slots or keyring (not its data), in the save queue. `change` may
+   * return a new data key, which then replaces the old one in memory.
+   */
+  private changeKeys<T>(
+    change: (file: VaultFile, dataKey: Uint8Array, ownerKey: Uint8Array) => Promise<{ file: VaultFile; dataKey?: Uint8Array; result: T }>,
+  ): Promise<T> {
+    const run = this.saving.then(async () => {
+      if (!this.data || !this.dataKey || !this.ownerKey) throw new Error('Vault is locked');
+      const { file, dataKey, result } = await change(await this.load(), this.dataKey, this.ownerKey);
+      await this.storage.write(this.fileName, JSON.stringify(file, null, 2));
+      this.file = file;
+      if (dataKey) {
+        this.dataKey.fill(0);
+        this.dataKey = dataKey;
+      }
+      this.onSaved?.();
+      return result;
+    });
+    this.saving = run.catch(() => undefined);
+    return run;
+  }
+
+  /** Checks a new family passphrase: long enough, and not one that already opens this vault. */
+  private async checkNewPassphrase(passphrase: unknown): Promise<string> {
+    if (typeof passphrase !== 'string' || passphrase.length < MIN_PASSPHRASE_LENGTH) {
+      throw new FamilyKeyError(400, `Use at least ${MIN_PASSPHRASE_LENGTH} characters`, 'passphrase');
+    }
+    try {
+      const { dataKey } = await openSlot(this.engine, await this.load(), passphrase);
+      if (dataKey !== this.dataKey) dataKey.fill(0);
+    } catch {
+      return passphrase;
+    }
+    throw new FamilyKeyError(400, 'That passphrase already opens this vault. Choose a different one for each person.', 'passphrase');
+  }
+
+  private async checkName(name: unknown, exceptId?: string): Promise<string> {
+    const others = (await this.familyPassphrases()).filter((p) => p.id !== exceptId && p.confirmed).map((p) => p.name);
+    const error = validateFamilyName(name, others);
+    if (error) throw new FamilyKeyError(400, error, 'name');
+    return (name as string).trim();
+  }
+
+  /** Add a family passphrase for one person. Throws FamilyKeyError for a bad name or passphrase. */
+  async addFamilyPassphrase(input: { name: unknown; passphrase: unknown }, now = new Date()): Promise<FamilyPassphraseInfo> {
+    const name = await this.checkName(input.name);
+    const passphrase = await this.checkNewPassphrase(input.passphrase);
+    return this.changeKeys(async (file, dataKey, ownerKey) => {
+      const { file: next, added } = await addFamily(this.engine, file, dataKey, ownerKey, { name, passphrase, now: now.toISOString() });
+      return { file: next, result: added };
+    });
+  }
+
+  /**
+   * Rename a family passphrase. One set before Kinfolio kept one per person also needs its
+   * passphrase typed once, to confirm it.
+   */
+  async updateFamilyPassphrase(id: string, input: { name: unknown; passphrase?: unknown }, now = new Date()): Promise<FamilyPassphraseInfo> {
+    const current = (await this.familyPassphrases()).find((p) => p.id === id);
+    if (!current) throw new FamilyKeyError(404, 'That family passphrase does not exist');
+    const name = await this.checkName(input.name, id);
+    if (!current.confirmed && (typeof input.passphrase !== 'string' || input.passphrase === '')) {
+      throw new FamilyKeyError(400, 'Type this family passphrase once to confirm it', 'passphrase');
+    }
+    await this.changeKeys(async (file, _dataKey, ownerKey) => ({
+      file: current.confirmed
+        ? await renameFamily(this.engine, file, ownerKey, id, name)
+        : await confirmFamily(this.engine, file, ownerKey, { id, name, passphrase: input.passphrase as string, now: now.toISOString() }),
+      result: undefined,
+    }));
+    return (await this.familyPassphrases()).find((p) => p.id === id)!;
+  }
+
+  /**
+   * Remove a family passphrase. The vault is re-locked with a new data key, so it no longer opens
+   * with that passphrase, and anyone signed in with it is signed out.
+   */
+  async removeFamilyPassphrase(id: string): Promise<void> {
+    await this.changeKeys(async (file, dataKey, ownerKey) => ({ ...(await removeFamily(this.engine, file, dataKey, ownerKey, id)), result: undefined }));
+    for (const [token, session] of this.sessions) if (session.slotId === id) this.signOut(token);
   }
 
   static async create(

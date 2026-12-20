@@ -10,3 +10,4 @@ export * from './settings.page';
 export * from './import.page';
 export * from './help.page';
 export * from './profile-settings.page';
+export * from './family-settings.page';

@@ -115,7 +115,7 @@ test.describe('Serverless build (Android engine)', () => {
     const vault = Object.entries(files).find(([name]) => name.endsWith('.kinfolio.json'));
     expect(vault, 'a vault file was saved').toBeTruthy();
     const [, text] = vault!;
-    expect(JSON.parse(text)).toMatchObject({ format: 'kinfolio-vault', version: 1 });
+    expect(JSON.parse(text)).toMatchObject({ format: 'kinfolio-vault', version: 2 });
     for (const secret of [secretName, profile.ownerPassphrase, profile.familyPassphrase]) {
       expect(Object.values(files).join('\n')).not.toContain(secret);
     }

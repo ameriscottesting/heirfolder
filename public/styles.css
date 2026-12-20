@@ -297,3 +297,11 @@ input[type="file"] { font: inherit; }
 .merge-diff td, .merge-diff th { overflow-wrap: anywhere; }
 .merge-options { display: flex; gap: 1.25rem; flex-wrap: wrap; margin-top: 0.5rem; }
 .merge-option { display: inline-flex; gap: 0.35rem; align-items: center; }
+
+/* Family passphrases (Settings) */
+.family-list { list-style: none; margin: 0 0 1rem; padding: 0; }
+.family-item { padding: 0.75rem 0; border-bottom: 1px solid var(--line); }
+.family-item:first-child { border-top: 1px solid var(--line); }
+.family-head { display: flex; gap: 0.75rem; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; }
+.family-head p { margin: 0.15rem 0 0; }
+.family-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }

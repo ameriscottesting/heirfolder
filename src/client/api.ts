@@ -15,6 +15,7 @@ import type {
   VaultData,
 } from '../shared/types.js';
 import type { DeleteProfileInput, ImportVaultInput, NewProfileInput, ProfileInfo } from '../shared/profiles.js';
+import type { FamilyPassphraseInfo, FamilyPassphrases } from '../shared/family.js';
 import type { DriveVaults, MergePreview, SyncChoice, SyncStatus } from '../shared/sync.js';
 import { buildTemplateCsv, type ImportKind, type ImportPreview, type ImportRow } from '../shared/import.js';
 
@@ -121,6 +122,12 @@ export const api = {
   rateStatus: () => call<RateUpdateStatus | null>('GET', '/api/rates/status'),
   refreshRates: () => call<{ status: RateUpdateStatus; rates: ExchangeRates }>('POST', '/api/rates/refresh'),
   saveSettings: (settings: Partial<Settings>) => call<Settings>('PUT', '/api/settings', settings),
+  familyPassphrases: () => call<FamilyPassphrases>('GET', '/api/family-passphrases'),
+  addFamilyPassphrase: (input: { name: string; passphrase: string }) => call<FamilyPassphraseInfo>('POST', '/api/family-passphrases', input),
+  /** Rename one; a passphrase set before Kinfolio kept one per person also needs `passphrase`, to confirm it. */
+  updateFamilyPassphrase: (id: string, input: { name: string; passphrase?: string }) =>
+    call<FamilyPassphraseInfo>('PATCH', `/api/family-passphrases/${encodeURIComponent(id)}`, input),
+  removeFamilyPassphrase: (id: string) => call<void>('DELETE', `/api/family-passphrases/${encodeURIComponent(id)}`),
   previewImport: (kind: ImportKind, csv: string) => call<ImportPreview>('POST', `/api/import/${kind}/preview`, { csv }),
   importRecords: (kind: ImportKind, csv: string, skipInvalid = false) =>
     call<ImportResult>('POST', `/api/import/${kind}`, skipInvalid ? { csv, skipInvalid } : { csv }),

@@ -2,7 +2,7 @@ import { expect, test as base, request as playwrightRequest } from '@playwright/
 import { KinfolioApi } from '../support/api-client';
 import { BASE_URL, STORAGE_STATE } from '../support/constants';
 import { TempProfiles } from '../support/temp-profiles';
-import { AppShell, GettingStartedPanel, ProfileSettingsPage, AssetDetailPage, AssetFormPage, AssetListPage, GuidePage, ImportPage, LoginPage, NewProfilePage, OverviewPage, SettingsPage } from '../pages';
+import { AppShell, FamilySettingsPage, GettingStartedPanel, ProfileSettingsPage, AssetDetailPage, AssetFormPage, AssetListPage, GuidePage, ImportPage, LoginPage, NewProfilePage, OverviewPage, SettingsPage } from '../pages';
 
 /** A brand-new, empty profile, created for one test. */
 export interface FreshProfile {
@@ -25,6 +25,7 @@ interface Fixtures {
   freshProfile: FreshProfile;
   checklist: GettingStartedPanel;
   profileSettings: ProfileSettingsPage;
+  familySettings: FamilySettingsPage;
   /** Owner-level API client for fast test setup. Anything it creates is deleted after the test. */
   ownerApi: KinfolioApi;
   shell: AppShell;
@@ -65,6 +66,7 @@ export const test = base.extend<Fixtures>({
   },
   checklist: async ({ page }, use) => use(new GettingStartedPanel(page)),
   profileSettings: async ({ page }, use) => use(new ProfileSettingsPage(page)),
+  familySettings: async ({ page }, use) => use(new FamilySettingsPage(page)),
   shell: async ({ page }, use) => use(new AppShell(page)),
   loginPage: async ({ page }, use) => use(new LoginPage(page)),
   newProfile: async ({ page }, use) => use(new NewProfilePage(page)),

@@ -7,6 +7,7 @@ import type { Ctx } from '../main.js';
 import { currencyLabel, pageHeader, vaultCurrencies } from './common.js';
 import { profilePanel } from './profile-settings.js';
 import { syncPanel } from './sync-settings.js';
+import { familyPanel } from './family-settings.js';
 import { isChecklistHidden, setChecklistHidden } from './getting-started.js';
 import { gettingStarted } from '../../shared/getting-started.js';
 
@@ -145,6 +146,7 @@ export function renderSettings(ctx: Ctx): HTMLElement {
         autoPanel, ratesForm),
       h('div', {},
         h('div', { className: 'panel' }, h('h2', {}, 'Preferences'), settingsForm),
+        familyPanel(ctx),
         syncPanel(ctx),
         profilePanel(ctx),
       ),
