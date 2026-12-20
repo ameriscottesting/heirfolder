@@ -16,6 +16,8 @@ export function familyPanel(ctx: Ctx): HTMLElement {
       infoTip('family passphrases', 'Anyone who signs in with a family passphrase sees a read-only view of this vault. Give each person their own, so you can remove one without changing anyone else’s. Kinfolio cannot recover a forgotten passphrase.')),
     h('p', { className: 'muted small' }, 'Give each person who may need this vault their own passphrase. Removing one doesn’t change anyone else’s.'),
     body,
+    h('p', { className: 'small' }, h('a', { href: '#/settings/letter', 'data-testid': 'executor-letter-link' }, 'Print a letter for your executor'),
+      ' · where the vault is and who has a passphrase, never the passphrase itself.'),
   );
   Promise.all([api.familyPassphrases(), api.syncStatus().catch(() => null)]).then(
     ([list, sync]) => {
