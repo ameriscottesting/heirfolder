@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Kinfolio for Android and iPhone: the serverless build (../dist/local) in native apps, via Capacitor.",
+  "license": "UNLICENSED",
   "engines": {
     "node": ">=24"
   },
