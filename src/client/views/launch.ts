@@ -302,7 +302,7 @@ async function renderFromDrive(app: HTMLElement, onSignedIn: SignedIn, profiles:
   if (!found.connected) {
     mount(app, card(
       h('h2', {}, 'Add from Google Drive'),
-      h('p', {}, 'Sign in to the Google account your computer syncs with. HeirFolder can only see the vault files it put in the Kinfolio folder, nothing else in your Drive.'),
+      h('p', {}, 'Sign in to the Google account your computer syncs with. HeirFolder can only see the vault files it put in the HeirFolder folder, nothing else in your Drive.'),
       h('div', { className: 'actions' },
         h('button', { type: 'button', className: 'primary', onclick: () => void renderFromDrive(app, onSignedIn, profiles, true) }, 'Connect Google Drive'),
         back),
@@ -312,7 +312,7 @@ async function renderFromDrive(app: HTMLElement, onSignedIn: SignedIn, profiles:
   if (found.vaults.length === 0) {
     mount(app, card(
       h('h2', {}, 'Add from Google Drive'),
-      h('p', { 'data-testid': 'drive-empty' }, 'There are no vaults in the Kinfolio folder in Google Drive that aren’t already here. On your computer, open the profile and choose Settings, then Sync this profile.'),
+      h('p', { 'data-testid': 'drive-empty' }, 'There are no vaults in the HeirFolder folder in Google Drive that aren’t already here. On your computer, open the profile and choose Settings, then Sync this profile.'),
       back,
     ));
     return;

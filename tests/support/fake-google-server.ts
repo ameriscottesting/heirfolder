@@ -14,7 +14,7 @@ import type { AddressInfo, Socket } from 'node:net';
  * object, for unit tests in the same process):
  *   POST   /__google/reset                   forget every file, token and setting
  *   GET    /__google/files                   every file, with its content
- *   POST   /__google/files {name, content, profileName}  another device uploads a vault into the Kinfolio folder
+ *   POST   /__google/files {name, content, profileName}  another device uploads a vault into the HeirFolder folder
  *   PUT    /__google/files/:id  {content}    change a file "from another device" (a new revision)
  *   DELETE /__google/files/:id               put a file in the bin
  *   POST   /__google/fail {status, times, match?}  answer the next `times` Drive/token requests
@@ -98,8 +98,10 @@ export interface FakeGoogle {
   /** e.g. http://127.0.0.1:4395, to use as KINFOLIO_GOOGLE_BASE_URL */
   url: string;
   files: () => FakeFile[];
-  /** Another device uploads a vault into the Kinfolio folder (made if needed). */
+  /** Another device uploads a vault into the HeirFolder folder (or the old Kinfolio one; made if needed). */
   addVault: (fileName: string, content: string, profileName: string) => FakeFile;
+  /** An empty folder in My Drive, e.g. the "Kinfolio" folder an older version made. */
+  addFolder: (name: string) => FakeFile;
   /** Another device saves this file: new content, new revision. */
   editRemote: (id: string, content: string) => FakeFile;
   trash: (id: string) => void;
@@ -344,6 +346,14 @@ export async function startFakeGoogle(port = 0): Promise<FakeGoogle> {
     }
 
     const fileMatch = /^\/drive\/v3\/files\/([^/]+)$/.exec(path);
+    if (fileMatch && req.method === 'PATCH') {
+      // Metadata only: HeirFolder renames its old Kinfolio folder this way.
+      const file = files.get(fileMatch[1]);
+      if (!file || file.trashed) return driveError(res, 404, `File not found: ${fileMatch[1]}.`);
+      const body = JSON.parse(await readBody(req)) as { name?: string };
+      if (typeof body.name === 'string') file.name = body.name;
+      return send(res, 200, view(file, fields));
+    }
     if (fileMatch && req.method === 'GET') {
       const file = files.get(fileMatch[1]);
       if (!file) return driveError(res, 404, `File not found: ${fileMatch[1]}.`);
@@ -455,11 +465,20 @@ export async function startFakeGoogle(port = 0): Promise<FakeGoogle> {
   const fake: FakeGoogle = {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     files: () => [...files.values()].map((f) => ({ ...f, sharedWith: f.sharedWith.map((p) => ({ ...p })) })),
+    addFolder: (name) => {
+      const folder: FakeFile = {
+        id: `fake${randomUUID().replace(/-/g, '').slice(0, 20)}`, name, mimeType: FOLDER_MIME, parents: ['root'],
+        appProperties: {}, content: '', headRevisionId: '', modifiedTime: '', trashed: false, revisions: 0, sharedWith: [],
+      };
+      newRevision(folder);
+      files.set(folder.id, folder);
+      return { ...folder };
+    },
     addVault: (fileName, content, profileName) => {
       const blank = { appProperties: {}, content: '', headRevisionId: '', modifiedTime: '', trashed: false, revisions: 0, sharedWith: [] };
-      let folder = [...files.values()].find((f) => f.name === 'Kinfolio' && f.mimeType === FOLDER_MIME && !f.trashed);
+      let folder = [...files.values()].find((f) => (f.name === 'HeirFolder' || f.name === 'Kinfolio') && f.mimeType === FOLDER_MIME && !f.trashed);
       if (!folder) {
-        folder = { ...blank, id: `fake${randomUUID().replace(/-/g, '').slice(0, 20)}`, name: 'Kinfolio', mimeType: FOLDER_MIME, parents: ['root'] };
+        folder = { ...blank, id: `fake${randomUUID().replace(/-/g, '').slice(0, 20)}`, name: 'HeirFolder', mimeType: FOLDER_MIME, parents: ['root'] };
         newRevision(folder);
         files.set(folder.id, folder);
       }

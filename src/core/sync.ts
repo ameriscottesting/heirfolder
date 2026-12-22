@@ -237,7 +237,7 @@ export class SyncEngine {
     return !!this.account.connect && !this.account.connectUrl;
   }
 
-  /** The vaults in the Kinfolio folder in Drive that aren't on this device yet. */
+  /** The vaults in the HeirFolder folder in Drive that aren't on this device yet. */
   async driveVaults(): Promise<DriveVaults> {
     if (!(await this.account.connected())) return { connected: false, vaults: [] };
     let files: DriveFile[];

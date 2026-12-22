@@ -45,7 +45,7 @@ function letter(ctx: Ctx, family: FamilyPassphrases, sync: SyncStatus | null): H
     h('h3', {}, 'Where the vault is'),
     h('ul', { 'data-testid': 'letter-where' },
       h('li', {}, `On my own devices, in HeirFolder, as the profile “${ctx.session.profile.name}”.`),
-      synced ? h('li', {}, `In my Google Drive${sync!.account ? ` (${sync!.account})` : ''}, in a folder called Kinfolio.`) : null,
+      synced ? h('li', {}, `In my Google Drive${sync!.account ? ` (${sync!.account})` : ''}, in a folder called HeirFolder (Kinfolio on older copies).`) : null,
       ...shared.map((p) => h('li', {}, `${p.name} has their own copy in their Google Drive (${p.sharedWith!.email}), shared with them on ${longDate.format(new Date(p.sharedWith!.sharedAt))}.`))),
 
     h('h3', {}, 'How to open it'),

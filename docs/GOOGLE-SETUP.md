@@ -51,7 +51,7 @@ Sign in to HeirFolder with your owner passphrase and go to **Settings → Google
 
 1. **Connect Google Drive.** Your browser opens Google's sign-in page. In Testing mode Google warns that it "hasn't verified this app". That's expected, because it's your own app: choose **Continue**. Make sure the Drive box is ticked.
 2. Google sends you back to Settings, which shows **Connected as** your address.
-3. **Sync this profile.** A **Kinfolio** folder appears in your Drive, holding the encrypted vault file.
+3. **Sync this profile.** A **HeirFolder** folder appears in your Drive, holding the encrypted vault file. (A **Kinfolio** folder from before the app was renamed is renamed to HeirFolder on the first sync, and keeps its files.)
 
 ## 7. The phone (Android)
 

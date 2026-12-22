@@ -3,7 +3,7 @@ import { after, before, beforeEach, describe, test } from 'node:test';
 import type { KdfParams, VaultFile } from '../../src/core/crypto';
 import type { VaultData } from '../../src/shared/types';
 import { buildDemoVault, DEMO_PASSPHRASES } from '../../src/core/demo-data';
-import { DRIVE_FOLDER_NAME, DriveError } from '../../src/core/drive';
+import { DRIVE_FOLDER_NAME, DriveError, OLD_DRIVE_FOLDER_NAME } from '../../src/core/drive';
 import { ProfileRegistry } from '../../src/core/profiles';
 import { MemoryStorage } from '../../src/core/storage';
 import { sha256, SYNC_FILE, SyncEngine, SyncError, type DriveAccount } from '../../src/core/sync';
@@ -101,7 +101,7 @@ async function rename(d: Device, name: string): Promise<void> {
 }
 
 describe('starting to sync', () => {
-  test('uploads the encrypted vault, exactly as it is on disk, into a Kinfolio folder', async () => {
+  test('uploads the encrypted vault, exactly as it is on disk, into a HeirFolder folder', async () => {
     const pc = await pcWithSyncedDemo();
     const folder = google.files().find((f) => f.mimeType === 'application/vnd.google-apps.folder')!;
     assert.equal(folder.name, DRIVE_FOLDER_NAME);
@@ -123,12 +123,32 @@ describe('starting to sync', () => {
     assert.ok(!JSON.stringify(state).includes(OWNER));
   });
 
-  test('reuses the Kinfolio folder instead of making another', async () => {
+  test('reuses the HeirFolder folder instead of making another', async () => {
     const pc = await pcWithSyncedDemo();
     await pc.profiles.create({ name: 'Second', ownerPassphrase: 'second-owner-pass', familyPassphrase: 'second-family-pass' }, buildDemoVault());
     await pc.sync.enable('second');
     assert.equal(google.files().filter((f) => f.name === DRIVE_FOLDER_NAME).length, 1);
     assert.equal(google.files().filter((f) => f.name.endsWith('.kinfolio.json')).length, 2);
+  });
+
+  test('renames the Kinfolio folder an older version made, and keeps using it', async () => {
+    const old = google.addFolder(OLD_DRIVE_FOLDER_NAME);
+    await pcWithSyncedDemo();
+    const folders = google.files().filter((f) => f.mimeType === 'application/vnd.google-apps.folder');
+    assert.deepEqual(folders.map((f) => [f.id, f.name]), [[old.id, DRIVE_FOLDER_NAME]]);
+    assert.deepEqual(driveVault().parents, [old.id]);
+  });
+
+  test('a vault in an old Kinfolio folder is still found and linked to', async () => {
+    google.addFolder(OLD_DRIVE_FOLDER_NAME);
+    const pc = device();
+    await pc.profiles.writeDemo(buildDemoVault(), DEMO_PASSPHRASES);
+    const original = google.addVault('demo.kinfolio.json', (await localVault(pc)), 'Demo');
+    const status = await pc.sync.enable('demo');
+    assert.equal(status.state, 'synced');
+    assert.equal(google.files().filter((f) => f.name === 'demo.kinfolio.json').length, 1);
+    assert.equal(driveVault().id, original.id);
+    assert.ok(google.files().some((f) => f.name === DRIVE_FOLDER_NAME && f.id === original.parents[0]));
   });
 
   test('a second device links to the copy already in Drive instead of uploading another', async () => {
