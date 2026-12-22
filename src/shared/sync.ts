@@ -44,7 +44,7 @@ export interface MergePreview {
   threeWay: boolean;
 }
 
-/** A vault in the Kinfolio folder in Google Drive, offered on the phone's launch screen. */
+/** A vault in the HeirFolder folder in Google Drive, offered on the phone's launch screen. */
 export interface DriveVault {
   fileId: string;
   /** The profile's name on the device that uploaded it. */

@@ -3,12 +3,14 @@
  * fetch, so it runs the same on the desktop server and on a phone.
  *
  * HeirFolder asks for the `drive.file` permission only, so it can see the files it created and
- * nothing else in your Drive. It keeps them in one folder, "Kinfolio", in My Drive: one encrypted
+ * nothing else in your Drive. It keeps them in one folder, "HeirFolder", in My Drive: one encrypted
  * vault file per synced profile. Nothing else is ever uploaded.
  */
 
 export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
-export const DRIVE_FOLDER_NAME = 'Kinfolio'; // the app's old name: kept so every device, old and new, syncs with the same folder
+export const DRIVE_FOLDER_NAME = 'HeirFolder';
+/** The folder's name from when the app was called Kinfolio. The first sync after updating renames it. */
+export const OLD_DRIVE_FOLDER_NAME = 'Kinfolio';
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
 const FIELDS = 'id,name,headRevisionId,modifiedTime,trashed,appProperties';
 
@@ -111,13 +113,23 @@ export class DriveClient {
     return about.user?.emailAddress ?? null;
   }
 
-  /** The Kinfolio folder's id, making the folder if it isn't there yet. */
+  /**
+   * The HeirFolder folder's id, making the folder if it isn't there yet. A folder from when the app
+   * was called Kinfolio is renamed and reused, so its vaults and their history carry on.
+   */
   async folder(): Promise<string> {
-    const q = `name='${DRIVE_FOLDER_NAME}' and mimeType='${FOLDER_MIME}' and trashed=false`;
-    const found = await this.json<{ files: DriveFile[] }>(
-      `${this.endpoints.api}/files?q=${encodeURIComponent(q)}&fields=${encodeURIComponent('files(id,name)')}&spaces=drive`,
-    );
-    if (found.files.length) return found.files[0].id;
+    const current = await this.folderNamed(DRIVE_FOLDER_NAME);
+    if (current) return current;
+    const old = await this.folderNamed(OLD_DRIVE_FOLDER_NAME);
+    if (old) {
+      // If the rename fails, the folder still works under its old name; the next sync tries again.
+      await this.request(`${this.endpoints.api}/files/${encodeURIComponent(old)}?fields=id`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: DRIVE_FOLDER_NAME }),
+      }).catch(() => undefined);
+      return old;
+    }
     const made = await this.json<DriveFile>(`${this.endpoints.api}/files?fields=id`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -126,7 +138,15 @@ export class DriveClient {
     return made.id;
   }
 
-  /** The vault files in the Kinfolio folder. */
+  private async folderNamed(name: string): Promise<string | null> {
+    const q = `name='${name}' and mimeType='${FOLDER_MIME}' and trashed=false`;
+    const found = await this.json<{ files: DriveFile[] }>(
+      `${this.endpoints.api}/files?q=${encodeURIComponent(q)}&fields=${encodeURIComponent('files(id,name)')}&spaces=drive`,
+    );
+    return found.files[0]?.id ?? null;
+  }
+
+  /** The vault files in the HeirFolder folder. */
   async list(folderId: string): Promise<DriveFile[]> {
     const q = `'${folderId}' in parents and trashed=false`;
     const res = await this.json<{ files: DriveFile[] }>(

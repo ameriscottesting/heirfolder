@@ -108,7 +108,7 @@ describe('opening it', () => {
     assert.equal(profile.name, 'Alex');
     assert.equal(await familyOwnerName(family.profiles, profile.id), 'Alex Morgan');
     const [copy] = ownCopies();
-    assert.ok(copy, 'a copy in their own Kinfolio folder');
+    assert.ok(copy, 'a copy in their own HeirFolder folder');
     assert.notEqual(copy.id, source.id);
     assert.equal(copy.content, source.content);
     assert.equal(copy.appProperties.kinfolioProfile, 'Alex');

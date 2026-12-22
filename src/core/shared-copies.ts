@@ -14,7 +14,7 @@ import type { PickResult, SharedCopyStatus } from '../shared/shared-copy.js';
  * see that file until they pick it once in Google's file picker. After that it can read it for good.
  *
  * Opening it adds a profile on this device, and saves a copy of the file in the family member's
- * own Drive, in their own Kinfolio folder. That copy is what survives if the owner's Google account
+ * own Drive, in their own HeirFolder folder. That copy is what survives if the owner's Google account
  * is ever closed. Every time the profile is opened, HeirFolder checks the shared file: if the owner
  * changed it, both copies are brought up to date. The copy is never written back to the owner.
  *
@@ -120,7 +120,7 @@ export class SharedCopies {
 
   /**
    * Add a profile from a vault shared with this Google account. The passphrase must open it (any of
-   * its passphrases). A copy goes into this account's own Kinfolio folder in Drive.
+   * its passphrases). A copy goes into this account's own HeirFolder folder in Drive.
    */
   open(fileId: string, input: { name: unknown; passphrase: unknown }): Promise<ProfileInfo> {
     return this.exclusive(async () => {

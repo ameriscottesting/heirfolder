@@ -53,7 +53,7 @@ function fill(panel: HTMLElement, ctx: Ctx, status: SyncStatus): void {
 
   const { profile } = status;
   const heading = h('h2', {}, 'Google Drive sync ',
-    infoTip('Google Drive sync', `Keeps this profile’s encrypted vault file in a Kinfolio folder in your Google Drive, so your ${isServerless() ? 'computer' : 'phone'} can open the same profile. Google only ever sees the encrypted file: your passphrases never leave ${here}.`));
+    infoTip('Google Drive sync', `Keeps this profile’s encrypted vault file in a HeirFolder folder in your Google Drive, so your ${isServerless() ? 'computer' : 'phone'} can open the same profile. Google only ever sees the encrypted file: your passphrases never leave ${here}.`));
   const parts: Node[] = [heading];
 
   if (status.connectError) parts.push(h('p', { className: 'notice warning', 'data-testid': 'sync-connect-error' }, status.connectError));
