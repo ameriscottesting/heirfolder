@@ -10,7 +10,7 @@ import { CALLBACK_PATH, type GoogleAuth } from './google-auth.js';
 import { diskFiles, staticPath, type StaticFiles } from './static-files.js';
 
 /**
- * The desktop app's web server: Kinfolio's API (src/core/api.ts) on localhost, plus the web page.
+ * The desktop app's web server: HeirFolder's API (src/core/api.ts) on localhost, plus the web page.
  * This file only deals with HTTP: the session cookie, security headers, reading JSON bodies,
  * refusing requests not addressed to localhost, and serving the page's files.
  */
@@ -140,13 +140,13 @@ export function createApp({ profiles, publicDir, today, rateUpdaterFor, sync }: 
   /**
    * Google's sign-in page sends the browser back here. No session cookie is needed (the page is on
    * 127.0.0.1, the app on localhost): the one-time `state` proves the sign-in was started by the
-   * owner from Kinfolio's Settings.
+   * owner from HeirFolder's Settings.
    */
   async function googleCallback(res: ServerResponse, params: URLSearchParams): Promise<void> {
     const result = sync ? await sync.auth.handleCallback(params) : null;
     if (!result) {
       res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
-      return void res.end('This Google sign-in link has expired or was not started by Kinfolio. Go back to Kinfolio and choose "Connect Google Drive" again.');
+      return void res.end('This Google sign-in link has expired or was not started by HeirFolder. Go back to HeirFolder and choose "Connect Google Drive" again.');
     }
     if (result.ok) await sync!.engine.connected();
     // From Google's file picker: back to the launch screen, to open the vault picked.
@@ -161,7 +161,7 @@ export function createApp({ profiles, publicDir, today, rateUpdaterFor, sync }: 
 
   return createServer((req, res) => {
     securityHeaders(res);
-    if (!isLocalHost(req)) return sendJson(res, 421, { error: 'Kinfolio only answers on localhost' });
+    if (!isLocalHost(req)) return sendJson(res, 421, { error: 'HeirFolder only answers on localhost' });
     const { pathname, searchParams } = new URL(req.url ?? '/', 'http://localhost');
     const handler = pathname.startsWith('/api/') || pathname === '/api'
       ? serveApi(req, res, pathname)

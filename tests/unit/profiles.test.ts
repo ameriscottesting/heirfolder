@@ -393,8 +393,8 @@ describe('opening a vault file made elsewhere', () => {
   });
 
   const damaged: [string, (v: Record<string, any>) => unknown, RegExp][] = [
-    ['not JSON at all', () => 'hello', /not a Kinfolio vault/],
-    ['some other JSON file', () => ({ profiles: [] }), /not a Kinfolio vault/],
+    ['not JSON at all', () => 'hello', /not an HeirFolder vault/],
+    ['some other JSON file', () => ({ profiles: [] }), /not an HeirFolder vault/],
     ['a newer format version', (v) => ({ ...v, version: 3 }), /newer version/],
     ['two slots with the same id', (v) => ({ ...v, keySlots: [v.keySlots[0], { ...v.keySlots[1], id: 'owner' }] }), /damaged/],
     ['a family slot called owner', (v) => ({ ...v, keySlots: [{ ...v.keySlots[0], id: 'me' }, v.keySlots[1]] }), /damaged/],

@@ -34,7 +34,7 @@ export const LOCAL_PORT = 4397;
 export const LOCAL_URL = `http://localhost:${LOCAL_PORT}`;
 
 /**
- * Google Drive sync tests run against their own Kinfolio server and their own fake Google
+ * Google Drive sync tests run against their own HeirFolder server and their own fake Google
  * (tests/support/fake-google-server.ts), because connecting a Google account is a setting for the
  * whole app: it would get in the way of the other tests running at the same time.
  */

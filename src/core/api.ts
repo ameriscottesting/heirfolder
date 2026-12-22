@@ -22,7 +22,7 @@ import { SYNC_CHOICES, type SyncChoice } from '../shared/sync.js';
 import { shareMessage, validateShareEmail } from '../shared/family.js';
 
 /**
- * Kinfolio's API, with no web server attached.
+ * HeirFolder's API, with no web server attached.
  *
  * Every rule lives here: who may do what, validation, and every change to the vault. A request is
  * a plain object (method, path, the caller's session token and a way to read its JSON body), and
@@ -355,7 +355,7 @@ export function createApi({ profiles, today, rateUpdaterFor, sync, shared, newId
       else {
         for (const [code, value] of Object.entries(raw as Record<string, unknown>)) {
           if (!isCurrencyCode(code)) {
-            errors[code] = `"${code}" isn't a currency code Kinfolio recognises`;
+            errors[code] = `"${code}" isn't a currency code HeirFolder recognises`;
             continue;
           }
           try {

@@ -19,10 +19,10 @@ if (command === 'version') {
   const signed = signerSha1(readFileSync(args[0], 'utf8'));
   const expected = keytoolSha1(readFileSync(args[1], 'utf8'));
   if (signed !== expected) {
-    console.error(`The APK is signed with ${signed}, not Kinfolio's key ${expected}. Google sign-in would fail.`);
+    console.error(`The APK is signed with ${signed}, not HeirFolder's key ${expected}. Google sign-in would fail.`);
     process.exit(1);
   }
-  console.log(`The APK is signed with Kinfolio's key (SHA-1 ${expected}).`);
+  console.log(`The APK is signed with HeirFolder's key (SHA-1 ${expected}).`);
 } else {
   console.error('Usage: android-release.ts version <ref> | check-signer <apksigner output> <keytool output>');
   process.exit(2);

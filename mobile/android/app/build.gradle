@@ -24,7 +24,7 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
-    // Kinfolio's own signing key, when one is given (in CI it comes from the repository's secrets).
+    // HeirFolder's own signing key, when one is given (in CI it comes from the repository's secrets).
     // Google sign-in only works for an APK signed with the key registered for the "Android" client
     // in Google Cloud, so every build that should sign in must be signed with it. Without it, Gradle
     // uses its usual throwaway debug key, and everything except Google sign-in still works.
@@ -44,7 +44,7 @@ android {
             if (keystore) signingConfig signingConfigs.kinfolio
         }
         release {
-            // Not shrunk: Capacitor finds plugins (including Kinfolio's Google sign-in) by reflection,
+            // Not shrunk: Capacitor finds plugins (including HeirFolder's Google sign-in) by reflection,
             // and the app is small. The release APK is launched on the emulator in CI to prove it starts.
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'

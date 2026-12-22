@@ -2,7 +2,7 @@ import { $, $$, browser, expect } from '@wdio/globals';
 import { KinfolioApp, LaunchScreen } from '../../pages/app.js';
 
 /**
- * iPhone only. The iPhone's web view ignores download links and window.print(), so Kinfolio hands
+ * iPhone only. The iPhone's web view ignores download links and window.print(), so HeirFolder hands
  * both to iOS (src/client/ios-files.ts and KinfolioFilesPlugin.swift): these tests check the share
  * sheet and the print panel really open, in iOS's own screens (the NATIVE_APP context). Google
  * sign-in for Drive sync opens in Apple's sign-in sheet (KinfolioGooglePlugin.swift).
@@ -27,7 +27,7 @@ async function closeSheet(labels: string[]): Promise<void> {
   await browser.waitUntil(async () => (await $$(withLabel(labels)).length) === 0, { timeout: 15_000, timeoutMsg: 'The sheet did not close' });
 }
 
-describe('Kinfolio on iPhone', () => {
+describe('HeirFolder on iPhone', () => {
   before(async () => {
     await app.freshStart();
     await launch.createProfile(profile);
@@ -39,7 +39,7 @@ describe('Kinfolio on iPhone', () => {
     await app.web();
   });
 
-  it("has Kinfolio's native file plugin, which downloads and printing go through", async () => {
+  it("has HeirFolder's native file plugin, which downloads and printing go through", async () => {
     const native = await browser.execute(() => {
       const cap = (window as unknown as { Capacitor?: { getPlatform(): string; isPluginAvailable(name: string): boolean; PluginHeaders?: { name: string }[] } }).Capacitor;
       return { platform: cap?.getPlatform(), files: cap?.isPluginAvailable('KinfolioFiles'), plugins: cap?.PluginHeaders?.map((p) => p.name) };
@@ -54,7 +54,7 @@ describe('Kinfolio on iPhone', () => {
     await $('a=Download the template (CSV)').click();
     await app.native();
     // The sheet names the file, and offers to save it to Files.
-    await expectNative(withLabel(['Save to Files'], ['kinfolio-assets-template']), 'The share sheet');
+    await expectNative(withLabel(['Save to Files'], ['heirfolder-assets-template']), 'The share sheet');
     await closeSheet(['Close', 'Cancel']);
     await app.web();
     await app.expectHeading(1, 'Import assets & debts');

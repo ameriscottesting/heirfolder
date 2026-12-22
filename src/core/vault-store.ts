@@ -253,7 +253,7 @@ export class VaultStore {
   }
 
   /**
-   * Rename a family passphrase. One set before Kinfolio kept one per person also needs its
+   * Rename a family passphrase. One set before HeirFolder kept one per person also needs its
    * passphrase typed once, to confirm it.
    */
   async updateFamilyPassphrase(id: string, input: { name: unknown; passphrase?: unknown }, now = new Date()): Promise<FamilyPassphraseInfo> {

@@ -34,7 +34,7 @@ export const config: WebdriverIO.Config = {
       'appium:webviewConnectRetries': 20,
       // On iOS 27 the web view's pages reach the remote debugger under an app entry that Appium
       // doesn't match to our bundle ID, so look at every inspectable app on the simulator. Only
-      // Kinfolio runs there, so this can't pick up anything else.
+      // HeirFolder runs there, so this can't pick up anything else.
       'appium:additionalWebviewBundleIds': ['*'],
       // The web page's console (console.error from a failed share, say) for the failure log.
       'appium:showSafariConsoleLog': true,

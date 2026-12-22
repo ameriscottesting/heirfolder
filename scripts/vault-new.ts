@@ -21,7 +21,7 @@ rl.close();
 
 try {
   const profile = await registry.create({ name, ownerPassphrase, familyPassphrase }, buildEmptyVault(name));
-  console.log(`\nProfile "${profile.name}" created in ${dataDir}. Start Kinfolio and pick its tile.`);
+  console.log(`\nProfile "${profile.name}" created in ${dataDir}. Start HeirFolder and pick its tile.`);
   console.log('Write the next-of-kin passphrase down and keep it with your will.');
 } catch (err) {
   if (err instanceof ProfileValidationError) {

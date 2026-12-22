@@ -287,7 +287,7 @@ export function renderAssetForm(ctx: Ctx, id?: string): HTMLElement {
       if (err instanceof ApiError) {
         const { valueMinor: valueError, ...rest } = err.fields;
         showErrors(el, err.message, valueError ? { ...rest, value: valueError } : rest);
-      } else showErrors(el, 'Could not save. Is Kinfolio still running?');
+      } else showErrors(el, 'Could not save. Is HeirFolder still running?');
     }
   }, [linkButton(existing ? `#/assets/${existing.id}` : '#/assets', 'Cancel')]);
 

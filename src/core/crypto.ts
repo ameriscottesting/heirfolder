@@ -226,7 +226,7 @@ export async function writePayload(engine: CryptoEngine, file: VaultFile, dataKe
   return { ...file, payload: await seal(engine, dataKey, utf8(plaintext), 'payload') };
 }
 
-/** The strongest key-derivation settings Kinfolio will run, so a crafted file can't freeze the app. */
+/** The strongest key-derivation settings HeirFolder will run, so a crafted file can't freeze the app. */
 const MAX_KDF = { N: 2 ** 20, r: 16, p: 4 };
 
 const isBase64 = (v: unknown, bytes?: number): v is string => {
@@ -238,7 +238,7 @@ const isSealed = (v: Record<string, unknown>): boolean =>
   isBase64(v.iv, 12) && isBase64(v.tag, 16) && isBase64(v.ciphertext);
 
 /**
- * Checks that some text is a Kinfolio vault file before it's stored, e.g. one copied over from
+ * Checks that some text is an HeirFolder vault file before it's stored, e.g. one copied over from
  * another device. It can't check the contents (they're encrypted): opening it with a passphrase
  * does that. Returns the vault, or a message saying what's wrong.
  */
@@ -247,11 +247,11 @@ export function parseVaultFile(text: string): VaultFile | string {
   try {
     raw = JSON.parse(text);
   } catch {
-    return 'This is not a Kinfolio vault file';
+    return 'This is not an HeirFolder vault file';
   }
   const v = raw as Record<string, unknown> | null;
-  if (typeof v !== 'object' || v === null || v.format !== 'kinfolio-vault') return 'This is not a Kinfolio vault file';
-  if (v.version !== 1 && v.version !== 2) return 'This vault was made by a newer version of Kinfolio';
+  if (typeof v !== 'object' || v === null || v.format !== 'kinfolio-vault') return 'This is not an HeirFolder vault file';
+  if (v.version !== 1 && v.version !== 2) return 'This vault was made by a newer version of HeirFolder';
   const version = v.version as 1 | 2;
   const kdf = v.kdf as Record<string, unknown> | null;
   const whole = (n: unknown, max: number) => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= max;

@@ -5,15 +5,15 @@ import { embeddedFiles } from './static-files.js';
 import { startServer, StartError } from './start.js';
 
 /**
- * The entry point of the single-file Windows app (Kinfolio.exe, built by scripts/build-exe.ts).
+ * The entry point of the single-file Windows app (HeirFolder.exe, built by scripts/build-exe.ts).
  *
  * Double-click it and it:
  *  1. keeps its data in a "data" folder next to the .exe (so the whole install is one folder you can back up),
- *  2. starts Kinfolio on http://localhost:4310, or finds the copy that's already running,
+ *  2. starts HeirFolder on http://localhost:4310, or finds the copy that's already running,
  *  3. opens that page in the default browser. With no profiles yet, the page asks you to create your
  *     profile and vault (the launch screen's first-run form).
  *
- * The console window stays open while Kinfolio runs. Closing it stops Kinfolio.
+ * The console window stays open while HeirFolder runs. Closing it stops HeirFolder.
  */
 
 export const DEFAULT_PORT = 4310;
@@ -49,7 +49,7 @@ function openBrowser(url: string): void {
   }
 }
 
-/** Is Kinfolio already answering on this port? (A second double-click should just open the page.) */
+/** Is HeirFolder already answering on this port? (A second double-click should just open the page.) */
 async function alreadyRunning(url: string): Promise<boolean> {
   try {
     const res = await fetch(`${url}/api/health`, { signal: AbortSignal.timeout(1_500) });
@@ -75,7 +75,7 @@ async function main(): Promise<void> {
   // From source (npm run start:launcher) the page comes from public/; in the .exe it's embedded.
   const publicDir = packaged ? embeddedFiles(getAsset) : resolve('public');
 
-  console.log('Kinfolio');
+  console.log('HeirFolder');
   console.log('========');
   try {
     const { profiles } = await startServer({ port, dataDir, publicDir, env });
@@ -83,18 +83,18 @@ async function main(): Promise<void> {
     console.log(`Running at ${url}`);
     console.log(`Your data is kept in ${dataDir}`);
     console.log(count ? `${count} ${count === 1 ? 'profile' : 'profiles'} found.` : 'No profiles yet: the page will ask you to create yours.');
-    console.log('\nKeep this window open while you use Kinfolio. Close it to stop Kinfolio.');
+    console.log('\nKeep this window open while you use HeirFolder. Close it to stop HeirFolder.');
     if (openPage) openBrowser(url);
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'EADDRINUSE') {
       if (await alreadyRunning(url)) {
-        console.log(`Kinfolio is already running at ${url}. Opening it.`);
+        console.log(`HeirFolder is already running at ${url}. Opening it.`);
         if (openPage) openBrowser(url);
         return;
       }
-      console.error(`Port ${port} is being used by another program. Close it, or set PORT to another number and start Kinfolio again.`);
+      console.error(`Port ${port} is being used by another program. Close it, or set PORT to another number and start HeirFolder again.`);
     } else {
-      console.error(err instanceof StartError ? err.message : `Kinfolio could not start: ${(err as Error).message}`);
+      console.error(err instanceof StartError ? err.message : `HeirFolder could not start: ${(err as Error).message}`);
     }
     await waitForEnter();
     process.exit(1);

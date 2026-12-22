@@ -115,7 +115,7 @@ export class ProfileRegistry {
     if (text === null) return this.adoptLegacyVault();
     const parsed = JSON.parse(text) as RegistryFile;
     if (parsed.version !== 1 || !Array.isArray(parsed.profiles)) {
-      throw new Error(`${REGISTRY_FILE} is not a Kinfolio profile list`);
+      throw new Error(`${REGISTRY_FILE} is not an HeirFolder profile list`);
     }
     // Never trust file names from disk blindly: they must stay inside the data folder.
     return parsed.profiles.filter((p) => ID.test(p.id) && FILE_NAME.test(p.file) && typeof p.name === 'string');
@@ -127,7 +127,7 @@ export class ProfileRegistry {
   }
 
   /**
-   * Before profiles, Kinfolio kept one vault at data/vault.kinfolio.json. If that's all there is,
+   * Before profiles, HeirFolder kept one vault at data/vault.kinfolio.json. If that's all there is,
    * list it as a profile without moving it. If the demo passphrase opens it, it's the demo vault,
    * so it's called "Demo"; otherwise it's someone's own vault and gets a neutral name.
    */
@@ -190,7 +190,7 @@ export class ProfileRegistry {
       if (typeof parsed === 'string') throw new Error(parsed);
       const profiles = await this.load();
       if (profiles.length >= this.maxProfiles) {
-        throw new TooManyProfilesError(`Kinfolio holds up to ${this.maxProfiles} profiles`);
+        throw new TooManyProfilesError(`HeirFolder holds up to ${this.maxProfiles} profiles`);
       }
       const names = new Set(profiles.map((p) => p.name.toLowerCase()));
       const max = MAX_PROFILE_NAME_LENGTH;
@@ -231,7 +231,7 @@ export class ProfileRegistry {
       const errors = validateNewProfile(input as unknown as Record<string, unknown>, profiles.map((p) => p.name));
       if (Object.keys(errors).length) throw new ProfileValidationError(errors);
       if (profiles.length >= this.maxProfiles) {
-        throw new TooManyProfilesError(`Kinfolio holds up to ${this.maxProfiles} profiles`);
+        throw new TooManyProfilesError(`HeirFolder holds up to ${this.maxProfiles} profiles`);
       }
       const name = input.name.trim();
       const taken = new Set(profiles.map((p) => p.id));
@@ -282,7 +282,7 @@ export class ProfileRegistry {
       }
       if (Object.keys(errors).length || typeof parsed === 'string') throw new ProfileValidationError(errors);
       if (profiles.length >= this.maxProfiles) {
-        throw new TooManyProfilesError(`Kinfolio holds up to ${this.maxProfiles} profiles`);
+        throw new TooManyProfilesError(`HeirFolder holds up to ${this.maxProfiles} profiles`);
       }
       const name = (input.name as string).trim();
       const taken = new Set(profiles.map((p) => p.id));

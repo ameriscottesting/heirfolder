@@ -10,7 +10,7 @@ import { buildAsset } from '../data/factories';
 
 /**
  * The API core with no web server and no disk: requests are plain objects and the files live in
- * memory. This is how a phone build will run Kinfolio, so these tests pin down that the core
+ * memory. This is how a phone build will run HeirFolder, so these tests pin down that the core
  * behaves on its own exactly as it does behind the desktop server.
  */
 

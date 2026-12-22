@@ -17,7 +17,7 @@ export interface TempProfile {
 export class TempProfiles {
   private readonly created: TempProfile[] = [];
 
-  /** `baseURL`: which Kinfolio server (the sync tests have their own). */
+  /** `baseURL`: which HeirFolder server (the sync tests have their own). */
   constructor(private readonly baseURL = BASE_URL) {}
 
   async create(input = buildProfile()): Promise<TempProfile> {

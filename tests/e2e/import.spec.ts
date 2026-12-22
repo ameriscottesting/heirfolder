@@ -15,7 +15,7 @@ test.describe('Importing from a spreadsheet', () => {
   test('the template downloads with every column', async ({ importPage }) => {
     await importPage.goto();
     const [download] = await Promise.all([importPage.page.waitForEvent('download'), importPage.templateLink.click()]);
-    expect(download.suggestedFilename()).toBe('kinfolio-assets-template.csv');
+    expect(download.suggestedFilename()).toBe('heirfolder-assets-template.csv');
     const text = await readFile(await download.path(), 'utf8');
     expect(parseCsv(text)[0].cells).toEqual(IMPORT_COLUMNS.assets.map((c) => c.header));
 
@@ -70,7 +70,7 @@ test.describe('Importing from a spreadsheet', () => {
     await expect(assetList.row(overdraft.name!)).toBeVisible();
   });
 
-  test('a file that is not a Kinfolio spreadsheet says what is missing', async ({ importPage }) => {
+  test('a file that is not an HeirFolder spreadsheet says what is missing', async ({ importPage }) => {
     await importPage.goto();
     await importPage.choose('Date,Description,Amount\n2026-11-01,Coffee,3.50\n', 'bank-statement.csv');
     await expect(importPage.summary).toHaveText('This file can’t be imported yet.');
@@ -91,7 +91,7 @@ test.describe('Importing from a spreadsheet', () => {
 
     await importPage.importButton.click();
     await expect(importPage.problem).toHaveText('Nothing was imported. Fix the rows with problems and try again.');
-    await expect(importPage.row(second.name!)).toContainText('already in Kinfolio');
+    await expect(importPage.row(second.name!)).toContainText('already in HeirFolder');
     expect((await ownerApi.vault()).assets.some((a) => a.name === first.name)).toBe(false);
     await expect(page).toHaveURL(/#\/assets\/import$/);
   });
@@ -126,12 +126,12 @@ test.describe('Importing contacts and documents', () => {
     await expect(assetDetail.contacts).toContainText(notary.name);
   });
 
-  test('an asset naming a contact that is not in Kinfolio explains what to do', async ({ importPage, ownerApi }) => {
+  test('an asset naming a contact that is not in HeirFolder explains what to do', async ({ importPage, ownerApi }) => {
     const contact = await ownerApi.createContact(buildContact());
     const row = buildImportRow({ contacts: `${contact.name}; Someone Else` });
     await importPage.goto('assets');
     await importPage.choose(buildImportCsv([row]));
-    await expect(importPage.row(row.name)).toContainText('Contacts: No contact called "Someone Else" in Kinfolio. Import or add contacts first, then this file.');
+    await expect(importPage.row(row.name)).toContainText('Contacts: No contact called "Someone Else" in HeirFolder. Import or add contacts first, then this file.');
   });
 
   test('documents from a spreadsheet, with problems fixed first', async ({ page, importPage, shell, ownerApi }) => {
@@ -169,7 +169,7 @@ test.describe('Importing the rows that are ready, and skipping the rest', () => 
 
     // The download holds only the skipped row, with the template's headings and the problem beside it.
     const [download] = await Promise.all([page.waitForEvent('download'), importPage.downloadSkipped.click()]);
-    expect(download.suggestedFilename()).toBe('kinfolio-assets-skipped-rows.csv');
+    expect(download.suggestedFilename()).toBe('heirfolder-assets-skipped-rows.csv');
     const records = parseCsv(await readFile(await download.path(), 'utf8'));
     expect(records[0].cells).toEqual([...IMPORT_COLUMNS.assets.map((c) => c.header), 'Problems']);
     expect(records).toHaveLength(2);
@@ -178,7 +178,7 @@ test.describe('Importing the rows that are ready, and skipping the rest', () => 
 
     // Fixed and chosen again: the extra "Problems" column is ignored, and nothing clashes with the rows already in.
     const fixed = (await readFile(await download.path(), 'utf8')).replace('15/11/2026', '2026-11-15');
-    await importPage.choose(fixed, 'kinfolio-assets-skipped-rows.csv');
+    await importPage.choose(fixed, 'heirfolder-assets-skipped-rows.csv');
     await expect(importPage.ignoredColumns).toHaveText('Ignored column: Problems.');
     await expect(importPage.summary).toHaveText('1 row is ready to import.');
     await importPage.importButton.click();

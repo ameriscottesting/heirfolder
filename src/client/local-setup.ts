@@ -17,7 +17,7 @@ import { useIosFiles } from './ios-files.js';
 declare const __GOOGLE_BASE__: string;
 
 /**
- * Serverless mode: Kinfolio's API (src/core/api.ts) runs inside the page, with vaults kept in
+ * Serverless mode: HeirFolder's API (src/core/api.ts) runs inside the page, with vaults kept in
  * IndexedDB and encryption from Web Crypto. This is how the Android app will run.
  *
  * The session token lives only in this variable, so closing or reloading the app locks it.

@@ -37,10 +37,10 @@ test.describe('connecting Google', () => {
     expect(params.get('state')).toBeTruthy();
   });
 
-  test('a callback Kinfolio didn\'t start is refused', async ({ owner }) => {
+  test('a callback HeirFolder didn\'t start is refused', async ({ owner }) => {
     const res = await owner.get('http://127.0.0.1:4396/oauth/google/callback?state=forged&code=4/abc', { maxRedirects: 0 });
     expect(res.status()).toBe(400);
-    expect(await res.text()).toContain('was not started by Kinfolio');
+    expect(await res.text()).toContain('was not started by HeirFolder');
     expect((await syncStatus(owner)).connected).toBe(false);
   });
 
@@ -267,7 +267,7 @@ test.describe('when Google fails', () => {
 
 /**
  * Sharing the vault with family in Google Drive: each family passphrase can be shared with that
- * person's Google account. Drive emails them a link; their Kinfolio opens it with their passphrase.
+ * person's Google account. Drive emails them a link; their HeirFolder opens it with their passphrase.
  */
 test.describe('sharing with family', () => {
   const maria = { name: 'Maria', passphrase: 'maria-passphrase-789' };
@@ -291,7 +291,7 @@ test.describe('sharing with family', () => {
     expect(file!.sharedWith).toEqual([expect.objectContaining({ role: 'reader', emailAddress: 'maria@example.com' })]);
     const [invite] = await google.invitations();
     expect(invite).toMatchObject({ fileId: file!.id, to: 'maria@example.com' });
-    expect(invite.message).toContain(`${profile.name} shared their Kinfolio vault with you`);
+    expect(invite.message).toContain(`${profile.name} shared their HeirFolder vault with you`);
     expect(invite.message).toContain('Open a vault shared with me');
     expect(invite.message).not.toContain(maria.passphrase);
 
@@ -372,7 +372,7 @@ test.describe('sharing with family', () => {
 });
 
 test.describe('opening a vault shared with you', () => {
-  /** What the family member's Kinfolio does: pick the file in Google's picker, then open it. */
+  /** What the family member's HeirFolder does: pick the file in Google's picker, then open it. */
   async function pickInGoogle(ctx: import('@playwright/test').APIRequestContext): Promise<string> {
     const start = await ctx.post('/api/shared/pick');
     expect(start.status(), await start.text()).toBe(200);
@@ -435,7 +435,7 @@ test.describe('opening a vault shared with you', () => {
     expect(await pickInGoogle(owner)).toBe(`${SYNC_URL}/#/shared?error=none-picked`);
   });
 
-  test('a file Kinfolio can\'t see, a wrong passphrase and a bad id are refused', async ({ owner, google, profile }) => {
+  test('a file HeirFolder can\'t see, a wrong passphrase and a bad id are refused', async ({ owner, google, profile }) => {
     await connectGoogle(owner);
     await startSync(owner);
     const source = (await google.vaultFile(profile.id))!;

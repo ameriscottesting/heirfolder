@@ -46,7 +46,7 @@ export interface TransportResponse {
 }
 
 /**
- * How requests reach Kinfolio's API. The desktop app calls its localhost server; a build with no
+ * How requests reach HeirFolder's API. The desktop app calls its localhost server; a build with no
  * server (src/client/local.ts) answers them in the page itself.
  */
 export type Transport = (method: string, path: string, body?: unknown) => Promise<TransportResponse>;
@@ -65,7 +65,7 @@ const fetchTransport: Transport = async (method, path, body) => {
 let transport: Transport = fetchTransport;
 let serverless = false;
 
-/** True when Kinfolio runs with no server (the Android app): vaults are kept on this device. */
+/** True when HeirFolder runs with no server (the Android app): vaults are kept on this device. */
 export const isServerless = () => serverless;
 
 /** Answer API calls in the page instead of over HTTP. Call before the app starts. */
@@ -125,7 +125,7 @@ export const api = {
   saveSettings: (settings: Partial<Settings>) => call<Settings>('PUT', '/api/settings', settings),
   familyPassphrases: () => call<FamilyPassphrases>('GET', '/api/family-passphrases'),
   addFamilyPassphrase: (input: { name: string; passphrase: string }) => call<FamilyPassphraseInfo>('POST', '/api/family-passphrases', input),
-  /** Rename one; a passphrase set before Kinfolio kept one per person also needs `passphrase`, to confirm it. */
+  /** Rename one; a passphrase set before HeirFolder kept one per person also needs `passphrase`, to confirm it. */
   updateFamilyPassphrase: (id: string, input: { name: string; passphrase?: string }) =>
     call<FamilyPassphraseInfo>('PATCH', `/api/family-passphrases/${encodeURIComponent(id)}`, input),
   removeFamilyPassphrase: (id: string) => call<void>('DELETE', `/api/family-passphrases/${encodeURIComponent(id)}`),

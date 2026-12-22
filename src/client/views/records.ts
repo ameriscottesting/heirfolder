@@ -14,7 +14,7 @@ const text = (data: FormData, key: string) => String(data.get(key) ?? '').trim()
 
 function handleSaveError(el: HTMLFormElement, err: unknown): void {
   if (err instanceof ApiError) showErrors(el, err.message, err.fields);
-  else showErrors(el, 'Could not save. Is Kinfolio still running?');
+  else showErrors(el, 'Could not save. Is HeirFolder still running?');
 }
 
 export function renderContacts(ctx: Ctx): HTMLElement {
@@ -106,7 +106,7 @@ export function renderDocuments(ctx: Ctx): HTMLElement {
       ? ctx.isOwner
         ? emptyState('documents-empty', 'No documents yet',
           'Record where the originals of important papers are kept: your will, property deeds, insurance policies, birth and marriage certificates. '
-          + 'Kinfolio stores where they are, not the papers themselves.',
+          + 'HeirFolder stores where they are, not the papers themselves.',
           linkButton('#/documents/new', 'Add your first document', true),
           linkButton('#/documents/import', 'Import from spreadsheet'))
         : emptyState('documents-empty', 'No documents yet', `${vault.settings.ownerName} has not recorded where any documents are kept yet.`)

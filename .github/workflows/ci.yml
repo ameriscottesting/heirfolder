@@ -122,9 +122,9 @@ jobs:
           npm install
           npm run build:local
 
-      # Kinfolio's signing key, from the repository's secrets, so Google sign-in works in the APK.
+      # HeirFolder's signing key, from the repository's secrets, so Google sign-in works in the APK.
       # Without the secrets (say, on a fork) the APK uses a throwaway key and only sign-in is affected.
-      - name: Use Kinfolio's signing key
+      - name: Use HeirFolder's signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.KINFOLIO_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KINFOLIO_KEYSTORE_PASSWORD }}
@@ -152,7 +152,7 @@ jobs:
           path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 14
 
-      # The APK people install: signed with Kinfolio's key, not debuggable. Built on every run so a
+      # The APK people install: signed with HeirFolder's key, not debuggable. Built on every run so a
       # release never meets a broken build for the first time, and launched on the emulator below.
       - name: Build the signed release APK
         if: env.KINFOLIO_KEYSTORE_FILE != ''
@@ -163,7 +163,7 @@ jobs:
           set -a && . "$RUNNER_TEMP/version.env" && set +a
           cd mobile/android && ./gradlew --no-daemon assembleRelease
 
-      - name: Check the release APK is signed with Kinfolio's key
+      - name: Check the release APK is signed with HeirFolder's key
         if: env.KINFOLIO_KEYSTORE_FILE != ''
         run: |
           apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
@@ -351,7 +351,7 @@ jobs:
           path: playwright-report
           retention-days: 30
 
-      # The Pages site: Kinfolio's home page and privacy policy (site/), with the report under /report/.
+      # The Pages site: HeirFolder's home page and privacy policy (site/), with the report under /report/.
       - name: Put the site and the report together
         if: github.ref == 'refs/heads/main'
         run: |

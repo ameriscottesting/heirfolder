@@ -99,7 +99,7 @@ test('merge both copies, choosing a version where the same record changed on bot
   await expect(page.getByRole('link', { name: 'Phone asset' })).toBeVisible();
 });
 
-test('refusing on Google\'s page shows why, and Kinfolio stays disconnected', async ({ page, profile, owner, google }) => {
+test('refusing on Google\'s page shows why, and HeirFolder stays disconnected', async ({ page, profile, owner, google }) => {
   void owner;
   await google.set({ deny: true });
   await openSettings(page, profile);

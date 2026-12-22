@@ -9,16 +9,16 @@ import type { PickResult, SharedCopyStatus } from '../shared/shared-copy.js';
 /**
  * The family side of "Share with family".
  *
- * The owner's Kinfolio shares their vault file in Drive with a family member's Google account
- * (sync.ts). Kinfolio only has the `drive.file` permission, so the family member's Kinfolio can't
+ * The owner's HeirFolder shares their vault file in Drive with a family member's Google account
+ * (sync.ts). HeirFolder only has the `drive.file` permission, so the family member's HeirFolder can't
  * see that file until they pick it once in Google's file picker. After that it can read it for good.
  *
  * Opening it adds a profile on this device, and saves a copy of the file in the family member's
  * own Drive, in their own Kinfolio folder. That copy is what survives if the owner's Google account
- * is ever closed. Every time the profile is opened, Kinfolio checks the shared file: if the owner
+ * is ever closed. Every time the profile is opened, HeirFolder checks the shared file: if the owner
  * changed it, both copies are brought up to date. The copy is never written back to the owner.
  *
- * What Kinfolio remembers is kept in shared.json next to the vaults: Drive file ids and times,
+ * What HeirFolder remembers is kept in shared.json next to the vaults: Drive file ids and times,
  * nothing secret.
  */
 
@@ -109,7 +109,7 @@ export class SharedCopies {
    */
   async pick(returnTo: string | undefined): Promise<PickResult> {
     if (this.account.pickUrl) {
-      if (!returnTo) throw new SyncError(400, 'Open Kinfolio’s window to pick a file');
+      if (!returnTo) throw new SyncError(400, 'Open HeirFolder’s window to pick a file');
       return { url: await this.account.pickUrl(returnTo) };
     }
     if (!this.account.pick) throw new SyncError(404, 'Google’s file picker is not available here');
@@ -129,16 +129,16 @@ export class SharedCopies {
       let text: string;
       try {
         source = await this.drive.get(fileId);
-        if (!source) throw new SyncError(404, 'Kinfolio can’t see that file. Pick it again in Google’s file picker.');
+        if (!source) throw new SyncError(404, 'HeirFolder can’t see that file. Pick it again in Google’s file picker.');
         text = await this.drive.download(fileId);
       } catch (err) {
         if (err instanceof SyncError) throw err;
         if (err instanceof DriveError && (err.status === 404 || err.status === 403)) {
-          throw new SyncError(404, 'Kinfolio can’t see that file. Pick it again in Google’s file picker.');
+          throw new SyncError(404, 'HeirFolder can’t see that file. Pick it again in Google’s file picker.');
         }
         throw new SyncError(502, err instanceof DriveError && err.status === 0 ? 'Couldn’t reach Google Drive.' : `Google Drive answered: ${(err as Error).message}`);
       }
-      if (typeof parseVaultFile(text) === 'string') throw new SyncError(422, 'That file isn’t a Kinfolio vault. Pick the vault that was shared with you.');
+      if (typeof parseVaultFile(text) === 'string') throw new SyncError(422, 'That file isn’t an HeirFolder vault. Pick the vault that was shared with you.');
       const profile = await this.profiles.importVault({ name: input.name, passphrase: input.passphrase, vault: text });
       const entry: SharedEntry = {
         sourceFileId: source.id,
@@ -236,7 +236,7 @@ export class SharedCopies {
         entry.error = err instanceof SyncError
           ? err.message
           : err instanceof DriveError && err.temporary
-            ? 'Couldn’t reach Google Drive, so this copy wasn’t refreshed. Kinfolio will try again next time.'
+            ? 'Couldn’t reach Google Drive, so this copy wasn’t refreshed. HeirFolder will try again next time.'
             : `Couldn’t refresh: ${(err as Error).message}`;
       }
       await this.put(profileId, entry);

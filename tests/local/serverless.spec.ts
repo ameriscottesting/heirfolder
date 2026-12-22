@@ -149,7 +149,7 @@ test.describe('Serverless build (Android engine)', () => {
   test('the import template downloads with no server', async ({ profile: _, importPage }) => {
     await importPage.goto();
     const [download] = await Promise.all([importPage.page.waitForEvent('download'), importPage.templateLink.click()]);
-    expect(download.suggestedFilename()).toBe('kinfolio-assets-template.csv');
+    expect(download.suggestedFilename()).toBe('heirfolder-assets-template.csv');
     const csv = await readFile(await download.path(), 'utf8');
     expect(csv.charCodeAt(0)).toBe(0xfeff);
     expect(csv).toContain('Name');
@@ -201,7 +201,7 @@ test.describe('Serverless build (Android engine)', () => {
     await page.getByLabel('Name', { exact: true }).fill('Not a vault');
     await page.getByLabel('Passphrase').fill('any-passphrase-at-all');
     await page.getByRole('button', { name: 'Open vault' }).click();
-    await expect(page.locator('#open-vault-vault-error')).toHaveText('This is not a Kinfolio vault file');
+    await expect(page.locator('#open-vault-vault-error')).toHaveText('This is not an HeirFolder vault file');
   });
 
   test('locks when the app goes to the background', async ({ profile, page, shell, loginPage }) => {

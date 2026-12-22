@@ -9,7 +9,7 @@ import Capacitor
 /// GoogleDrivePlugin.java, so the web app's sync code (src/core/phone-google.ts) is shared.
 ///
 /// It uses OAuth 2.0 for installed apps with PKCE, in Apple's own sign-in sheet
-/// (ASWebAuthenticationSession). Kinfolio asks for one permission, drive.file, and gets an access
+/// (ASWebAuthenticationSession). HeirFolder asks for one permission, drive.file, and gets an access
 /// token for it. The refresh token Google sends back is kept in the iPhone's Keychain, on this device
 /// only, so a new access token can be fetched silently whenever one runs out.
 ///
@@ -46,7 +46,7 @@ public class KinfolioGooglePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticat
     private var session: ASWebAuthenticationSession?
 
     override public func load() {
-        // The Keychain outlives the app: a reinstalled Kinfolio starts with no Google permission,
+        // The Keychain outlives the app: a reinstalled HeirFolder starts with no Google permission,
         // like the rest of its storage.
         let installed = "kinfolio.google.installMarker"
         if !UserDefaults.standard.bool(forKey: installed) {
@@ -99,7 +99,7 @@ public class KinfolioGooglePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticat
         let code = try request.code(from: callback)
         let tokens = try await GoogleTokens.exchange(request: request, code: code)
         guard tokens.scopes.contains(Self.driveFile) else {
-            throw GoogleSignInError(code: "scope-missing", message: "Google Drive was not connected: tick the box that lets Kinfolio see the files it creates.")
+            throw GoogleSignInError(code: "scope-missing", message: "Google Drive was not connected: tick the box that lets HeirFolder see the files it creates.")
         }
         if let refreshToken = tokens.refreshToken { RefreshTokenStore.write(refreshToken) }
         return tokens.accessToken
@@ -120,7 +120,7 @@ public class KinfolioGooglePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticat
         let fileIds = request.pickedFileIds(from: callback)
         let tokens = try await GoogleTokens.exchange(request: request, code: code)
         guard tokens.scopes.contains(Self.driveFile) else {
-            throw GoogleSignInError(code: "scope-missing", message: "Google Drive was not connected: tick the box that lets Kinfolio see the files it creates.")
+            throw GoogleSignInError(code: "scope-missing", message: "Google Drive was not connected: tick the box that lets HeirFolder see the files it creates.")
         }
         if let refreshToken = tokens.refreshToken { RefreshTokenStore.write(refreshToken) }
         return (tokens.accessToken, fileIds)
@@ -140,8 +140,8 @@ public class KinfolioGooglePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticat
                 }
             }
             session.presentationContextProvider = self
-            // No shared Safari cookies: the sign-in is Kinfolio's alone, and iOS doesn't first ask
-            // whether Kinfolio may use google.com to sign in.
+            // No shared Safari cookies: the sign-in is HeirFolder's alone, and iOS doesn't first ask
+            // whether HeirFolder may use google.com to sign in.
             session.prefersEphemeralWebBrowserSession = true
             self.session = session
             if !session.start() {

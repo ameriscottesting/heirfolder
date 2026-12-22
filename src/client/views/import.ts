@@ -132,7 +132,7 @@ export function renderImport(ctx: Ctx, kind: ImportKind): HTMLElement {
   /** After an import that skipped rows: what happened, and the skipped rows to fix. */
   const showSkipped = (result: ImportResult) => {
     result.skipped.sort((a, b) => a.row - b.row);
-    const file = `kinfolio-${kind}-skipped-rows.csv`;
+    const file = `heirfolder-${kind}-skipped-rows.csv`;
     // A byte-order mark, like the template, so Excel keeps accented names intact.
     const url = URL.createObjectURL(new Blob([`\uFEFF${skippedCsv(kind, result.skipped)}`], { type: 'text/csv' }));
     resultArea.replaceChildren(
@@ -175,7 +175,7 @@ export function renderImport(ctx: Ctx, kind: ImportKind): HTMLElement {
         // The vault may have changed since the preview (e.g. something with the same name was added).
         const body = err instanceof ApiError ? (err.body as { preview?: ImportPreview } | undefined) : undefined;
         if (body?.preview) show(body.preview, err instanceof ApiError ? err.message : '');
-        else show(preview, 'Could not import. Is Kinfolio still running?');
+        else show(preview, 'Could not import. Is HeirFolder still running?');
       }
     };
     const importButton = h('button', { type: 'button', className: 'primary' }, `Import ${count(preview.validCount, view.noun)}`);
@@ -226,7 +226,7 @@ export function renderImport(ctx: Ctx, kind: ImportKind): HTMLElement {
       show(await api.previewImport(kind, csv));
     } catch (err) {
       resultArea.replaceChildren(h('p', { className: 'error', role: 'alert' },
-        err instanceof ApiError ? err.message : 'Could not check the file. Is Kinfolio still running?'));
+        err instanceof ApiError ? err.message : 'Could not check the file. Is HeirFolder still running?'));
     }
   });
 

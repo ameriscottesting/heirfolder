@@ -9,11 +9,11 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        // Kinfolio's own native code: Google sign-in for Drive sync.
+        // HeirFolder's own native code: Google sign-in for Drive sync.
         registerPlugin(GoogleDrivePlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
-        // Kinfolio shows account details and balances: no screenshots, no screen recording, and a
+        // HeirFolder shows account details and balances: no screenshots, no screen recording, and a
         // blank preview in the recent-apps list.
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE);
     }

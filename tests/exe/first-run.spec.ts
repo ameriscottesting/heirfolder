@@ -18,7 +18,7 @@ test('a new install opens on "Create your profile", with no demo profile', async
   const newProfile = new NewProfilePage(page);
   await page.goto('/');
   await expect(newProfile.heading).toHaveText('Create your profile');
-  await expect(page.getByTestId('first-run-welcome')).toContainText('Welcome to Kinfolio');
+  await expect(page.getByTestId('first-run-welcome')).toContainText('Welcome to HeirFolder');
   await expect(newProfile.cancelButton).toHaveCount(0);
   await expect(newProfile.name).toBeFocused();
 });

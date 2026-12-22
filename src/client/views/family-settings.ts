@@ -13,7 +13,7 @@ export function familyPanel(ctx: Ctx): HTMLElement {
   const body = h('div', { 'aria-live': 'polite' }, h('p', { className: 'muted' }, 'Loading family passphrases…'));
   const panel = h('div', { className: 'panel', 'data-testid': 'family-settings' },
     h('h2', {}, 'Family passphrases ',
-      infoTip('family passphrases', 'Anyone who signs in with a family passphrase sees a read-only view of this vault. Give each person their own, so you can remove one without changing anyone else’s. Kinfolio cannot recover a forgotten passphrase.')),
+      infoTip('family passphrases', 'Anyone who signs in with a family passphrase sees a read-only view of this vault. Give each person their own, so you can remove one without changing anyone else’s. HeirFolder cannot recover a forgotten passphrase.')),
     h('p', { className: 'muted small' }, 'Give each person who may need this vault their own passphrase. Removing one doesn’t change anyone else’s.'),
     body,
     h('p', { className: 'small' }, h('a', { href: '#/settings/letter', 'data-testid': 'executor-letter-link' }, 'Print a letter for your executor'),
@@ -83,7 +83,7 @@ function familyList(ctx: Ctx, { passphrases, max }: FamilyPassphrases, sync: Syn
       ctx.go('#/settings', `Added a family passphrase for ${added.name}.`);
     } catch (err) {
       if (err instanceof ApiError) showErrors(el, err.message, err.fields);
-      else showErrors(el, 'Could not save. Is Kinfolio still running?');
+      else showErrors(el, 'Could not save. Is HeirFolder still running?');
       submit.disabled = false;
     }
   }, [h('button', { type: 'button', onclick: () => { addSection.hidden = true; start.hidden = false; start.focus(); } }, 'Cancel')]);
@@ -127,7 +127,7 @@ function familyRow(ctx: Ctx, p: FamilyPassphraseInfo, count: number, otherNames:
         label: `${p.name}’s Google account`,
         required: true,
         hint: 'The email they sign in to Google with. Google emails them a link, and they can only read the file.',
-        info: 'Kinfolio shares the encrypted vault file in your Google Drive with this account. They open it in their own Kinfolio with the family passphrase, and Kinfolio keeps a copy in their own Drive.',
+        info: 'HeirFolder shares the encrypted vault file in your Google Drive with this account. They open it in their own HeirFolder with the family passphrase, and HeirFolder keeps a copy in their own Drive.',
       },
     ], { email: p.sharedWith?.email ?? '' }, 'Share', async (data, el) => {
       const email = String(data.get('email') ?? '').trim();
@@ -140,7 +140,7 @@ function familyRow(ctx: Ctx, p: FamilyPassphraseInfo, count: number, otherNames:
         ctx.go('#/settings', `Shared with ${saved.sharedWith?.email ?? email} in Google Drive.`);
       } catch (err) {
         if (err instanceof ApiError) showErrors(el, err.message, err.fields);
-        else showErrors(el, 'Could not share. Is Kinfolio still running?');
+        else showErrors(el, 'Could not share. Is HeirFolder still running?');
         submit.disabled = false;
       }
     }, [h('button', { type: 'button', onclick: () => closeDetail(shareButton) }, 'Cancel')]);
@@ -165,7 +165,7 @@ function familyRow(ctx: Ctx, p: FamilyPassphraseInfo, count: number, otherNames:
         ctx.go('#/settings', p.confirmed ? `Renamed to ${saved.name}.` : `Confirmed the family passphrase for ${saved.name}.`);
       } catch (err) {
         if (err instanceof ApiError) showErrors(el, err.message, err.fields);
-        else showErrors(el, 'Could not save. Is Kinfolio still running?');
+        else showErrors(el, 'Could not save. Is HeirFolder still running?');
       }
     }, [h('button', { type: 'button', onclick: () => closeDetail(renameButton) }, 'Cancel')]);
     if (!p.confirmed) {
@@ -187,7 +187,7 @@ function familyRow(ctx: Ctx, p: FamilyPassphraseInfo, count: number, otherNames:
         await api.removeFamilyPassphrase(p.id);
         ctx.go('#/settings', `Removed the family passphrase for ${p.name}.`);
       } catch (err) {
-        error.textContent = err instanceof ApiError ? err.message : 'Could not remove it. Is Kinfolio still running?';
+        error.textContent = err instanceof ApiError ? err.message : 'Could not remove it. Is HeirFolder still running?';
         confirmButton.disabled = false;
       }
     });
@@ -195,7 +195,7 @@ function familyRow(ctx: Ctx, p: FamilyPassphraseInfo, count: number, otherNames:
     detail.replaceChildren(h('div', { className: 'danger-zone-confirm' },
       h('p', { className: 'notice warning', role: 'note' },
         h('strong', {}, `${p.name}’s passphrase will stop opening this vault. `),
-        'Kinfolio re-locks the vault with a new key, so it won’t open newer copies either. Everyone else’s passphrase keeps working. ',
+        'HeirFolder re-locks the vault with a new key, so it won’t open newer copies either. Everyone else’s passphrase keeps working. ',
         'A copy they already saved still opens with it, because nothing can take back a file someone already has.'),
       error,
       h('div', { className: 'actions' },
@@ -215,7 +215,7 @@ function familyRow(ctx: Ctx, p: FamilyPassphraseInfo, count: number, otherNames:
         await api.stopSharing(p.id);
         ctx.go('#/settings', `Stopped sharing with ${p.sharedWith!.email}.`);
       } catch (err) {
-        error.textContent = err instanceof ApiError ? err.message : 'Could not stop sharing. Is Kinfolio still running?';
+        error.textContent = err instanceof ApiError ? err.message : 'Could not stop sharing. Is HeirFolder still running?';
         stop.disabled = false;
       }
     });

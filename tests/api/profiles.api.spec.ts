@@ -349,7 +349,7 @@ test.describe('Opening a vault file made elsewhere', () => {
 
   const refusals: [string, (vault: string) => Record<string, unknown>, Record<string, RegExp>][] = [
     ['a passphrase that does not open it', (vault) => ({ name: `X ${Date.now()}`, passphrase: 'not-the-passphrase', vault }), { passphrase: /does not open this vault/ }],
-    ['a file that is not a vault', () => ({ name: `X ${Date.now()}`, passphrase: PASSPHRASES.owner, vault: '{"hello":"world"}' }), { vault: /not a Kinfolio vault/ }],
+    ['a file that is not a vault', () => ({ name: `X ${Date.now()}`, passphrase: PASSPHRASES.owner, vault: '{"hello":"world"}' }), { vault: /not an HeirFolder vault/ }],
     ['a name already in use', (vault) => ({ name: DEMO_PROFILE.name, passphrase: PASSPHRASES.owner, vault }), { name: /already a profile/ }],
     ['nothing at all', () => ({}), { name: /Enter a name/, passphrase: /Enter a passphrase/, vault: /Choose a vault file/ }],
   ];
