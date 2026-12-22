@@ -23,7 +23,7 @@ test('the owner prints a letter naming each family member, with no passphrase in
   await expect(letter.getByRole('heading', { name: 'Letter to my executor', level: 1 })).toBeVisible();
   await expect(letter.getByTestId('letter-people').locator('tbody tr td:first-child')).toHaveText(['Family', 'Maria']);
   await expect(letter.getByTestId('letter-where')).toContainText(`as the profile “${freshProfile.name}”`);
-  await expect(letter.getByTestId('letter-how')).toContainText('https://ameriscottesting.github.io/kinfolio/');
+  await expect(letter.getByTestId('letter-how')).toContainText('https://ameriscottesting.github.io/heirfolder/');
   await expect(letter).toContainText('It does not contain any passphrase.');
   await expect(letter.getByRole('button', { name: 'Print this letter' })).toBeVisible();
   await expect(page).toHaveTitle('Letter to my executor · HeirFolder');

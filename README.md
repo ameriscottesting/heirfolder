@@ -1,11 +1,11 @@
 # HeirFolder
 
-[![CI](https://github.com/ameriscottesting/kinfolio/actions/workflows/ci.yml/badge.svg)](https://github.com/ameriscottesting/kinfolio/actions/workflows/ci.yml)
-[![Test report](https://img.shields.io/badge/Playwright-latest%20report-2EAD33?logo=playwright)](https://ameriscottesting.github.io/kinfolio/report/)
+[![CI](https://github.com/ameriscottesting/heirfolder/actions/workflows/ci.yml/badge.svg)](https://github.com/ameriscottesting/heirfolder/actions/workflows/ci.yml)
+[![Test report](https://img.shields.io/badge/Playwright-latest%20report-2EAD33?logo=playwright)](https://ameriscottesting.github.io/heirfolder/report/)
 
 **An encrypted record of everything you own across the US, the UK and Colombia, with a plain-language guide for your family if something happens to you.**
 
-HeirFolder is also a showcase for a **Playwright + TypeScript test suite**: 442 unit tests, 156 API tests and cross-browser and mobile end-to-end tests, including the serverless build the Android app will run, run in GitHub Actions on every push. The latest HTML report is published to GitHub Pages, next to the app's [home page](https://ameriscottesting.github.io/kinfolio/) and [privacy policy](https://ameriscottesting.github.io/kinfolio/privacy/) (source in `site/`).
+HeirFolder is also a showcase for a **Playwright + TypeScript test suite**: 442 unit tests, 156 API tests and cross-browser and mobile end-to-end tests, including the serverless build the Android app will run, run in GitHub Actions on every push. The latest HTML report is published to GitHub Pages, next to the app's [home page](https://ameriscottesting.github.io/heirfolder/) and [privacy policy](https://ameriscottesting.github.io/heirfolder/privacy/) (source in `site/`).
 
 > Every name, number and institution in this repository is fictional demo data.
 
@@ -68,7 +68,7 @@ Running `npm run vault:demo` again resets the demo data and leaves every other p
 
 ## Windows app (one file, no install)
 
-Download **HeirFolder.exe** from the [latest release](https://github.com/ameriscottesting/kinfolio/releases/latest) (or from the "Windows app" workflow's artifacts), put it in a folder of its own, for example `C:\Users\you\HeirFolder\`, and double-click it.
+Download **HeirFolder.exe** from the [latest release](https://github.com/ameriscottesting/heirfolder/releases/latest) (or from the "Windows app" workflow's artifacts), put it in a folder of its own, for example `C:\Users\you\HeirFolder\`, and double-click it.
 
 - A small window opens and your browser shows HeirFolder. **Keep the window open while you use it**; closing it stops HeirFolder.
 - The first time, there are no profiles, so the page asks you to **create your profile**: your name and two passphrases. That creates your encrypted vault.
@@ -89,7 +89,7 @@ Build it yourself with `npm run build:exe` (makes `dist/HeirFolder.exe` on Windo
 - can open a vault file copied over from the PC (**Open a vault file** on the launch screen; this works on the PC too)
 - syncs with Google Drive, like the PC: **Add from Google Drive** on the launch screen brings over a profile your computer synced, and it stays in step from then on. Sign-in is Android's own (Google Identity Services, in a small native plugin), and nothing long-lived is stored by the app.
 
-Download **HeirFolder.apk** from the [latest release](https://github.com/ameriscottesting/kinfolio/releases/latest) and open it on your phone (Android 7 or later; allow installing from your browser or file manager when asked). It's signed with HeirFolder's own key, the one registered for Google sign-in, and each release installs over the last.
+Download **HeirFolder.apk** from the [latest release](https://github.com/ameriscottesting/heirfolder/releases/latest) and open it on your phone (Android 7 or later; allow installing from your browser or file manager when asked). It's signed with HeirFolder's own key, the one registered for Google sign-in, and each release installs over the last.
 
 CI builds two APKs on every pull request and tests both on an Android emulator with Appium: the debug build, which the full suite drives through its WebView, and the signed release build, which must start, be non-debuggable, carry the version from the tag and still block screenshots. A step also checks the release APK's signing certificate matches the key registered with Google, so a wrongly signed build fails before anyone installs it. Pushing a tag such as `v1.0.0` publishes HeirFolder.exe and HeirFolder.apk together as a GitHub Release, with the APK's version taken from the tag.
 
