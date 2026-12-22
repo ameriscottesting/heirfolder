@@ -4,7 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { describe, test } from 'node:test';
 
 /**
- * The public site on GitHub Pages: Kinfolio's home page and privacy policy, which Google checks
+ * The public site on GitHub Pages: HeirFolder's home page and privacy policy, which Google checks
  * before the sign-in app can be published. Google asks that the home page describes the app and
  * links the privacy policy, and that the policy says what Google data the app uses and why.
  */
@@ -49,7 +49,7 @@ describe('public site', () => {
   test('the privacy policy names the one Google permission and why it is used', () => {
     const policy = text(read('privacy/index.html'));
     assert.match(policy, /https:\/\/www\.googleapis\.com\/auth\/drive\.file/);
-    for (const heading of ['What Kinfolio accesses', 'How it uses that data', 'How it stores it', 'Sharing', 'Deleting it']) {
+    for (const heading of ['What HeirFolder accesses', 'How it uses that data', 'How it stores it', 'Sharing', 'Deleting it']) {
       assert.ok(policy.includes(heading), `missing "${heading}"`);
     }
     assert.match(policy, /adheres to the Google API Services User Data Policy\s*, including the Limited Use requirements/);

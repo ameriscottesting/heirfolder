@@ -17,7 +17,7 @@ test.describe('Spreadsheet import API', () => {
       const res = await owner.get(`/api/import/${kind}/template`);
       expect(res.status()).toBe(200);
       expect(res.headers()['content-type']).toBe('text/csv; charset=utf-8');
-      expect(res.headers()['content-disposition']).toBe(`attachment; filename="kinfolio-${kind}-template.csv"`);
+      expect(res.headers()['content-disposition']).toBe(`attachment; filename="heirfolder-${kind}-template.csv"`);
       expect(res.headers()['cache-control']).toBe('no-store');
       const body = (await res.body()).toString('utf8');
       expect(body.startsWith('\uFEFF'), 'starts with a byte-order mark so Excel reads UTF-8').toBe(true);
@@ -89,7 +89,7 @@ test.describe('Spreadsheet import API', () => {
     expect(again.status()).toBe(422);
     const { preview } = await again.json();
     expect(preview.errorCount).toBe(2);
-    expect(preview.rows[0].errors[0].message).toMatch(/already in Kinfolio/);
+    expect(preview.rows[0].errors[0].message).toMatch(/already in HeirFolder/);
   });
 
   test('a name taken after the preview is caught when importing', async ({ owner, seed }) => {
@@ -153,7 +153,7 @@ test.describe('Spreadsheet import API', () => {
     expect((await owner.delete(`/api/contacts/${contactId}`)).status()).toBe(409);
   });
 
-  test('an asset naming a contact that is not in Kinfolio is refused with a hint to import contacts first', async ({ owner }) => {
+  test('an asset naming a contact that is not in HeirFolder is refused with a hint to import contacts first', async ({ owner }) => {
     const csv = buildImportCsv([buildImportRow({ contacts: `Nobody ${uid()}` })]);
     const preview = (await (await owner.post('/api/import/assets/preview', { data: { csv } })).json()) as ImportPreview;
     expect(preview.rows[0].errors).toEqual([{ column: 'Contacts', message: expect.stringMatching(/Import or add contacts first/) }]);
@@ -241,7 +241,7 @@ test.describe('Spreadsheet import API', () => {
   });
 
   test.describe('family guide steps', () => {
-    test('import in order, naming a contact already in Kinfolio @smoke', async ({ owner, seed }) => {
+    test('import in order, naming a contact already in HeirFolder @smoke', async ({ owner, seed }) => {
       const first = buildStepRow({ order: '50', contact: 'Priya Shah' });
       const second = buildStepRow();
       const ids = await seed.importRecords('steps', buildImportCsv([first, second], { kind: 'steps' }));

@@ -21,7 +21,7 @@ function card(...children: (Node | null)[]): Node {
     { className: 'login', id: 'main' },
     h('div', { className: 'login-card' },
       // The wordmark is the logo (the key is its K); the heading's words stay for screen readers and tests.
-      h('h1', { className: 'login-logo' }, h('img', { src: 'brand/kinfolio-logo.svg', alt: '' }), h('span', { className: 'visually-hidden' }, 'Kinfolio')),
+      h('h1', { className: 'login-logo' }, h('img', { src: 'brand/heirfolder-logo.svg', alt: '' }), h('span', { className: 'visually-hidden' }, 'HeirFolder')),
       h('p', { className: 'tagline' }, 'Everything your family needs to know'),
       ...children,
     ),
@@ -46,12 +46,12 @@ function asPassword(form: HTMLFormElement, name: string, autocomplete: string): 
 }
 
 export async function renderLaunch(app: HTMLElement, onSignedIn: SignedIn, notice = ''): Promise<void> {
-  document.title = 'Kinfolio';
+  document.title = 'HeirFolder';
   let profiles: ProfileInfo[];
   try {
     profiles = await api.profiles();
   } catch {
-    mount(app, card(h('p', { role: 'alert' }, 'Could not reach Kinfolio. Is it still running?')));
+    mount(app, card(h('p', { role: 'alert' }, 'Could not reach HeirFolder. Is it still running?')));
     return;
   }
   // Back from Google's file picker (desktop): open the vault picked.
@@ -62,7 +62,7 @@ export async function renderLaunch(app: HTMLElement, onSignedIn: SignedIn, notic
     if (fileId) return renderOpenShared(app, onSignedIn, profiles, fileId);
     return renderShared(app, onSignedIn, profiles, params.get('error') === 'none-picked'
       ? 'No file was picked. Choose the vault file that was shared with you.'
-      : 'Google didn’t give Kinfolio the file. Try again, signed in to the Google account it was shared with.');
+      : 'Google didn’t give HeirFolder the file. Try again, signed in to the Google account it was shared with.');
   }
   if (profiles.length === 0) return renderCreateProfile(app, onSignedIn, profiles, notice);
   renderPicker(app, onSignedIn, profiles, notice);
@@ -74,13 +74,13 @@ function noticeBox(notice: string): Node | null {
 }
 
 function renderPicker(app: HTMLElement, onSignedIn: SignedIn, profiles: ProfileInfo[], notice = ''): void {
-  document.title = 'Choose a profile · Kinfolio';
+  document.title = 'Choose a profile · HeirFolder';
   mount(
     app,
     card(
       noticeBox(notice),
       h('p', { className: 'muted' }, 'An encrypted record of everything you own, and what to do with it.'),
-      h('h2', { id: 'profiles-heading' }, 'Whose Kinfolio are you opening?'),
+      h('h2', { id: 'profiles-heading' }, 'Whose HeirFolder are you opening?'),
       h('ul', { className: 'profile-tiles', 'aria-labelledby': 'profiles-heading' },
         profiles.map((p) =>
           h('li', {},
@@ -111,7 +111,7 @@ function renderPicker(app: HTMLElement, onSignedIn: SignedIn, profiles: ProfileI
 }
 
 function renderUnlock(app: HTMLElement, onSignedIn: SignedIn, profiles: ProfileInfo[], profile: ProfileInfo): void {
-  document.title = `Unlock ${profile.name} · Kinfolio`;
+  document.title = `Unlock ${profile.name} · HeirFolder`;
   const form = buildForm(
     'login',
     [{ name: 'passphrase', label: 'Passphrase', type: 'text', required: true }],
@@ -122,7 +122,7 @@ function renderUnlock(app: HTMLElement, onSignedIn: SignedIn, profiles: ProfileI
       try {
         onSignedIn(await api.signIn(profile.id, String(data.get('passphrase') ?? '')));
       } catch (err) {
-        showErrors(el, err instanceof ApiError ? err.message : 'Could not reach Kinfolio', {
+        showErrors(el, err instanceof ApiError ? err.message : 'Could not reach HeirFolder', {
           passphrase: 'Check the passphrase and try again',
         });
         busy(el, null);
@@ -178,7 +178,7 @@ function guessNumberStyle(): NumberStyle {
 
 function renderCreateProfile(app: HTMLElement, onSignedIn: SignedIn, profiles: ProfileInfo[], notice = ''): void {
   const first = profiles.length === 0;
-  document.title = `${first ? 'Create your profile' : 'Add a profile'} · Kinfolio`;
+  document.title = `${first ? 'Create your profile' : 'Add a profile'} · HeirFolder`;
   const form = buildForm(
     'new-profile',
     [
@@ -195,7 +195,7 @@ function renderCreateProfile(app: HTMLElement, onSignedIn: SignedIn, profiles: P
         label: 'Family passphrase',
         required: true,
         hint: 'For your next of kin: a read-only view. Write it down and keep it with your will.',
-        info: 'Whoever signs in with this passphrase can read everything in this profile but cannot change anything. Kinfolio cannot recover a forgotten passphrase.',
+        info: 'Whoever signs in with this passphrase can read everything in this profile but cannot change anything. HeirFolder cannot recover a forgotten passphrase.',
       },
       {
         name: 'currency',
@@ -224,7 +224,7 @@ function renderCreateProfile(app: HTMLElement, onSignedIn: SignedIn, profiles: P
         onSignedIn(await api.signIn(profile.id, input.ownerPassphrase));
       } catch (err) {
         if (err instanceof ApiError) showErrors(el, err.message, err.fields);
-        else showErrors(el, 'Could not reach Kinfolio');
+        else showErrors(el, 'Could not reach HeirFolder');
         busy(el, null);
       }
     },
@@ -242,8 +242,8 @@ function renderCreateProfile(app: HTMLElement, onSignedIn: SignedIn, profiles: P
       first
         ? h('p', { 'data-testid': 'first-run-welcome' },
           isServerless()
-            ? 'Welcome to Kinfolio. Start by creating your profile: it holds your encrypted vault, kept on this device and nowhere else.'
-            : 'Welcome to Kinfolio. Start by creating your profile: it holds your encrypted vault, kept in the data folder on this computer and nowhere else.')
+            ? 'Welcome to HeirFolder. Start by creating your profile: it holds your encrypted vault, kept on this device and nowhere else.'
+            : 'Welcome to HeirFolder. Start by creating your profile: it holds your encrypted vault, kept in the data folder on this computer and nowhere else.')
         : null,
       h('p', { className: 'muted small' },
         `Each profile has its own encrypted vault ${where()}. If both passphrases are lost, the data cannot be recovered.`),
@@ -267,7 +267,7 @@ function openVaultButton(app: HTMLElement, onSignedIn: SignedIn, profiles: Profi
 /**
  * "My vault is on my computer, synced to Google Drive": on the phone, add a profile straight from
  * Drive. Only shown where Google sign-in happens on the device (the Android app); the button appears
- * once Kinfolio has checked that.
+ * once HeirFolder has checked that.
  */
 function fromDriveButton(app: HTMLElement, onSignedIn: SignedIn, profiles: ProfileInfo[]): Node | null {
   if (!isServerless()) return null;
@@ -286,7 +286,7 @@ function fromDriveButton(app: HTMLElement, onSignedIn: SignedIn, profiles: Profi
 }
 
 async function renderFromDrive(app: HTMLElement, onSignedIn: SignedIn, profiles: ProfileInfo[], connect = false): Promise<void> {
-  document.title = 'Add from Google Drive · Kinfolio';
+  document.title = 'Add from Google Drive · HeirFolder';
   const back = h('button', { type: 'button', className: 'link-button', onclick: () => void renderLaunch(app, onSignedIn) }, 'Cancel');
   const problem = (message: string) => h('p', { className: 'notice warning', role: 'alert', 'data-testid': 'drive-problem' }, message);
   mount(app, card(h('h2', {}, 'Add from Google Drive'), h('p', { role: 'status' }, connect ? 'Waiting for Google…' : 'Looking in Google Drive…')));
@@ -302,7 +302,7 @@ async function renderFromDrive(app: HTMLElement, onSignedIn: SignedIn, profiles:
   if (!found.connected) {
     mount(app, card(
       h('h2', {}, 'Add from Google Drive'),
-      h('p', {}, 'Sign in to the Google account your computer syncs with. Kinfolio can only see the vault files it put in the Kinfolio folder, nothing else in your Drive.'),
+      h('p', {}, 'Sign in to the Google account your computer syncs with. HeirFolder can only see the vault files it put in the Kinfolio folder, nothing else in your Drive.'),
       h('div', { className: 'actions' },
         h('button', { type: 'button', className: 'primary', onclick: () => void renderFromDrive(app, onSignedIn, profiles, true) }, 'Connect Google Drive'),
         back),
@@ -366,7 +366,7 @@ function renderOpenFromDrive(app: HTMLElement, onSignedIn: SignedIn, profiles: P
 }
 
 /**
- * "Someone shared their Kinfolio with me": shown where Google's file picker can open (the desktop
+ * "Someone shared their HeirFolder with me": shown where Google's file picker can open (the desktop
  * app with Google sign-in set up, and the phone apps).
  */
 function sharedButton(app: HTMLElement, onSignedIn: SignedIn, profiles: ProfileInfo[]): Node {
@@ -381,7 +381,7 @@ function sharedButton(app: HTMLElement, onSignedIn: SignedIn, profiles: ProfileI
 }
 
 function renderShared(app: HTMLElement, onSignedIn: SignedIn, profiles: ProfileInfo[], problem = ''): void {
-  document.title = 'Open a vault shared with me · Kinfolio';
+  document.title = 'Open a vault shared with me · HeirFolder';
   const status = h('p', { role: 'status', className: 'muted small' });
   const choose = h('button', { type: 'button', className: 'primary' }, 'Choose the shared vault');
   choose.addEventListener('click', async () => {
@@ -402,7 +402,7 @@ function renderShared(app: HTMLElement, onSignedIn: SignedIn, profiles: ProfileI
   const alertBox = h('p', { className: 'notice warning', role: 'alert', 'data-testid': 'shared-problem', hidden: !problem }, problem);
   mount(app, card(
     h('h2', {}, 'Open a vault shared with me'),
-    h('p', {}, 'If a family member shared their Kinfolio vault with your Google account, Google emailed you a link. Kinfolio opens it here, and keeps a copy in your own Google Drive.'),
+    h('p', {}, 'If a family member shared their HeirFolder vault with your Google account, Google emailed you a link. HeirFolder opens it here, and keeps a copy in your own Google Drive.'),
     h('ol', { className: 'steps-list' },
       h('li', {}, 'Choose the shared vault: Google shows its file picker. Sign in to the Google account it was shared with.'),
       h('li', {}, 'Under "Shared with me", pick the file ending in .kinfolio.json.'),
@@ -416,11 +416,11 @@ function renderShared(app: HTMLElement, onSignedIn: SignedIn, profiles: ProfileI
 }
 
 function renderOpenShared(app: HTMLElement, onSignedIn: SignedIn, profiles: ProfileInfo[], fileId: string): void {
-  document.title = 'Open a vault shared with me · Kinfolio';
+  document.title = 'Open a vault shared with me · HeirFolder';
   const form = buildForm(
     'open-shared',
     [
-      { name: 'name', label: 'Name', required: true, hint: 'Shown on the launch screen, e.g. Dad’s Kinfolio.' },
+      { name: 'name', label: 'Name', required: true, hint: 'Shown on the launch screen, e.g. Dad’s HeirFolder.' },
       { name: 'passphrase', label: 'Family passphrase', required: true, hint: 'The passphrase you were given for this vault.' },
     ],
     {},
@@ -447,7 +447,7 @@ function renderOpenShared(app: HTMLElement, onSignedIn: SignedIn, profiles: Prof
   asPassword(form, 'passphrase', 'current-password');
   mount(app, card(
     h('h2', {}, 'Open the shared vault'),
-    h('p', { className: 'muted small' }, 'It stays encrypted. Kinfolio keeps a copy on this device and in your own Google Drive, and refreshes both each time you open it.'),
+    h('p', { className: 'muted small' }, 'It stays encrypted. HeirFolder keeps a copy on this device and in your own Google Drive, and refreshes both each time you open it.'),
     form,
   ));
   form.querySelector('input')!.focus();
@@ -455,7 +455,7 @@ function renderOpenShared(app: HTMLElement, onSignedIn: SignedIn, profiles: Prof
 
 /** "My vault is on my other computer": add a profile from a vault file copied over by hand. */
 function renderOpenVault(app: HTMLElement, onSignedIn: SignedIn, profiles: ProfileInfo[]): void {
-  document.title = 'Open a vault file · Kinfolio';
+  document.title = 'Open a vault file · HeirFolder';
   const form = buildForm(
     'open-vault',
     [
@@ -465,7 +465,7 @@ function renderOpenVault(app: HTMLElement, onSignedIn: SignedIn, profiles: Profi
         type: 'file',
         accept: '.json,application/json',
         required: true,
-        hint: 'A file ending in .kinfolio.json, from the data folder of Kinfolio on another computer or device.',
+        hint: 'A file ending in .kinfolio.json, from the data folder of HeirFolder on another computer or device.',
       },
       { name: 'name', label: 'Name', required: true, hint: 'Shown on the launch screen. Usually the owner\'s full name.' },
       {
@@ -496,7 +496,7 @@ function renderOpenVault(app: HTMLElement, onSignedIn: SignedIn, profiles: Profi
         onSignedIn(await api.signIn(profile.id, input.passphrase));
       } catch (err) {
         if (err instanceof ApiError) showErrors(el, err.message, err.fields);
-        else showErrors(el, 'Could not reach Kinfolio');
+        else showErrors(el, 'Could not reach HeirFolder');
         busy(el, null);
       }
     },

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Kinfolio keeps nothing in Android's cloud backup or device-to-device transfer. Vaults are
+  HeirFolder keeps nothing in Android's cloud backup or device-to-device transfer. Vaults are
   encrypted anyway, but the only copy that should leave the phone is the one you choose to sync.
 -->
 <data-extraction-rules>

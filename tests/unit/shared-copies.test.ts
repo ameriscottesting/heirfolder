@@ -25,7 +25,7 @@ before(async () => (google = await startFakeGoogle()));
 after(() => google.close());
 beforeEach(() => google.reset());
 
-/** The owner's vault, as their Kinfolio wrote it, with the owner name given. */
+/** The owner's vault, as their HeirFolder wrote it, with the owner name given. */
 async function ownerVault(ownerName = 'Alex Morgan'): Promise<{ text: string; profiles: ProfileRegistry; storage: MemoryStorage }> {
   const storage = new MemoryStorage();
   const profiles = new ProfileRegistry(storage, nodeCrypto, { kdf: FAST });
@@ -35,7 +35,7 @@ async function ownerVault(ownerName = 'Alex Morgan'): Promise<{ text: string; pr
   return { text: (await storage.read('demo.kinfolio.json'))!, profiles, storage };
 }
 
-/** The owner's file "shared with" the family member, as the owner's Kinfolio names it in Drive. */
+/** The owner's file "shared with" the family member, as the owner's HeirFolder names it in Drive. */
 const shareOwnerVault = async (ownerName?: string) => google.addVault('demo.kinfolio.json', (await ownerVault(ownerName)).text, 'Alex');
 
 function familyDevice(options: { pick?: string[] | null; pickUrl?: boolean; refreshTimeoutMs?: number } = {}) {
@@ -86,7 +86,7 @@ describe('picking the shared vault', () => {
     await assert.rejects(family.shared.pick(undefined), (err: SyncError) => err.status === 409 && /No file was picked/.test(err.message));
   });
 
-  test('on a computer it gives the picker’s address, which comes back to Kinfolio', async () => {
+  test('on a computer it gives the picker’s address, which comes back to HeirFolder', async () => {
     const family = familyDevice({ pickUrl: true });
     const result = await family.shared.pick('http://127.0.0.1:4310/');
     assert.match(result.url!, /^https:\/\/accounts\.example\/pick\?return=/);
@@ -139,7 +139,7 @@ describe('opening it', () => {
     assert.equal(ownCopies().length, 0);
   });
 
-  test('a file Kinfolio can’t see asks to pick it again', async () => {
+  test('a file HeirFolder can’t see asks to pick it again', async () => {
     const family = familyDevice();
     await assert.rejects(family.shared.open('no-such-file', { name: 'Alex', passphrase: FAMILY }), (err: SyncError) => err.status === 404 && /Pick it again/.test(err.message));
   });
@@ -175,7 +175,7 @@ describe('refreshing it', () => {
 
   test('takes in the owner’s changes, and updates the copy in their own Drive', async () => {
     const { owner, source, family, id } = await opened();
-    // The owner's Kinfolio saves a change, and it reaches the shared file.
+    // The owner's HeirFolder saves a change, and it reaches the shared file.
     const store = (await owner.profiles.store('demo'))!;
     await store.signIn(DEMO_PASSPHRASES.owner);
     await store.update((v) => void (v.settings.ownerName = 'Alex M.'));

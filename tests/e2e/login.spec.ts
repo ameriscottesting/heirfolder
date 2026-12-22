@@ -12,7 +12,7 @@ test.describe('Unlocking the vault', () => {
     await expect(shell.roleBadge).toHaveText('Owner');
     await expect(page).toHaveURL(/#\/overview$/);
     await expect(shell.heading).toHaveText('Overview');
-    await expect(page).toHaveTitle('Overview · Kinfolio');
+    await expect(page).toHaveTitle('Overview · HeirFolder');
     await expect(shell.profileName).toHaveText('Demo');
   });
 

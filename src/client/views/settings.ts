@@ -30,7 +30,7 @@ export function renderSettings(ctx: Ctx): HTMLElement {
       name: c,
       label: `${c} per 1 USD`,
       hint: vault.rates.usdTo[c] ? currencyName(c) : `${currencyName(c)}: no rate yet, so items in ${c} are left out of totals`,
-      ...(i === 0 ? { info: 'How many units of each currency one US dollar buys. Kinfolio converts every amount through US dollars. Clear a box to drop a currency you no longer use.' } : {}),
+      ...(i === 0 ? { info: 'How many units of each currency one US dollar buys. HeirFolder converts every amount through US dollars. Clear a box to drop a currency you no longer use.' } : {}),
     })),
     {
       name: 'addCurrency', label: 'Add a currency', type: 'select', filterable: true,

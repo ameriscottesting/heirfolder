@@ -1,8 +1,8 @@
 {
-  "name": "kinfolio-mobile",
+  "name": "heirfolder-mobile",
   "version": "0.1.0",
   "private": true,
-  "description": "Kinfolio for Android and iPhone: the serverless build (../dist/local) in native apps, via Capacitor.",
+  "description": "HeirFolder for Android and iPhone: the serverless build (../dist/local) in native apps, via Capacitor.",
   "engines": {
     "node": ">=24"
   },

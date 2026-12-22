@@ -74,7 +74,7 @@ test.describe('Contacts, documents and guide steps', () => {
     expect((await (await owner.get('/api/vault')).json()).rates).toEqual(before);
   });
 
-  test('the number style must be one Kinfolio knows', async ({ owner }) => {
+  test('the number style must be one HeirFolder knows', async ({ owner }) => {
     const before = (await (await owner.get('/api/vault')).json()).settings;
     const res = await owner.put('/api/settings', { data: { numberStyle: 'apostrophe' } });
     expect(res.status()).toBe(422);

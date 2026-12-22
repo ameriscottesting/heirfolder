@@ -13,7 +13,7 @@ const profile = { name: 'Android Test', ownerPassphrase: 'android-owner-passphra
 /** Android's own description of the app, via adb. */
 const shell = async (command: string, args: string[]) => String(await browser.execute('mobile: shell', { command, args }));
 
-describe('Kinfolio on Android', () => {
+describe('HeirFolder on Android', () => {
   before(async () => {
     await app.freshStart();
     await launch.createProfile(profile);

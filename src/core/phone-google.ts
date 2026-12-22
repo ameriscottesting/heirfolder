@@ -3,14 +3,14 @@ import type { Storage } from './storage.js';
 import { SyncError, type DriveAccount } from './sync.js';
 
 /**
- * The Google account on a phone. The phone does the signing in, through Kinfolio's native plugin,
+ * The Google account on a phone. The phone does the signing in, through HeirFolder's native plugin,
  * and hands back short-lived access tokens: on Android Google Identity Services
  * (mobile/android/.../GoogleDrivePlugin.java), which keeps the permission itself; on iPhone OAuth
  * with PKCE in Apple's sign-in sheet (mobile/ios/App/App/KinfolioGooglePlugin.swift), which keeps the
  * refresh token in the Keychain. Either way the web app stores no Google credential, and a new
  * token can be asked for silently whenever one runs out.
  *
- * Kinfolio remembers only that someone connected (google-account.json, with the time), so it
+ * HeirFolder remembers only that someone connected (google-account.json, with the time), so it
  * doesn't ask Android when nobody has.
  */
 
@@ -82,7 +82,7 @@ export class PhoneGoogleAccount implements DriveAccount {
     } catch (err) {
       const { code, message } = err as BridgeError;
       if (code === 'pick-unsupported') {
-        throw new SyncError(409, 'Google’s file picker isn’t available on this phone. Pick the shared vault once in Kinfolio on a computer or another phone with the same Google account, then try again here.');
+        throw new SyncError(409, 'Google’s file picker isn’t available on this phone. Pick the shared vault once in HeirFolder on a computer or another phone with the same Google account, then try again here.');
       }
       throw new SyncError(409, code === 'consent-refused' || code === 'scope-missing' ? message ?? 'Nothing was picked.' : `Google’s file picker failed: ${message ?? 'unknown error'}`);
     }

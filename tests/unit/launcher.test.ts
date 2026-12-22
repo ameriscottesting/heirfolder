@@ -8,8 +8,8 @@ import { diskFiles, embeddedFiles, staticPath } from '../../src/server/static-fi
 
 describe('the .exe launcher', () => {
   test('keeps data in a "data" folder next to the .exe', () => {
-    const execPath = join('C:', 'Users', 'Sam', 'Kinfolio', 'Kinfolio.exe');
-    assert.equal(dataDirFor({}, true, execPath), join('C:', 'Users', 'Sam', 'Kinfolio', 'data'));
+    const execPath = join('C:', 'Users', 'Sam', 'HeirFolder', 'HeirFolder.exe');
+    assert.equal(dataDirFor({}, true, execPath), join('C:', 'Users', 'Sam', 'HeirFolder', 'data'));
   });
 
   test('from source, the data folder is in the current folder', () => {
@@ -17,7 +17,7 @@ describe('the .exe launcher', () => {
   });
 
   test('KINFOLIO_DATA_DIR wins either way', () => {
-    assert.equal(dataDirFor({ KINFOLIO_DATA_DIR: 'elsewhere' }, true, '/x/Kinfolio.exe'), resolve('elsewhere'));
+    assert.equal(dataDirFor({ KINFOLIO_DATA_DIR: 'elsewhere' }, true, '/x/HeirFolder.exe'), resolve('elsewhere'));
   });
 
   test(`uses port ${DEFAULT_PORT} unless PORT says otherwise`, () => {

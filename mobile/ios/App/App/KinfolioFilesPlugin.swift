@@ -58,7 +58,7 @@ public class KinfolioFilesPlugin: CAPPlugin, CAPBridgedPlugin {
             }
             let info = UIPrintInfo(dictionary: nil)
             info.outputType = .general
-            info.jobName = "Kinfolio family guide"
+            info.jobName = "HeirFolder family guide"
             let printer = UIPrintInteractionController.shared
             printer.printInfo = info
             printer.printFormatter = webView.viewPrintFormatter()

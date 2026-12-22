@@ -1,5 +1,5 @@
 /**
- * Builds Kinfolio's serverless web app into dist/local/: the same screens as the desktop app, with
+ * Builds HeirFolder's serverless web app into dist/local/: the same screens as the desktop app, with
  * the API, encryption and storage running in the page (see src/client/local-setup.ts). This folder
  * is what the Android app will ship.
  *
@@ -38,7 +38,7 @@ await build({
 });
 
 copyFileSync(join(root, 'public', 'styles.css'), join(out, 'styles.css'));
-// The Kinfolio logo and tab icon (public/brand).
+// The HeirFolder logo and tab icon (public/brand).
 mkdirSync(join(out, 'brand'), { recursive: true });
 for (const name of readdirSync(join(root, 'public', 'brand'))) copyFileSync(join(root, 'public', 'brand', name), join(out, 'brand', name));
 
@@ -53,9 +53,9 @@ const csp = `default-src 'self'; img-src 'self' data:; style-src 'self'; script-
 const html = readFileSync(join(root, 'public', 'index.html'), 'utf8')
   .replace('<meta charset="utf-8" />', `<meta charset="utf-8" />\n    <meta http-equiv="Content-Security-Policy" content="${csp}" />`)
   .replace('href="/styles.css"', 'href="styles.css"')
-  .replace('href="/brand/kinfolio-favicon.svg"', 'href="brand/kinfolio-favicon.svg"')
+  .replace('href="/brand/heirfolder-favicon.svg"', 'href="brand/heirfolder-favicon.svg"')
   .replace('src="/js/client/main.js"', 'src="js/app.js"');
-if (!html.includes('src="js/app.js"') || !html.includes('href="styles.css"') || !html.includes('href="brand/kinfolio-favicon.svg"')) {
+if (!html.includes('src="js/app.js"') || !html.includes('href="styles.css"') || !html.includes('href="brand/heirfolder-favicon.svg"')) {
   throw new Error('public/index.html changed shape: update scripts/build-local.ts');
 }
 writeFileSync(join(out, 'index.html'), html);

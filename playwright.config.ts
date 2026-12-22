@@ -21,7 +21,7 @@ import { BASE_URL, LOCAL_URL, FAKE_RATES_ORIGIN, FAKE_RATES_PORT, FAKE_RATES_URL
  *                 depends on baseline has finished.
  * - local:        the serverless build (what the Android app runs) on a phone-sized Chromium,
  *                 served as plain files with no API. Every test starts with empty storage.
- * - sync-api, sync: Google Drive sync, against a fake Google, on a Kinfolio server of their own.
+ * - sync-api, sync: Google Drive sync, against a fake Google, on an HeirFolder server of their own.
  *                 Connecting Google is a setting for the whole server, so these run one at a time.
  */
 
@@ -128,7 +128,7 @@ export default defineConfig({
       env: { FAKE_GOOGLE_PORT: String(FAKE_GOOGLE_PORT) },
     },
     {
-      // The sync tests' own Kinfolio, signing in to the fake Google.
+      // The sync tests' own HeirFolder, signing in to the fake Google.
       command: `npx tsx scripts/vault-demo.ts --data-dir ${SYNC_DATA_DIR} --fresh && npx tsx src/server/index.ts`,
       url: `${SYNC_URL}/api/health`,
       reuseExistingServer: !!process.env.PW_REUSE_SERVER,

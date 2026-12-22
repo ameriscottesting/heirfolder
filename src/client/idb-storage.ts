@@ -1,7 +1,7 @@
 import type { Storage } from '../core/storage.js';
 
 /**
- * Keeps Kinfolio's files in the browser's IndexedDB, for running with no server. On Android this
+ * Keeps HeirFolder's files in the browser's IndexedDB, for running with no server. On Android this
  * lives in the app's private storage. Only the profile list (names) and encrypted vault files are
  * ever stored here, never decrypted data.
  */

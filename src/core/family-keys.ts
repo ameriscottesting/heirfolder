@@ -27,7 +27,7 @@ import { UNNAMED_FAMILY_NAME, type FamilyPassphraseInfo } from '../shared/family
  * the owner having to know or type their passphrases. The removed person's passphrase opens no
  * newer copy of the vault, and the data key they once unlocked doesn't open it either.
  *
- * A family passphrase set before version 2 has a slot but no keyring entry (Kinfolio never had its
+ * A family passphrase set before version 2 has a slot but no keyring entry (HeirFolder never had its
  * key). The owner types it once to "confirm" it, and from then on it's like the others.
  */
 
@@ -139,7 +139,7 @@ export async function setFamilyShare(
 }
 
 /**
- * Confirm a family passphrase set before version 2: the owner types it, Kinfolio checks that it
+ * Confirm a family passphrase set before version 2: the owner types it, HeirFolder checks that it
  * opens that slot, and keeps its slot key in the keyring, under the name given.
  */
 export async function confirmFamily(

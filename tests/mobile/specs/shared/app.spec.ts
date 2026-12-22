@@ -20,7 +20,7 @@ const profile = {
   familyPassphrase: 'phone-family-passphrase',
 };
 
-describe('Kinfolio on the phone', () => {
+describe('HeirFolder on the phone', () => {
   before(async () => {
     await app.freshStart();
   });

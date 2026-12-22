@@ -3,7 +3,7 @@ name: Windows app
 # Release tags look like v1.2.3: a mistyped one (v.1.2.3, v1.2) fails the Android build rather than
 # publishing an APK with no version.
 #
-# Builds Kinfolio.exe (one file, via Node's single executable applications), tests the real .exe
+# Builds HeirFolder.exe (one file, via Node's single executable applications), tests the real .exe
 # in a browser, and keeps it as a downloadable artifact. Pushing a tag like v0.2.0 also builds the
 # signed Android APK and publishes both as a GitHub Release.
 
@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build and test Kinfolio.exe
+    name: Build and test HeirFolder.exe
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -35,21 +35,21 @@ jobs:
 
       - run: npm install
 
-      - name: Build Kinfolio.exe
+      - name: Build HeirFolder.exe
         run: npm run build:exe
 
       - name: Install Chromium
         run: npx playwright install chromium
 
-      # Starts dist/Kinfolio.exe with an empty data folder and walks through the first run.
+      # Starts dist/HeirFolder.exe with an empty data folder and walks through the first run.
       - name: Test the .exe
         run: npm run test:exe
 
-      - name: Upload Kinfolio.exe
+      - name: Upload HeirFolder.exe
         uses: actions/upload-artifact@v4
         with:
-          name: Kinfolio-windows-x64
-          path: dist/Kinfolio.exe
+          name: HeirFolder-windows-x64
+          path: dist/HeirFolder.exe
           retention-days: 30
 
       - name: Upload test report
@@ -95,13 +95,13 @@ jobs:
           npm install
           npm run build:local
 
-      - name: Use Kinfolio's signing key
+      - name: Use HeirFolder's signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.KINFOLIO_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KINFOLIO_KEYSTORE_PASSWORD }}
         run: |
           if [ -z "$KEYSTORE_BASE64" ]; then
-            echo "::error::A release needs Kinfolio's signing key: add the KINFOLIO_KEYSTORE_BASE64 and KINFOLIO_KEYSTORE_PASSWORD secrets."
+            echo "::error::A release needs HeirFolder's signing key: add the KINFOLIO_KEYSTORE_BASE64 and KINFOLIO_KEYSTORE_PASSWORD secrets."
             exit 1
           fi
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/kinfolio.jks"
@@ -119,17 +119,17 @@ jobs:
           npx cap sync android
           cd android && ./gradlew --no-daemon assembleRelease
 
-      - name: Check it's signed with Kinfolio's key
+      - name: Check it's signed with HeirFolder's key
         run: |
           apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
           "$apksigner" verify --print-certs mobile/android/app/build/outputs/apk/release/app-release.apk > "$RUNNER_TEMP/apksigner.txt"
           npx tsx scripts/android-release.ts check-signer "$RUNNER_TEMP/apksigner.txt" "$RUNNER_TEMP/keytool.txt"
-          cp mobile/android/app/build/outputs/apk/release/app-release.apk Kinfolio.apk
+          cp mobile/android/app/build/outputs/apk/release/app-release.apk HeirFolder.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Kinfolio-android
-          path: Kinfolio.apk
+          name: HeirFolder-android
+          path: HeirFolder.apk
           retention-days: 30
 
   release:
@@ -142,13 +142,13 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: Kinfolio-windows-x64
+          name: HeirFolder-windows-x64
 
       - uses: actions/download-artifact@v4
         with:
-          name: Kinfolio-android
+          name: HeirFolder-android
 
-      - name: Create the GitHub Release with Kinfolio.exe and Kinfolio.apk attached
+      - name: Create the GitHub Release with HeirFolder.exe and HeirFolder.apk attached
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
@@ -156,7 +156,7 @@ jobs:
         # then the two files are added to it instead.
         run: |
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            gh release upload "$TAG" Kinfolio.exe Kinfolio.apk --repo "$GITHUB_REPOSITORY" --clobber
+            gh release upload "$TAG" HeirFolder.exe HeirFolder.apk --repo "$GITHUB_REPOSITORY" --clobber
           else
-            gh release create "$TAG" Kinfolio.exe Kinfolio.apk --repo "$GITHUB_REPOSITORY" --title "Kinfolio $TAG" --generate-notes
+            gh release create "$TAG" HeirFolder.exe HeirFolder.apk --repo "$GITHUB_REPOSITORY" --title "HeirFolder $TAG" --generate-notes
           fi

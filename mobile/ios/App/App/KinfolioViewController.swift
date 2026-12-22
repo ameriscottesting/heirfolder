@@ -1,12 +1,12 @@
 import UIKit
 import Capacitor
 
-/// Kinfolio's own bridge view controller: registers Kinfolio's native plugins (files, Google sign-in)
+/// HeirFolder's own bridge view controller: registers HeirFolder's native plugins (files, Google sign-in)
 /// and hides the app's
 /// content whenever it isn't the active app.
 ///
 /// iOS can't block screenshots the way Android's FLAG_SECURE does, but it takes a snapshot of the
-/// screen for the app switcher as the app leaves. Kinfolio shows balances and account details, so a
+/// screen for the app switcher as the app leaves. HeirFolder shows balances and account details, so a
 /// plain cover goes over the web view before that snapshot and comes off when the app is active
 /// again. (The web app also locks itself when it goes to the background: local-setup.ts.)
 class KinfolioViewController: CAPBridgeViewController {
@@ -15,7 +15,7 @@ class KinfolioViewController: CAPBridgeViewController {
         cover.backgroundColor = .systemBackground
         cover.accessibilityIdentifier = "kinfolio-privacy-cover"
         let label = UILabel()
-        label.text = "Kinfolio"
+        label.text = "HeirFolder"
         label.font = .preferredFont(forTextStyle: .title1)
         label.textColor = .secondaryLabel
         label.translatesAutoresizingMaskIntoConstraints = false

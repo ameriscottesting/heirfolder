@@ -60,8 +60,8 @@ export async function syncStatus(ctx: APIRequestContext): Promise<SyncStatus> {
 }
 
 /**
- * Connect Google the way the browser does: Kinfolio's link, Google's page (the fake approves at
- * once), then back to Kinfolio's callback. Returns where the callback sends the browser.
+ * Connect Google the way the browser does: HeirFolder's link, Google's page (the fake approves at
+ * once), then back to HeirFolder's callback. Returns where the callback sends the browser.
  */
 export async function connectGoogle(ctx: APIRequestContext): Promise<string> {
   const start = await ctx.post('/api/sync/connect');

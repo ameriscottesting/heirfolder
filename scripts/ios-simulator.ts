@@ -61,7 +61,7 @@ async function smoke(appPath: string, screenshot: string): Promise<void> {
 
     const problems = findConsoleProblems(output);
     if (problems.length) throw new Error(`The app logged errors:\n${problems.join('\n')}`);
-    console.log('The app launched, loaded Kinfolio and is still running.');
+    console.log('The app launched, loaded HeirFolder and is still running.');
   } finally {
     console.log('--- App console ---\n' + output.trim() + '\n-------------------');
     app.kill();

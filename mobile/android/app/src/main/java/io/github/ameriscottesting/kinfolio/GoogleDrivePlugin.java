@@ -24,7 +24,7 @@ import java.util.Collections;
  * Identity Services' AuthorizationClient). The web app asks for an access token for one
  * permission, drive.file, and does everything else itself with the same sync code as the PC.
  *
- * There is no client ID or secret in the app: Google recognises Kinfolio by its package name and
+ * There is no client ID or secret in the app: Google recognises HeirFolder by its package name and
  * the fingerprint of the key the APK is signed with, registered as an "Android" client in the
  * owner's Google Cloud project. No refresh token is kept here either: Android keeps the grant,
  * and a fresh access token can be asked for silently at any time.
@@ -79,7 +79,7 @@ public class GoogleDrivePlugin extends Plugin {
             return;
         }
         if (!result.getGrantedScopes().contains(DRIVE_FILE)) {
-            call.reject("Google Drive was not connected: tick the box that lets Kinfolio see the files it creates.", "scope-missing");
+            call.reject("Google Drive was not connected: tick the box that lets HeirFolder see the files it creates.", "scope-missing");
             return;
         }
         JSObject out = new JSObject();

@@ -47,7 +47,7 @@ describe('iPhone simulator choice', () => {
     const output = [
       '⚡️  Loading app at capacitor://localhost...',
       '⚡️  WebView loaded',
-      '⚡️  [log] - Kinfolio ready',
+      '⚡️  [log] - HeirFolder ready',
       '⚡️  [error] - TypeError: x is undefined',
       '⚡️  ❌  Cannot register plugin',
     ].join('\n');
@@ -59,7 +59,7 @@ describe('iPhone simulator choice', () => {
 /** Downloads and printing on iPhone go to the native share sheet and print panel. */
 describe('iPhone downloads', () => {
   test('keeps only a file name, never a path', () => {
-    assert.equal(downloadName('kinfolio-assets-template.csv'), 'kinfolio-assets-template.csv');
+    assert.equal(downloadName('heirfolder-assets-template.csv'), 'heirfolder-assets-template.csv');
     assert.equal(downloadName('../../etc/passwd'), 'passwd');
     assert.equal(downloadName('a\\b\\skipped.csv'), 'skipped.csv');
     assert.equal(downloadName(''), 'kinfolio.csv');
@@ -87,7 +87,7 @@ describe('iPhone app icon and launch screen', () => {
     assert.deepEqual(png(`${assets}/AppIcon.appiconset/AppIcon-512@2x.png`), { width: 1024, height: 1024, colorType: 2 });
   });
 
-  test('the launch screen is the 2732 px Kinfolio splash on Kin green', () => {
+  test('the launch screen is the 2732 px HeirFolder splash on Kin green', () => {
     for (const name of ['splash-2732x2732.png', 'splash-2732x2732-1.png', 'splash-2732x2732-2.png']) {
       assert.deepEqual(png(`${assets}/Splash.imageset/${name}`), { width: 2732, height: 2732, colorType: 2 });
     }

@@ -43,7 +43,7 @@ function fill(panel: HTMLElement, ctx: Ctx, status: SyncStatus): void {
         const flash = await run();
         if (flash) ctx.go('#/settings', flash);
       } catch (err) {
-        showProblem(err instanceof ApiError ? err.message : "Couldn't reach Kinfolio.");
+        showProblem(err instanceof ApiError ? err.message : "Couldn't reach HeirFolder.");
         for (const b of panel.querySelectorAll('button')) b.disabled = false;
         button.textContent = label;
       }
@@ -102,7 +102,7 @@ function fill(panel: HTMLElement, ctx: Ctx, status: SyncStatus): void {
         showMerge(mergeArea, ctx, here, await api.mergePreview());
         mergeButton.hidden = true;
       } catch (err) {
-        showProblem(err instanceof ApiError ? err.message : "Couldn't reach Kinfolio.");
+        showProblem(err instanceof ApiError ? err.message : "Couldn't reach HeirFolder.");
         mergeButton.disabled = false;
       }
     });
@@ -213,7 +213,7 @@ function showMerge(area: HTMLElement, ctx: Ctx, here: string, preview: MergePrev
       const links = result.linksRemoved ? ` ${result.linksRemoved} link${result.linksRemoved === 1 ? '' : 's'} to deleted records ${result.linksRemoved === 1 ? 'was' : 'were'} removed.` : '';
       ctx.go('#/settings', `Merged both copies and saved the result to Google Drive.${links}`);
     } catch (err) {
-      problem.textContent = err instanceof ApiError ? err.message : "Couldn't reach Kinfolio.";
+      problem.textContent = err instanceof ApiError ? err.message : "Couldn't reach HeirFolder.";
       problem.hidden = false;
       save.disabled = false;
       save.textContent = 'Merge and sync';

@@ -16,7 +16,7 @@ export function profilePanel(ctx: Ctx): HTMLElement {
       label: 'Profile name',
       required: true,
       hint: 'The name on this profile’s tile on the launch screen.',
-      info: 'Anyone who opens Kinfolio on this computer can see this name, before signing in. Your own name inside the vault is "Your name" under Preferences.',
+      info: 'Anyone who opens HeirFolder on this computer can see this name, before signing in. Your own name inside the vault is "Your name" under Preferences.',
     },
   ], { name: profile.name }, 'Rename profile', async (data, el) => {
     const name = String(data.get('name') ?? '').trim();
@@ -29,7 +29,7 @@ export function profilePanel(ctx: Ctx): HTMLElement {
       ctx.go('#/settings', `Profile renamed to ${renamed.name}.`);
     } catch (err) {
       if (err instanceof ApiError) showErrors(el, err.message, err.fields);
-      else showErrors(el, 'Could not save. Is Kinfolio still running?');
+      else showErrors(el, 'Could not save. Is HeirFolder still running?');
     }
   });
   return h('div', { className: 'panel', 'data-testid': 'profile-settings' },
@@ -70,7 +70,7 @@ function deleteProfileSection(ctx: Ctx): HTMLElement {
       ctx.signedOut(`Deleted the profile ${profile.name} and its vault.`);
     } catch (err) {
       if (err instanceof ApiError) showErrors(el, err.message, err.fields);
-      else showErrors(el, 'Could not delete. Is Kinfolio still running?');
+      else showErrors(el, 'Could not delete. Is HeirFolder still running?');
       submit.disabled = false;
     }
   }, [h('button', { type: 'button', onclick: () => { confirm.hidden = true; start.hidden = false; start.focus(); } }, 'Cancel')]);

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512"><rect width="512" height="512" rx="112" fill="#1E4636"/><g transform="translate(11.56756756756755 38.216216216216196) scale(0.918918918918919)"><g fill="#E3A93F">
+      <rect x="112" y="112" width="54" height="310" rx="9"/>
+      <rect x="160" y="244" width="160" height="46" rx="6"/>
+      <path fill-rule="evenodd" d="M282 112a58 58 0 1 0 116 0a58 58 0 1 0 -116 0ZM340 135.85 C308.95 115.15 318.15 89.85 340 105.26 C361.85 89.85 371.05 115.15 340 135.85Z"/>
+      <rect x="314" y="160" width="52" height="262" rx="9"/>
+      <rect x="360" y="336" width="54" height="28" rx="5"/><rect x="360" y="382" width="40" height="28" rx="5"/>
+    </g></g></svg>

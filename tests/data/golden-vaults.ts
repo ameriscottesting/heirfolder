@@ -79,7 +79,7 @@ export const GOLDEN_WEB_VAULT: VaultFile = {
   },
 };
 
-/** Made by Node's crypto with the real key-derivation setting every Kinfolio vault uses. */
+/** Made by Node's crypto with the real key-derivation setting every HeirFolder vault uses. */
 export const GOLDEN_NODE_VAULT_DEFAULT_KDF: VaultFile = {
   format: 'kinfolio-vault',
   version: 1,

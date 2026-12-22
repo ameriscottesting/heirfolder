@@ -7,11 +7,11 @@ export interface FamilyPassphraseInfo {
   id: string;
   /** Who it's for, e.g. "Maria". */
   name: string;
-  /** When it was added (ISO time). Null for a passphrase set before Kinfolio kept one per person. */
+  /** When it was added (ISO time). Null for a passphrase set before HeirFolder kept one per person. */
   addedAt: string | null;
   /**
-   * False for a passphrase set before Kinfolio kept one per person, until the owner types it once.
-   * Kinfolio needs that before it can remove anyone else and keep this passphrase working.
+   * False for a passphrase set before HeirFolder kept one per person, until the owner types it once.
+   * HeirFolder needs that before it can remove anyone else and keep this passphrase working.
    */
   confirmed: boolean;
   /** The Google account the vault is shared with in Drive, for this person, if any. */
@@ -26,7 +26,7 @@ export interface FamilyPassphrases {
 
 export const MAX_FAMILY_NAME_LENGTH = 40;
 
-/** The name shown for a family passphrase set before Kinfolio kept one per person. */
+/** The name shown for a family passphrase set before HeirFolder kept one per person. */
 export const UNNAMED_FAMILY_NAME = 'Family passphrase';
 
 /** Checks who a family passphrase is for. `otherNames`: the other family passphrases' names. */
@@ -48,13 +48,13 @@ export function validateShareEmail(value: unknown): string | null {
   return null;
 }
 
-/** Where family members get Kinfolio. */
+/** Where family members get HeirFolder. */
 export const KINFOLIO_HOME = 'https://ameriscottesting.github.io/kinfolio/';
 
 /** The note in Google's "shared with you" email. */
 export function shareMessage(ownerName: string): string {
   const who = ownerName.trim() || 'Someone';
-  return `${who} shared their Kinfolio vault with you, so you have it if your family ever needs it. ` +
-    `To open it, install Kinfolio from ${KINFOLIO_HOME} and choose "Open a vault shared with me". ` +
-    `You'll need the family passphrase ${who} gave you. Kinfolio keeps a copy in your own Google Drive.`;
+  return `${who} shared their HeirFolder vault with you, so you have it if your family ever needs it. ` +
+    `To open it, install HeirFolder from ${KINFOLIO_HOME} and choose "Open a vault shared with me". ` +
+    `You'll need the family passphrase ${who} gave you. HeirFolder keeps a copy in your own Google Drive.`;
 }

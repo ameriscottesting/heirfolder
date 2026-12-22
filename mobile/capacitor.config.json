@@ -1,6 +1,6 @@
 {
   "appId": "io.github.ameriscottesting.kinfolio",
-  "appName": "Kinfolio",
+  "appName": "HeirFolder",
   "webDir": "../dist/local",
   "android": {
     "allowMixedContent": false,

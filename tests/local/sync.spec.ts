@@ -30,7 +30,7 @@ interface Fixtures {
 function installBridge(fakeGoogle: string): void {
   (window as unknown as { __kinfolioGoogleBridge: unknown }).__kinfolioGoogleBridge = {
     authorize: async (options: { interactive: boolean; clearToken?: string }) => {
-      // Google's consent screen is another Android screen: Kinfolio goes to the background.
+      // Google's consent screen is another Android screen: HeirFolder goes to the background.
       if (options.interactive) document.dispatchEvent(new Event('pause'));
       const res = await fetch(`${fakeGoogle}/__google/authorize`, { method: 'POST', body: JSON.stringify(options) });
       const body = await res.json();

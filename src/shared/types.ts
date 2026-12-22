@@ -1,5 +1,5 @@
 /**
- * Kinfolio data model.
+ * HeirFolder data model.
  *
  * Everything a next of kin needs to find, value and claim what you own,
  * across countries and currencies. See docs/DATA-MODEL.md for the reasoning
@@ -7,7 +7,7 @@
  */
 
 /**
- * An ISO 4217 currency code, e.g. "USD", "EUR", "JPY". Kinfolio accepts every current currency;
+ * An ISO 4217 currency code, e.g. "USD", "EUR", "JPY". HeirFolder accepts every current currency;
  * see world.ts for the list, names and decimal places.
  */
 export type Currency = string;
@@ -230,7 +230,7 @@ export interface NetWorthSummary {
 }
 
 /**
- * What happened the last time Kinfolio tried to fetch exchange rates automatically
+ * What happened the last time HeirFolder tried to fetch exchange rates automatically
  * (on owner sign-in, or from "Update rates now" in Settings).
  * - never:   no attempt yet since the app started.
  * - updated: newer rates were fetched and saved.

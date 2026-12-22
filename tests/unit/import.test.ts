@@ -158,8 +158,8 @@ describe('previewImport: reading a row', () => {
     { name: 'blank name', change: { name: '  ' }, column: 'Name', message: /^Name is required$/ },
     { name: 'name too long', change: { name: 'x'.repeat(121) }, column: 'Name', message: /120 characters/ },
     { name: 'blank type', change: { category: '' }, column: 'Type', message: /^Type is required$/ },
-    { name: 'unknown type', change: { category: 'Yacht' }, column: 'Type', message: /"Yacht" isn't a type Kinfolio knows/ },
-    { name: 'unknown country', change: { country: 'Narnia' }, column: 'Country', message: /"Narnia" isn't a country Kinfolio recognises/ },
+    { name: 'unknown type', change: { category: 'Yacht' }, column: 'Type', message: /"Yacht" isn't a type HeirFolder knows/ },
+    { name: 'unknown country', change: { country: 'Narnia' }, column: 'Country', message: /"Narnia" isn't a country HeirFolder recognises/ },
     { name: 'unknown currency', change: { currency: 'XYZ' }, column: 'Currency', message: /"XYZ" isn't a currency code/ },
     { name: 'currency written as a name', change: { currency: 'Euro' }, column: 'Currency', message: /3-letter code/ },
     { name: 'decimals in a currency without them', change: { country: 'JP', value: '1,500.50' }, column: 'Value', message: /whole amount.*Japanese Yen has no decimals/ },
@@ -233,7 +233,7 @@ describe('previewImport: reading a row', () => {
 describe('previewImport: names and links', () => {
   test('a name already in the vault is refused, whatever its case', () => {
     const row = onlyRow(buildImportRow({ name: '  manchester FLAT ' }));
-    assert.match(row.errors[0].message, /already in Kinfolio/);
+    assert.match(row.errors[0].message, /already in HeirFolder/);
   });
 
   test('a name used twice in the file is refused on the second row', () => {
@@ -378,10 +378,10 @@ describe('assets: linking contacts and documents by name', () => {
   });
 
   const badLinks: { name: string; change: ImportRowValues; column: string; message: RegExp }[] = [
-    { name: 'a contact that is not in Kinfolio', change: { contacts: 'Priya Shah; Nobody' }, column: 'Contacts', message: /^No contact called "Nobody" in Kinfolio\. Import or add contacts first/ },
+    { name: 'a contact that is not in HeirFolder', change: { contacts: 'Priya Shah; Nobody' }, column: 'Contacts', message: /^No contact called "Nobody" in HeirFolder\. Import or add contacts first/ },
     { name: 'two missing contacts', change: { contacts: 'Nobody; No one' }, column: 'Contacts', message: /No contacts called "Nobody", "No one"/ },
     { name: 'a contact name two contacts share', change: { contacts: 'Sam Lee' }, column: 'Contacts', message: /More than one contact is called "Sam Lee"/ },
-    { name: 'a document that is not in Kinfolio', change: { documents: 'Lost deed' }, column: 'Documents', message: /No document called "Lost deed".*Import or add documents first/ },
+    { name: 'a document that is not in HeirFolder', change: { documents: 'Lost deed' }, column: 'Documents', message: /No document called "Lost deed".*Import or add documents first/ },
   ];
   for (const { name, change, column, message } of badLinks) {
     test(`refuses ${name}`, () => {
@@ -425,11 +425,11 @@ describe('contacts', () => {
     { name: 'blank name', change: { name: '' }, column: 'Name', message: /required/ },
     { name: 'name too long', change: { name: 'x'.repeat(121) }, column: 'Name', message: /120 characters/ },
     { name: 'blank role', change: { role: '' }, column: 'Role', message: /^Role is required$/ },
-    { name: 'unknown role', change: { role: 'Butler' }, column: 'Role', message: /"Butler" isn't a role Kinfolio knows/ },
-    { name: 'unknown country', change: { country: 'Atlantis' }, column: 'Country', message: /isn't a country Kinfolio recognises/ },
+    { name: 'unknown role', change: { role: 'Butler' }, column: 'Role', message: /"Butler" isn't a role HeirFolder knows/ },
+    { name: 'unknown country', change: { country: 'Atlantis' }, column: 'Country', message: /isn't a country HeirFolder recognises/ },
     { name: 'neither phone nor email', change: { phone: '', email: '' }, column: 'Phone', message: /phone number or email/ },
     { name: 'invalid email', change: { email: 'lucia@' }, column: 'Email', message: /valid email/ },
-    { name: 'a name already in Kinfolio', change: { name: 'PRIYA SHAH' }, column: 'Name', message: /"PRIYA SHAH" is already in Kinfolio.*same contact/ },
+    { name: 'a name already in HeirFolder', change: { name: 'PRIYA SHAH' }, column: 'Name', message: /"PRIYA SHAH" is already in HeirFolder.*same contact/ },
   ];
   for (const { name, change, column, message } of rejected) {
     test(`rejects ${name}`, () => {
@@ -471,10 +471,10 @@ describe('documents', () => {
 
   const rejected: { name: string; change: ImportRowValues; column: string; message: RegExp }[] = [
     { name: 'blank title', change: { title: '' }, column: 'Title', message: /required/ },
-    { name: 'unknown type', change: { type: 'Treasure map' }, column: 'Type', message: /isn't a type Kinfolio knows/ },
+    { name: 'unknown type', change: { type: 'Treasure map' }, column: 'Type', message: /isn't a type HeirFolder knows/ },
     { name: 'blank location', change: { location: '' }, column: 'Where the original is', message: /where the original is kept/ },
     { name: 'apostille as "maybe"', change: { needsApostille: 'maybe' }, column: 'Needs apostille', message: /Yes or No/ },
-    { name: 'a title already in Kinfolio', change: { title: 'medellín deed' }, column: 'Title', message: /already in Kinfolio.*same document/ },
+    { name: 'a title already in HeirFolder', change: { title: 'medellín deed' }, column: 'Title', message: /already in HeirFolder.*same document/ },
   ];
   for (const { name, change, column, message } of rejected) {
     test(`rejects ${name}`, () => {
@@ -576,7 +576,7 @@ describe('importing family guide steps', () => {
     assert.deepEqual(row.item, { title: 'Call the UK solicitor', detail: 'Ask for Priya.', order: 2, contactId: 'contact-priya' });
   });
 
-  test('blank orders go after the steps already in Kinfolio, and after any number earlier in the file', () => {
+  test('blank orders go after the steps already in HeirFolder, and after any number earlier in the file', () => {
     const preview = previewSteps([buildStepRow(), buildStepRow({ order: '9' }), buildStepRow(), buildStepRow({ order: '2' }), buildStepRow()]);
     assert.deepEqual(preview.rows.map((r) => (r.item as { order: number }).order), [5, 9, 10, 2, 11]);
   });
@@ -588,10 +588,10 @@ describe('importing family guide steps', () => {
 
   const bad: { name: string; row: ImportRowValues; column: string; message: RegExp }[] = [
     { name: 'no step', row: buildStepRow({ title: '' }), column: 'Step', message: /required/ },
-    { name: 'a step already in Kinfolio', row: buildStepRow({ title: 'call the BANK' }), column: 'Step', message: /already in Kinfolio/ },
+    { name: 'a step already in HeirFolder', row: buildStepRow({ title: 'call the BANK' }), column: 'Step', message: /already in HeirFolder/ },
     { name: 'an order that is not a whole number', row: buildStepRow({ order: '2.5' }), column: 'Order', message: /whole number/ },
     { name: 'order 0', row: buildStepRow({ order: '0' }), column: 'Order', message: /1 or more/ },
-    { name: 'a contact Kinfolio does not know', row: buildStepRow({ contact: 'Nobody' }), column: 'Contact', message: /No contact called "Nobody"/ },
+    { name: 'a contact HeirFolder does not know', row: buildStepRow({ contact: 'Nobody' }), column: 'Contact', message: /No contact called "Nobody"/ },
     { name: 'two contacts', row: buildStepRow({ contact: 'Priya Shah; Andrés Restrepo' }), column: 'Contact', message: /one contact/ },
     { name: 'a contact name two contacts share', row: buildStepRow({ contact: 'Sam Lee' }), column: 'Contact', message: /More than one contact/ },
   ];

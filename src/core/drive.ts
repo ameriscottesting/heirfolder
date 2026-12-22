@@ -1,14 +1,14 @@
 /**
- * A small Google Drive client: only what Kinfolio's sync needs, over Drive's REST API (v3) with
+ * A small Google Drive client: only what HeirFolder's sync needs, over Drive's REST API (v3) with
  * fetch, so it runs the same on the desktop server and on a phone.
  *
- * Kinfolio asks for the `drive.file` permission only, so it can see the files it created and
+ * HeirFolder asks for the `drive.file` permission only, so it can see the files it created and
  * nothing else in your Drive. It keeps them in one folder, "Kinfolio", in My Drive: one encrypted
  * vault file per synced profile. Nothing else is ever uploaded.
  */
 
 export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
-export const DRIVE_FOLDER_NAME = 'Kinfolio';
+export const DRIVE_FOLDER_NAME = 'Kinfolio'; // the app's old name: kept so every device, old and new, syncs with the same folder
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
 const FIELDS = 'id,name,headRevisionId,modifiedTime,trashed,appProperties';
 
@@ -24,7 +24,7 @@ export const GOOGLE_DRIVE: DriveEndpoints = {
   upload: 'https://www.googleapis.com/upload/drive/v3',
 };
 
-/** Drive's description of a file, the parts Kinfolio uses. */
+/** Drive's description of a file, the parts HeirFolder uses. */
 export interface DriveFile {
   id: string;
   name: string;
@@ -105,7 +105,7 @@ export class DriveClient {
     return (await (await this.request(url, init)).json()) as T;
   }
 
-  /** The signed-in Google account's email, to show which Drive Kinfolio is using. */
+  /** The signed-in Google account's email, to show which Drive HeirFolder is using. */
   async accountEmail(): Promise<string | null> {
     const about = await this.json<{ user?: { emailAddress?: string } }>(`${this.endpoints.api}/about?fields=user(emailAddress)`);
     return about.user?.emailAddress ?? null;

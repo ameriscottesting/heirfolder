@@ -12,7 +12,7 @@ import type { ProfileInfo } from '../shared/profiles.js';
  * PC and the phone open the same vault.
  *
  * Only the encrypted file ever leaves the device: Google sees the same unreadable file that sits in
- * the data folder. Sync works on whole files. For each synced profile Kinfolio remembers the Drive
+ * the data folder. Sync works on whole files. For each synced profile HeirFolder remembers the Drive
  * revision and the file's fingerprint (SHA-256) as they were at the last sync, and compares:
  *
  *   changed here | changed in Drive | what happens
@@ -24,19 +24,19 @@ import type { ProfileInfo } from '../shared/profiles.js';
  * A conflict is settled by keeping this device's copy, keeping the Drive copy, or keeping both (the
  * Drive copy becomes a separate profile). Merging the two record by record comes later.
  *
- * What Kinfolio remembers is kept in sync.json next to the vaults. It holds Drive file ids and
+ * What HeirFolder remembers is kept in sync.json next to the vaults. It holds Drive file ids and
  * fingerprints, nothing secret.
  */
 
 export const SYNC_FILE = 'sync.json';
 
-/** The Google account Kinfolio syncs with. The desktop signs in through the browser; a phone natively. */
+/** The Google account HeirFolder syncs with. The desktop signs in through the browser; a phone natively. */
 export interface DriveAccount {
   /** True once someone has signed in (a refresh token is saved). */
   connected(): Promise<boolean>;
   /** An access token for Drive. Throws DriveError(401) if the account isn't connected any more. */
   token: TokenSource;
-  /** Desktop: the address of Google's sign-in page, to send the browser to. `returnTo` is Kinfolio's own address. */
+  /** Desktop: the address of Google's sign-in page, to send the browser to. `returnTo` is HeirFolder's own address. */
   connectUrl?(returnTo: string): Promise<string>;
   /** Phone: sign in right here (Android shows its own account picker). Throws SyncError if it didn't work. */
   connect?(): Promise<void>;
@@ -110,10 +110,10 @@ function sameVault(a: VaultFile, b: VaultFile): boolean {
 
 function describe(err: unknown): string {
   if (err instanceof DriveError) {
-    if (err.status === 0) return "Couldn't reach Google Drive. Kinfolio will try again.";
+    if (err.status === 0) return "Couldn't reach Google Drive. HeirFolder will try again.";
     if (err.status === 401) return 'Google sign-in has expired. Connect Google Drive again.';
     if (err.status === 403) return `Google Drive refused: ${err.message}`;
-    if (err.temporary) return 'Google Drive is having problems. Kinfolio will try again.';
+    if (err.temporary) return 'Google Drive is having problems. HeirFolder will try again.';
     return `Google Drive answered: ${err.message}`;
   }
   if (err instanceof SyncError) return err.message;
@@ -207,7 +207,7 @@ export class SyncEngine {
    */
   async connect(returnTo: string | undefined): Promise<{ url?: string }> {
     if (this.account.connectUrl) {
-      if (!returnTo) throw new SyncError(400, 'Connect from the Kinfolio window');
+      if (!returnTo) throw new SyncError(400, 'Connect from the HeirFolder window');
       return { url: await this.account.connectUrl(returnTo) };
     }
     if (!this.account.connect) throw new SyncError(404, 'Google sign-in is not available here');
@@ -230,7 +230,7 @@ export class SyncEngine {
 
   /**
    * True where Google is signed in to right here (a phone): the launch screen can then connect Google
-   * and add a profile from Drive before anyone has signed in to Kinfolio. Nobody but the phone's
+   * and add a profile from Drive before anyone has signed in to HeirFolder. Nobody but the phone's
    * owner is at a phone's launch screen; the desktop app never allows it.
    */
   get signsInHere(): boolean {
@@ -486,7 +486,7 @@ export class SyncEngine {
       return;
     }
     const remoteVault = parseVaultFile(text);
-    if (typeof remoteVault === 'string') throw new SyncError(422, "The copy in Google Drive isn't a Kinfolio vault. Nothing was changed here.");
+    if (typeof remoteVault === 'string') throw new SyncError(422, "The copy in Google Drive isn't an HeirFolder vault. Nothing was changed here.");
     const localVault = JSON.parse(local) as VaultFile;
 
     if (localChanged || !sameVault(localVault, remoteVault)) {
@@ -601,7 +601,7 @@ export class SyncEngine {
           await this.markSynced(profileId, entry, updated, await sha256(local));
         } else if (choice === 'drive') {
           const text = await this.drive.download(entry.fileId);
-          if (typeof parseVaultFile(text) === 'string') throw new SyncError(422, "The copy in Google Drive isn't a Kinfolio vault");
+          if (typeof parseVaultFile(text) === 'string') throw new SyncError(422, "The copy in Google Drive isn't an HeirFolder vault");
           const remote = await this.drive.get(entry.fileId);
           if (!remote) throw new SyncError(409, 'The copy in Google Drive is gone');
           if ((await store.replaceFile(text)) === 'other-vault') {
@@ -613,7 +613,7 @@ export class SyncEngine {
         } else {
           if (choice === 'both') {
             const text = await this.drive.download(entry.fileId);
-            if (typeof parseVaultFile(text) === 'string') throw new SyncError(422, "The copy in Google Drive isn't a Kinfolio vault");
+            if (typeof parseVaultFile(text) === 'string') throw new SyncError(422, "The copy in Google Drive isn't an HeirFolder vault");
             added = await this.profiles.adopt(`${profile.name} (Drive copy)`, text);
           }
           const local = await this.storage.read(profile.file);

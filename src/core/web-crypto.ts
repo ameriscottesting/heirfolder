@@ -2,7 +2,7 @@ import { scryptAsync } from '@noble/hashes/scrypt.js';
 import type { CryptoEngine } from './crypto.js';
 
 /**
- * The vault's crypto primitives from the Web Crypto API, for running Kinfolio in a browser or an
+ * The vault's crypto primitives from the Web Crypto API, for running HeirFolder in a browser or an
  * Android WebView with no server.
  *
  * - AES-256-GCM comes from the platform (crypto.subtle), the same algorithm Node uses.

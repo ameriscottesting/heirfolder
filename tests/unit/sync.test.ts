@@ -483,7 +483,7 @@ describe('when things go wrong', () => {
     google.editRemote(driveVault().id, '{"not":"a vault"}');
     const status = await pc.sync.sync('demo');
     assert.equal(status.state, 'error');
-    assert.match(status.message, /isn't a Kinfolio vault/);
+    assert.match(status.message, /isn't an HeirFolder vault/);
     assert.equal(await localVault(pc), before);
   });
 
