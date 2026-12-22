@@ -235,3 +235,7 @@ The **serverless build** (`npm run build:local`, written to `dist/local/`) is th
 ## Disclaimer
 
 HeirFolder helps your family *find* things. It isn't a will and isn't legal or financial advice. With assets in several countries, ask a lawyer whether you need a will in each jurisdiction.
+
+## Licence
+
+Copyright © 2026 ameriscottesting. All rights reserved. The code is public so it can be read and reviewed, but it isn't open source: you may not use, copy, modify or distribute it, or publish apps built from it, without written permission. See [LICENSE](LICENSE).
