@@ -70,7 +70,7 @@ describe('the Google client file', () => {
 });
 
 describe('the sign-in link', () => {
-  test('asks only for drive.file, with PKCE, coming back to 127.0.0.1 on Kinfolio\'s port', async () => {
+  test('asks only for drive.file, with PKCE, coming back to 127.0.0.1 on HeirFolder\'s port', async () => {
     const url = new URL(await auth().auth.connectUrl(APP));
     const p = url.searchParams;
     assert.equal(p.get('scope'), DRIVE_SCOPE);
@@ -108,7 +108,7 @@ describe('coming back from Google', () => {
     assert.match(await a.token(), /^ya29\./);
   });
 
-  test('a state Kinfolio didn\'t make is ignored', async () => {
+  test('a state HeirFolder didn\'t make is ignored', async () => {
     const { auth: a } = auth();
     assert.equal(await a.handleCallback(new URLSearchParams({ state: 'made-up', code: 'x' })), null);
   });
@@ -133,7 +133,7 @@ describe('coming back from Google', () => {
     const first = auth();
     const second = auth();
     const back = await consent(await first.auth.connectUrl(APP));
-    // The second Kinfolio starts its own sign-in, then someone feeds it the first one's code.
+    // The second HeirFolder starts its own sign-in, then someone feeds it the first one's code.
     const secondState = new URL(await second.auth.connectUrl(APP)).searchParams.get('state')!;
     const result = await second.auth.handleCallback(new URLSearchParams({ state: secondState, code: back.searchParams.get('code')!, scope: DRIVE_SCOPE }));
     assert.equal(result?.ok, false);
@@ -176,7 +176,7 @@ describe('access tokens', () => {
     assert.equal(google.stats().tokenRefreshes, refreshes + 1);
   });
 
-  test('a new Kinfolio session renews from the saved refresh token', async () => {
+  test('a new HeirFolder session renews from the saved refresh token', async () => {
     const { auth: a, storage } = auth();
     await connect(a);
     const restarted = auth(storage).auth;

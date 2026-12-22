@@ -161,7 +161,7 @@ function readCountry(raw: string, errors: Errors): Country | undefined {
   const country = COUNTRY_LOOKUP.get(lookupKey(raw));
   if (!country) {
     errors.country = raw
-      ? `"${raw}" isn't a country Kinfolio recognises. Use its 2-letter code (e.g. FR) or English name (e.g. France).`
+      ? `"${raw}" isn't a country HeirFolder recognises. Use its 2-letter code (e.g. FR) or English name (e.g. France).`
       : 'Country is required';
   }
   return country;
@@ -169,7 +169,7 @@ function readCountry(raw: string, errors: Errors): Country | undefined {
 
 function readChoice<T extends string>(raw: string, map: Map<string, T>, column: string, what: string, help: string, errors: Errors): T | undefined {
   const value = map.get(lookupKey(raw));
-  if (!value) errors[column] = raw ? `"${raw}" isn't a ${what} Kinfolio knows. ${help}` : `${what.charAt(0).toUpperCase()}${what.slice(1)} is required`;
+  if (!value) errors[column] = raw ? `"${raw}" isn't a ${what} HeirFolder knows. ${help}` : `${what.charAt(0).toUpperCase()}${what.slice(1)} is required`;
   return value;
 }
 
@@ -199,7 +199,7 @@ function linkByName(raw: string, items: readonly { id: string; label: string }[]
     else (matches.length ? ambiguous : missing).push(`"${name}"`);
   }
   if (missing.length) {
-    return { ids, error: `No ${missing.length === 1 ? noun : plural} called ${missing.join(', ')} in Kinfolio. Import or add ${plural} first, then this file.` };
+    return { ids, error: `No ${missing.length === 1 ? noun : plural} called ${missing.join(', ')} in HeirFolder. Import or add ${plural} first, then this file.` };
   }
   if (ambiguous.length) return { ids, error: `More than one ${noun} is called ${ambiguous.join(', ')}` };
   return { ids };
@@ -228,11 +228,11 @@ const ASSET_COLUMNS: readonly ImportColumn[] = [
   { key: 'coOwners', header: 'Co-owners', required: false, help: 'Needed for Joint and Trust.' },
   { key: 'reference', header: 'Reference', required: false, aliases: ['last 4 digits'], help: 'Last 4 digits only, e.g. "ending 4821". Never the full number.' },
   { key: 'address', header: 'Address', required: false, help: 'For property, vehicles and businesses.' },
-  { key: 'securedAgainst', header: 'Secured against', required: false, help: 'For a mortgage or loan: the exact name of the property it is secured on, already in Kinfolio or in this file.' },
+  { key: 'securedAgainst', header: 'Secured against', required: false, help: 'For a mortgage or loan: the exact name of the property it is secured on, already in HeirFolder or in this file.' },
   { key: 'beneficiaries', header: 'Beneficiaries', required: false, help: 'Who is named to receive this, if anyone.' },
   { key: 'howToClaim', header: 'How to claim', required: false, help: 'Written for your family: who to call, what they need.' },
-  { key: 'contacts', header: 'Contacts', required: false, aliases: ['contact', 'who to contact'], help: 'Names of contacts already in Kinfolio, separated by ";". Import contacts first.' },
-  { key: 'documents', header: 'Documents', required: false, aliases: ['document'], help: 'Titles of documents already in Kinfolio, separated by ";". Import documents first.' },
+  { key: 'contacts', header: 'Contacts', required: false, aliases: ['contact', 'who to contact'], help: 'Names of contacts already in HeirFolder, separated by ";". Import contacts first.' },
+  { key: 'documents', header: 'Documents', required: false, aliases: ['document'], help: 'Titles of documents already in HeirFolder, separated by ";". Import documents first.' },
   { key: 'notes', header: 'Notes', required: false, help: '' },
   { key: 'status', header: 'Status', required: false, help: 'Active or Closed. Blank means Active.' },
   { key: 'lastReviewedOn', header: 'Last reviewed on', required: false, aliases: ['last reviewed'], help: 'YYYY-MM-DD. Blank means today.' },
@@ -251,7 +251,7 @@ function readAsset(values: Values, today: string, vault: ImportVault): { item: A
     currency = country ? localCurrency(country) : undefined;
     if (country && !currency) errors.currency = 'Currency is required for this country';
   } else if (isCurrencyCode(currencyRaw)) currency = currencyRaw;
-  else errors.currency = `"${get('currency')}" isn't a currency code Kinfolio recognises. Use a 3-letter code such as USD, EUR or JPY.`;
+  else errors.currency = `"${get('currency')}" isn't a currency code HeirFolder recognises. Use a 3-letter code such as USD, EUR or JPY.`;
 
   const valueRaw = get('value');
   const style = vault.settings?.numberStyle ?? 'dot';
@@ -397,8 +397,8 @@ function readDocument(values: Values): { item: DocumentInput; errors: Errors } {
 const STEP_COLUMNS: readonly ImportColumn[] = [
   { key: 'title', header: 'Step', required: true, aliases: ['title', 'name'], help: 'A short instruction, e.g. "Call the UK solicitor". Must be unique.' },
   { key: 'detail', header: 'Details', required: false, aliases: ['detail', 'description'], help: 'What to do and what to have ready.' },
-  { key: 'order', header: 'Order', required: false, aliases: ['position', 'step number', 'number'], help: 'Whole number: 1 comes first. Blank means after the steps already in Kinfolio, in file order.' },
-  { key: 'contact', header: 'Contact', required: false, aliases: ['contacts', 'who to call'], help: 'The name of one contact already in Kinfolio. Import contacts first.' },
+  { key: 'order', header: 'Order', required: false, aliases: ['position', 'step number', 'number'], help: 'Whole number: 1 comes first. Blank means after the steps already in HeirFolder, in file order.' },
+  { key: 'contact', header: 'Contact', required: false, aliases: ['contacts', 'who to call'], help: 'The name of one contact already in HeirFolder. Import contacts first.' },
 ];
 
 function readStep(values: Values, vault: ImportVault): { item: GuideStepInput; errors: Errors } {
@@ -428,7 +428,7 @@ function readStep(values: Values, vault: ImportVault): { item: GuideStepInput; e
   return { item, errors };
 }
 
-/** Steps without an order go after everything before them: the steps already in Kinfolio, then earlier rows. */
+/** Steps without an order go after everything before them: the steps already in HeirFolder, then earlier rows. */
 function numberSteps(rows: { values: Values; item: GuideStepInput }[], vault: ImportVault): void {
   let next = Math.max(0, ...(vault.guideSteps ?? []).map((s) => s.order)) + 1;
   for (const row of rows) {
@@ -444,7 +444,7 @@ const SPECS: { [K in ImportKind]: KindSpec<K> } = {
     noun: 'item',
     columns: ASSET_COLUMNS,
     nameColumn: 'name',
-    fileName: 'kinfolio-assets-template.csv',
+    fileName: 'heirfolder-assets-template.csv',
     existingNames: (vault) => vault.assets.map((a) => a.name),
     readRow: readAsset,
     examples: [
@@ -467,7 +467,7 @@ const SPECS: { [K in ImportKind]: KindSpec<K> } = {
     noun: 'contact',
     columns: CONTACT_COLUMNS,
     nameColumn: 'name',
-    fileName: 'kinfolio-contacts-template.csv',
+    fileName: 'heirfolder-contacts-template.csv',
     existingNames: (vault) => vault.contacts.map((c) => c.name),
     readRow: (values) => readContact(values),
     examples: [
@@ -482,7 +482,7 @@ const SPECS: { [K in ImportKind]: KindSpec<K> } = {
     noun: 'document',
     columns: DOCUMENT_COLUMNS,
     nameColumn: 'title',
-    fileName: 'kinfolio-documents-template.csv',
+    fileName: 'heirfolder-documents-template.csv',
     existingNames: (vault) => vault.documents.map((d) => d.title),
     readRow: (values) => readDocument(values),
     examples: [
@@ -494,12 +494,12 @@ const SPECS: { [K in ImportKind]: KindSpec<K> } = {
     noun: 'step',
     columns: STEP_COLUMNS,
     nameColumn: 'title',
-    fileName: 'kinfolio-steps-template.csv',
+    fileName: 'heirfolder-steps-template.csv',
     existingNames: (vault) => (vault.guideSteps ?? []).map((s) => s.title),
     readRow: (values, _today, vault) => readStep(values, vault),
     examples: [
       { title: '# Example: Get copies of the death certificate', order: '1', detail: 'Ask for at least 10 certified copies. Banks and insurers each keep one.' },
-      { title: '# Example: Call the family solicitor', order: '2', detail: 'They hold the will and will explain what happens next. Put the name of a contact already in Kinfolio in the Contact column.' },
+      { title: '# Example: Call the family solicitor', order: '2', detail: 'They hold the will and will explain what happens next. Put the name of a contact already in HeirFolder in the Contact column.' },
     ],
   },
 };
@@ -629,7 +629,7 @@ export function previewImport<K extends ImportKind>(kind: K, csv: string, vault:
     const key = nameKey(rowName(row));
     if (!key || row.errors[spec.nameColumn]) continue;
     if (taken.has(key)) {
-      row.errors[spec.nameColumn] = `"${rowName(row)}" is already in Kinfolio. Rename this row, or remove it if it's the same ${spec.noun}.`;
+      row.errors[spec.nameColumn] = `"${rowName(row)}" is already in HeirFolder. Rename this row, or remove it if it's the same ${spec.noun}.`;
     } else if (firstRowByName.has(key)) {
       row.errors[spec.nameColumn] = `Row ${firstRowByName.get(key)} has the same name. Each ${spec.noun} needs its own name.`;
     } else firstRowByName.set(key, row.row);
@@ -677,7 +677,7 @@ interface AssetRowDraft {
   errors: Errors;
 }
 
-/** Debts can name what they're secured on: an item already in Kinfolio or another row of this file. */
+/** Debts can name what they're secured on: an item already in HeirFolder or another row of this file. */
 function linkSecuredAgainst(rows: AssetRowDraft[], vault: ImportVault): void {
   const rowByName = new Map(rows.map((r) => [nameKey(r.item.name), r]));
   for (const row of rows) {
@@ -696,7 +696,7 @@ function linkSecuredAgainst(rows: AssetRowDraft[], vault: ImportVault): void {
       ...vault.assets.filter((a) => nameKey(a.name) === nameKey(target)).map((a) => ({ category: a.category, link: { existingId: a.id } })),
       ...(inFile ? [{ category: inFile.item.category, link: { row: inFile.row } }] : []),
     ];
-    if (matches.length === 0) row.errors.securedAgainst = `There's no item called "${target}" in Kinfolio or in this file`;
+    if (matches.length === 0) row.errors.securedAgainst = `There's no item called "${target}" in HeirFolder or in this file`;
     else if (matches.length > 1) row.errors.securedAgainst = `More than one item is called "${target}"`;
     else if (matches[0].category && isLiability(matches[0].category)) {
       row.errors.securedAgainst = `"${target}" is a debt. Name the property or asset it's secured on.`;

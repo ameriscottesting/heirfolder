@@ -16,7 +16,7 @@ test.describe('Choosing a profile', () => {
   test('the launch screen shows a tile per profile @smoke', async ({ loginPage, page, tempProfiles }) => {
     const profile = await tempProfiles.create();
     await loginPage.open();
-    await expect(page).toHaveTitle('Choose a profile · Kinfolio');
+    await expect(page).toHaveTitle('Choose a profile · HeirFolder');
     await expect(loginPage.tiles.first()).toHaveText(`D${DEMO_PROFILE.name}`); // initials badge + name
     await expect(loginPage.tile(DEMO_PROFILE.name)).toBeVisible();
     await expect(loginPage.tile(profile.name)).toBeVisible();
@@ -26,7 +26,7 @@ test.describe('Choosing a profile', () => {
     await loginPage.open();
     await loginPage.chooseProfile(DEMO_PROFILE.name);
     await expect(loginPage.unlockHeading).toHaveText('Unlock Demo');
-    await expect(page).toHaveTitle('Unlock Demo · Kinfolio');
+    await expect(page).toHaveTitle('Unlock Demo · HeirFolder');
     await expect(loginPage.passphrase).toBeFocused();
 
     await loginPage.chooseAnotherProfile.click();
@@ -144,8 +144,8 @@ test.describe('First run', () => {
     );
     await page.goto('/');
     await expect(newProfile.heading).toHaveText('Create your profile');
-    await expect(page).toHaveTitle('Create your profile · Kinfolio');
-    await expect(page.getByTestId('first-run-welcome')).toContainText('Welcome to Kinfolio');
+    await expect(page).toHaveTitle('Create your profile · HeirFolder');
+    await expect(page.getByTestId('first-run-welcome')).toContainText('Welcome to HeirFolder');
     await expect(newProfile.cancelButton).toHaveCount(0);
     await expect(newProfile.name).toBeFocused();
   });

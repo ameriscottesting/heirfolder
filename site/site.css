@@ -1,4 +1,4 @@
-/* The Kinfolio brand: Kin green, Key gold, Paper cream, Ink (same as the app, public/styles.css). */
+/* The HeirFolder brand: Kin green, Key gold, Paper cream, Ink (same as the app, public/styles.css). */
 :root { --ink: #1b2a24; --muted: #55705f; --accent: #1e4636; --gold: #e3a93f; --line: #e6dcc6; --bg: #f5eedf; --surface: #fff; }
 * { box-sizing: border-box; }
 body { margin: 0; font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }

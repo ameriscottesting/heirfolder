@@ -3,7 +3,7 @@ import { join, posix, resolve, sep } from 'node:path';
 
 /**
  * Where the web page's files (index.html, styles.css, the compiled scripts) come from:
- * the public/ folder when running from source, or inside the .exe when Kinfolio is
+ * the public/ folder when running from source, or inside the .exe when HeirFolder is
  * packaged as a single file (see scripts/build-exe.ts).
  */
 export interface StaticFiles {

@@ -5,12 +5,12 @@ import { SyncError, type DriveAccount } from '../core/sync.js';
 
 /**
  * Signing in to Google from the desktop app, the way Google recommends for desktop apps: the
- * browser opens Google's sign-in page, Google sends it back to Kinfolio's own address on this
- * computer (http://127.0.0.1:<port>/oauth/google/callback) with a one-time code, and Kinfolio swaps
+ * browser opens Google's sign-in page, Google sends it back to HeirFolder's own address on this
+ * computer (http://127.0.0.1:<port>/oauth/google/callback) with a one-time code, and HeirFolder swaps
  * the code for tokens. PKCE (a secret made fresh for every sign-in) and a random `state` make sure
- * the code is only any use to the Kinfolio that asked for it.
+ * the code is only any use to the HeirFolder that asked for it.
  *
- * Kinfolio asks for one permission, `drive.file`: it can only see files it made itself.
+ * HeirFolder asks for one permission, `drive.file`: it can only see files it made itself.
  *
  * The long-lived "refresh token" is saved in the data folder as google-token.json (readable by
  * your Windows account only, and never committed: see .gitignore and npm run check:vaults). Short
@@ -105,7 +105,7 @@ export interface GoogleAuthOptions {
   now?: () => number;
   /** The email of the account an access token belongs to (to check a pick used the connected account). */
   accountOf?: (accessToken: string) => Promise<string | null>;
-  /** The email of the account Kinfolio is connected to now, if known. */
+  /** The email of the account HeirFolder is connected to now, if known. */
   connectedAccount?: () => Promise<string | null>;
 }
 
@@ -152,7 +152,7 @@ export class GoogleAuth implements DriveAccount {
   }
 
   /**
-   * Google's sign-in page for this computer. `returnTo` is the address Kinfolio was opened at
+   * Google's sign-in page for this computer. `returnTo` is the address HeirFolder was opened at
    * (http://localhost:4310); the browser comes back there once sign-in is done.
    */
   connectUrl(returnTo: string): Promise<string> {
@@ -161,7 +161,7 @@ export class GoogleAuth implements DriveAccount {
 
   /**
    * Google's file picker, which also signs in: to choose the vault someone shared with this Google
-   * account. If Kinfolio is already connected, the same account must be used.
+   * account. If HeirFolder is already connected, the same account must be used.
    */
   pickUrl(returnTo: string): Promise<string> {
     return this.authUrl(returnTo, true);
@@ -169,7 +169,7 @@ export class GoogleAuth implements DriveAccount {
 
   private async authUrl(returnTo: string, pick: boolean): Promise<string> {
     if (!this.client) {
-      throw new SyncError(409, `Google sign-in isn't set up on this computer yet. Save your Google client file as ${CLIENT_FILE} in Kinfolio's data folder (see docs/GOOGLE-SETUP.md), then restart Kinfolio.`);
+      throw new SyncError(409, `Google sign-in isn't set up on this computer yet. Save your Google client file as ${CLIENT_FILE} in HeirFolder's data folder (see docs/GOOGLE-SETUP.md), then restart HeirFolder.`);
     }
     const origin = new URL(returnTo);
     // Google's advice for desktop apps: the loopback IP address, not "localhost".
@@ -188,7 +188,7 @@ export class GoogleAuth implements DriveAccount {
       state,
       code_challenge: base64Url(createHash('sha256').update(verifier).digest()),
       code_challenge_method: 'S256',
-      // A refresh token, so Kinfolio stays connected.
+      // A refresh token, so HeirFolder stays connected.
       access_type: 'offline',
       prompt: 'consent',
       // Google's file picker (desktop and mobile apps): the person picks the shared vault.
@@ -201,7 +201,7 @@ export class GoogleAuth implements DriveAccount {
   /**
    * Google sent the browser back. Swap the code for tokens and save the refresh token. Returns where
    * to send the browser next, and whether it worked. An unknown or old `state` returns null: that
-   * request didn't come from a sign-in this Kinfolio started.
+   * request didn't come from a sign-in this HeirFolder started.
    */
   async handleCallback(params: URLSearchParams): Promise<CallbackResult | null> {
     const state = params.get('state') ?? '';
@@ -218,7 +218,7 @@ export class GoogleAuth implements DriveAccount {
     const code = params.get('code');
     if (!code || !this.client) return fail('Google sign-in failed: no code came back.');
     if (!(params.get('scope') ?? DRIVE_SCOPE).split(' ').includes(DRIVE_SCOPE)) {
-      return fail('Google Drive was not connected: tick the box that lets Kinfolio see the files it creates.');
+      return fail('Google Drive was not connected: tick the box that lets HeirFolder see the files it creates.');
     }
     try {
       const tokens = await this.tokenRequest({
@@ -233,7 +233,7 @@ export class GoogleAuth implements DriveAccount {
         if (used && used.toLowerCase() !== pending.account.toLowerCase()) {
           // Don't swap the account every other profile syncs with. Give this sign-in back.
           await this.revoke(tokens.refresh_token);
-          return fail(`Pick the file while signed in to Google as ${pending.account}, the account Kinfolio is connected to.`);
+          return fail(`Pick the file while signed in to Google as ${pending.account}, the account HeirFolder is connected to.`);
         }
       }
       const saved: SavedToken = { refresh_token: tokens.refresh_token, scope: tokens.scope as string | undefined, savedAt: new Date(this.now()).toISOString() };

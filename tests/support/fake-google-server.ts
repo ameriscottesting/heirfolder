@@ -4,9 +4,9 @@ import type { AddressInfo, Socket } from 'node:net';
 
 /**
  * An offline stand-in for Google: the sign-in page, the token endpoint and the small part of the
- * Drive API that Kinfolio uses. No test ever talks to the real Google.
+ * Drive API that HeirFolder uses. No test ever talks to the real Google.
  *
- * It behaves like the real thing where Kinfolio depends on it: PKCE is checked, access tokens
+ * It behaves like the real thing where HeirFolder depends on it: PKCE is checked, access tokens
  * expire, a revoked refresh token gets `invalid_grant`, each upload makes a new revision id, and
  * Drive requests without a valid token get 401.
  *
@@ -22,7 +22,7 @@ import type { AddressInfo, Socket } from 'node:net';
  *   PATCH  /__google/settings {deny?, grantedScope?, delayMs?, pick?}   pick: the file ids the person
  *                                            picks when Google's file picker opens (trigger_onepick)
  *   POST   /__google/forget-history          Drive drops old revisions (only current versions are left)
- *   POST   /__google/expire-access           every access token stops working (Kinfolio must renew)
+ *   POST   /__google/expire-access           every access token stops working (HeirFolder must renew)
  *   POST   /__google/revoke-all              every refresh token stops working (sign-in expired)
  *   GET    /__google/stats                   request counts
  *   GET    /__google/invitations             every "shared with you" email Drive would have sent
@@ -152,7 +152,7 @@ function view(file: FakeFile, fields: string | null): Record<string, unknown> {
   return Object.fromEntries(wanted.filter((f) => all[f] !== undefined).map((f) => [f, all[f]]));
 }
 
-/** The few Drive search queries Kinfolio sends. Anything else is refused, so a change is noticed. */
+/** The few Drive search queries HeirFolder sends. Anything else is refused, so a change is noticed. */
 function matcher(q: string): ((f: FakeFile) => boolean) | null {
   const byName = /^name='([^']+)' and mimeType='([^']+)' and trashed=false$/.exec(q);
   if (byName) return (f) => f.name === byName[1] && f.mimeType === byName[2] && !f.trashed;
@@ -182,7 +182,7 @@ export async function startFakeGoogle(port = 0): Promise<FakeGoogle> {
   let failures: Failure[] = [];
   let settings: FakeGoogleSettings = { ...DEFAULT_SETTINGS };
   let stats: FakeGoogleStats = { uploads: 0, downloads: 0, tokenRefreshes: 0, driveRequests: 0 };
-  /** Phone sign-in: whether the person has allowed Kinfolio (Android remembers this). */
+  /** Phone sign-in: whether the person has allowed HeirFolder (Android remembers this). */
   let granted = false;
   let clock = Date.parse('2026-12-01T09:00:00Z');
   const sockets = new Set<Socket>();
@@ -239,7 +239,7 @@ export async function startFakeGoogle(port = 0): Promise<FakeGoogle> {
       if (!granted && !body.interactive) return send(res, 401, { code: 'consent-required', message: 'Connect Google Drive again.' });
       if (!granted && settings.deny) return send(res, 403, { code: 'consent-refused', message: 'Google Drive was not connected: access was not allowed.' });
       if (settings.grantedScope !== DRIVE_SCOPE) {
-        return send(res, 403, { code: 'scope-missing', message: 'Google Drive was not connected: tick the box that lets Kinfolio see the files it creates.' });
+        return send(res, 403, { code: 'scope-missing', message: 'Google Drive was not connected: tick the box that lets HeirFolder see the files it creates.' });
       }
       granted = true;
       if (typeof body.clearToken === 'string') accessTokens.delete(body.clearToken);

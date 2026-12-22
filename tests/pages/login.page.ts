@@ -14,7 +14,7 @@ export class LoginPage {
   readonly fieldError: Locator;
 
   constructor(readonly page: Page) {
-    this.tileList = page.getByRole('list', { name: 'Whose Kinfolio are you opening?' });
+    this.tileList = page.getByRole('list', { name: 'Whose HeirFolder are you opening?' });
     this.tiles = this.tileList.getByRole('button');
     this.addProfileButton = page.getByRole('button', { name: 'Add a profile' });
     this.unlockHeading = page.getByRole('heading', { level: 2, name: /^Unlock / });

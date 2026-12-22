@@ -1,9 +1,9 @@
 /**
- * Every country and currency Kinfolio knows about. Generated once from ISO 3166-1, ISO 4217 and
+ * Every country and currency HeirFolder knows about. Generated once from ISO 3166-1, ISO 4217 and
  * the Unicode CLDR English names, then checked in, so names and decimals are the same in every
  * browser, on the phone and in Node, whatever version of Intl each has.
  *
- * Countries use ISO 3166-1 alpha-2 codes, except the United Kingdom, which Kinfolio has always
+ * Countries use ISO 3166-1 alpha-2 codes, except the United Kingdom, which HeirFolder has always
  * stored as "UK" (ISO reserves UK for it; GB is accepted as a spelling on import). Kosovo uses
  * the widely used user-assigned code XK.
  */
@@ -465,7 +465,7 @@ export function currencyInfo(code: string): CurrencyInfo | undefined {
 }
 
 /**
- * ISO 4217 minor-unit digits. A code Kinfolio doesn't list (say a currency withdrawn after an item
+ * ISO 4217 minor-unit digits. A code HeirFolder doesn't list (say a currency withdrawn after an item
  * was saved) falls back to 2, which is what almost every currency uses.
  */
 export function minorDigits(currency: string): number {

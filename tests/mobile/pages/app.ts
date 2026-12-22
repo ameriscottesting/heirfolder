@@ -2,7 +2,7 @@ import { browser, $, expect } from '@wdio/globals';
 import { APP_ID, IOS_APP } from '../apps.js';
 
 /**
- * The Kinfolio app on the phone, Android or iPhone. Its screens are a web page inside a web view
+ * The HeirFolder app on the phone, Android or iPhone. Its screens are a web page inside a web view
  * (Android's WebView, iOS's WKWebView), so most steps switch to the WEBVIEW context and use the
  * same accessible names as the Playwright page objects. Everything here works on both platforms;
  * platform-only checks (adb, the iOS share sheet) live in their own specs and use NATIVE_APP.
@@ -28,7 +28,7 @@ export class KinfolioApp {
           return false;
         }
       }, { timeout: 60_000, interval: 2_000 }).catch(() => false);
-      if (!launched) throw lastError instanceof Error ? lastError : new Error(`Kinfolio didn’t launch after reinstalling: ${String(lastError)}`);
+      if (!launched) throw lastError instanceof Error ? lastError : new Error(`HeirFolder didn’t launch after reinstalling: ${String(lastError)}`);
     }
     await this.web();
   }
@@ -54,10 +54,10 @@ export class KinfolioApp {
   }
 
   /**
-   * Kinfolio's own web view. After the app comes back from the background, an old WebView context
+   * HeirFolder's own web view. After the app comes back from the background, an old WebView context
    * can still be listed for a moment: the newest one is last. On iPhone, Apple's Google sign-in
    * sheet is a web page too, and can outlive the sheet in the list: so there, only a page at
-   * Kinfolio's own address (capacitor://localhost) counts.
+   * HeirFolder's own address (capacitor://localhost) counts.
    */
   private async kinfolioWebview(): Promise<string | undefined> {
     if (browser.isIOS) {
@@ -76,7 +76,7 @@ export class KinfolioApp {
       if ((await browser.queryAppState(APP_ID)) === 4) return true;
       await browser.activateApp(APP_ID);
       return false;
-    }, { timeout: 30_000, interval: 1_000, timeoutMsg: 'Kinfolio never came back to the foreground' });
+    }, { timeout: 30_000, interval: 1_000, timeoutMsg: 'HeirFolder never came back to the foreground' });
   }
 
   async native(): Promise<void> {

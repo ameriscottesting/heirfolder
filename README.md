@@ -1,11 +1,11 @@
-# Kinfolio
+# HeirFolder
 
 [![CI](https://github.com/ameriscottesting/kinfolio/actions/workflows/ci.yml/badge.svg)](https://github.com/ameriscottesting/kinfolio/actions/workflows/ci.yml)
 [![Test report](https://img.shields.io/badge/Playwright-latest%20report-2EAD33?logo=playwright)](https://ameriscottesting.github.io/kinfolio/report/)
 
 **An encrypted record of everything you own across the US, the UK and Colombia, with a plain-language guide for your family if something happens to you.**
 
-Kinfolio is also a showcase for a **Playwright + TypeScript test suite**: 442 unit tests, 156 API tests and cross-browser and mobile end-to-end tests, including the serverless build the Android app will run, run in GitHub Actions on every push. The latest HTML report is published to GitHub Pages, next to the app's [home page](https://ameriscottesting.github.io/kinfolio/) and [privacy policy](https://ameriscottesting.github.io/kinfolio/privacy/) (source in `site/`).
+HeirFolder is also a showcase for a **Playwright + TypeScript test suite**: 442 unit tests, 156 API tests and cross-browser and mobile end-to-end tests, including the serverless build the Android app will run, run in GitHub Actions on every push. The latest HTML report is published to GitHub Pages, next to the app's [home page](https://ameriscottesting.github.io/kinfolio/) and [privacy policy](https://ameriscottesting.github.io/kinfolio/privacy/) (source in `site/`).
 
 > Every name, number and institution in this repository is fictional demo data.
 
@@ -68,16 +68,16 @@ Running `npm run vault:demo` again resets the demo data and leaves every other p
 
 ## Windows app (one file, no install)
 
-Download **Kinfolio.exe** from the [latest release](https://github.com/ameriscottesting/kinfolio/releases/latest) (or from the "Windows app" workflow's artifacts), put it in a folder of its own, for example `C:\Users\you\Kinfolio\`, and double-click it.
+Download **HeirFolder.exe** from the [latest release](https://github.com/ameriscottesting/kinfolio/releases/latest) (or from the "Windows app" workflow's artifacts), put it in a folder of its own, for example `C:\Users\you\HeirFolder\`, and double-click it.
 
-- A small window opens and your browser shows Kinfolio. **Keep the window open while you use it**; closing it stops Kinfolio.
+- A small window opens and your browser shows HeirFolder. **Keep the window open while you use it**; closing it stops HeirFolder.
 - The first time, there are no profiles, so the page asks you to **create your profile**: your name and two passphrases. That creates your encrypted vault.
-- Everything is kept in a **`data` folder next to the .exe**. Back up that folder. To move Kinfolio to another computer, copy the .exe and the `data` folder together.
+- Everything is kept in a **`data` folder next to the .exe**. Back up that folder. To move HeirFolder to another computer, copy the .exe and the `data` folder together.
 - Double-clicking again while it's running just opens the page.
 - It doesn't need Node.js or anything else installed. It's large (around 100 MB) because it carries its own copy of Node.
 - The .exe isn't code-signed, so Windows SmartScreen may say it's from an unknown publisher the first time: choose **More info → Run anyway**.
 
-Build it yourself with `npm run build:exe` (makes `dist/Kinfolio.exe` on Windows, `dist/kinfolio` on macOS or Linux), and test the built file with `npm run test:exe`. CI builds and tests it on Windows for every pull request, and pushing a tag such as `v0.2.0` publishes it as a GitHub Release.
+Build it yourself with `npm run build:exe` (makes `dist/HeirFolder.exe` on Windows, `dist/heirfolder` on macOS or Linux), and test the built file with `npm run test:exe`. CI builds and tests it on Windows for every pull request, and pushing a tag such as `v0.2.0` publishes it as a GitHub Release.
 
 ## Android app
 
@@ -89,9 +89,9 @@ Build it yourself with `npm run build:exe` (makes `dist/Kinfolio.exe` on Windows
 - can open a vault file copied over from the PC (**Open a vault file** on the launch screen; this works on the PC too)
 - syncs with Google Drive, like the PC: **Add from Google Drive** on the launch screen brings over a profile your computer synced, and it stays in step from then on. Sign-in is Android's own (Google Identity Services, in a small native plugin), and nothing long-lived is stored by the app.
 
-Download **Kinfolio.apk** from the [latest release](https://github.com/ameriscottesting/kinfolio/releases/latest) and open it on your phone (Android 7 or later; allow installing from your browser or file manager when asked). It's signed with Kinfolio's own key, the one registered for Google sign-in, and each release installs over the last.
+Download **HeirFolder.apk** from the [latest release](https://github.com/ameriscottesting/kinfolio/releases/latest) and open it on your phone (Android 7 or later; allow installing from your browser or file manager when asked). It's signed with HeirFolder's own key, the one registered for Google sign-in, and each release installs over the last.
 
-CI builds two APKs on every pull request and tests both on an Android emulator with Appium: the debug build, which the full suite drives through its WebView, and the signed release build, which must start, be non-debuggable, carry the version from the tag and still block screenshots. A step also checks the release APK's signing certificate matches the key registered with Google, so a wrongly signed build fails before anyone installs it. Pushing a tag such as `v1.0.0` publishes Kinfolio.exe and Kinfolio.apk together as a GitHub Release, with the APK's version taken from the tag.
+CI builds two APKs on every pull request and tests both on an Android emulator with Appium: the debug build, which the full suite drives through its WebView, and the signed release build, which must start, be non-debuggable, carry the version from the tag and still block screenshots. A step also checks the release APK's signing certificate matches the key registered with Google, so a wrongly signed build fails before anyone installs it. Pushing a tag such as `v1.0.0` publishes HeirFolder.exe and HeirFolder.apk together as a GitHub Release, with the APK's version taken from the tag.
 
 ```bash
 cd mobile && npm install      # needs Node 24, JDK 21 and the Android SDK
@@ -116,7 +116,7 @@ npm run ios:simulator         # or: npx cap open ios
 
 ## Using it for real
 
-Start Kinfolio and choose **Add a profile** on the launch screen (or run `npm run vault:new`). Enter your name and two passphrases: yours, and one for your next of kin. Each person who uses this install gets their own profile and tile.
+Start HeirFolder and choose **Add a profile** on the launch screen (or run `npm run vault:new`). Enter your name and two passphrases: yours, and one for your next of kin. Each person who uses this install gets their own profile and tile.
 
 A new profile opens on the overview with a **Getting started** checklist: five steps that make the vault useful to your family. Each ticks itself off however you do it (typing, or importing a spreadsheet), and the checklist goes away once all five are done. You can hide it sooner; Settings brings it back.
 
@@ -156,29 +156,29 @@ Importing everything? Go in this order (every import page shows it too):
 For each one:
 
 1. **Download the template** (a CSV file) and open it in Excel, Google Sheets or Numbers. Add one row per item, then save it as CSV.
-2. **Choose the file.** Kinfolio checks every row with the same rules as the Add item form and shows what it found, row by row. Nothing is saved yet.
+2. **Choose the file.** HeirFolder checks every row with the same rules as the Add item form and shows what it found, row by row. Nothing is saved yet.
 3. If every row is ready, press **Import**. If some rows have problems, you can either:
    - **fix them** in your spreadsheet and choose the file again (everything is then imported together), or
-   - **import the rows that are ready** and skip the rest. Kinfolio then lists the skipped rows and offers them as a CSV with a "Problems" column. Fix that file and import it on its own: the rows already imported aren't in it, so nothing is refused as a duplicate.
+   - **import the rows that are ready** and skip the rest. HeirFolder then lists the skipped rows and offers them as a CSV with a "Problems" column. Fix that file and import it on its own: the rows already imported aren't in it, so nothing is refused as a duplicate.
 
 ![Import preview](docs/images/import.png)
 
 - For assets, only **Name, Type, Country and Value** are needed. A blank currency means the country's own, blank dates mean today, and blank ownership means sole.
 - For contacts: **Name, Role, Country**, and a phone number or an email. "Solicitor" and "Notary" count as Lawyer.
 - For documents: **Title, Type, Country and Where the original is**. "Needs apostille" is Yes or No.
-- For guide steps: **Step**, plus optional **Details**, **Order** (blank means after the steps already there, in file order) and **Contact** (one contact already in Kinfolio).
+- For guide steps: **Step**, plus optional **Details**, **Order** (blank means after the steps already there, in file order) and **Contact** (one contact already in HeirFolder).
 - Nothing is imported **unless you choose**: by default one bad row stops the whole file, so you never end up with half a spreadsheet by accident. Skipping bad rows is a separate button that says how many rows it will import and skip.
 - A mortgage secured on a row that has a problem is held back with that row, so a debt is never imported without what it's secured on.
 - **Names must be unique** (titles, for documents). Importing the same file twice is refused rather than doubling everything, and it's how assets can name contacts and documents unambiguously.
-- A mortgage or loan can name what it's **secured against**: something already in Kinfolio, or another row of the same file.
-- **Dates must be YYYY-MM-DD.** Excel sometimes rewrites dates in your computer's format when it saves a CSV. Kinfolio refuses those rather than guess whether 03/04 is March or April, and says so on the row.
+- A mortgage or loan can name what it's **secured against**: something already in HeirFolder, or another row of the same file.
+- **Dates must be YYYY-MM-DD.** Excel sometimes rewrites dates in your computer's format when it saves a CSV. HeirFolder refuses those rather than guess whether 03/04 is March or April, and says so on the row.
 - Amounts are read like the form reads them (`1,234.56`, `£1,234`, `COP 4,500,000`). Debts are positive amounts owed.
-- An asset's **Contacts** and **Documents** columns list names already in Kinfolio, separated by `;` (e.g. `Priya Shah; Andrés Restrepo`). A name Kinfolio doesn't know is flagged on that row.
+- An asset's **Contacts** and **Documents** columns list names already in HeirFolder, separated by `;` (e.g. `Priya Shah; Andrés Restrepo`). A name HeirFolder doesn't know is flagged on that row.
 - Rows whose name starts with `#` are skipped, which is how the template's examples stay out of your data.
 
 ## Exchange rates
 
-When the owner signs in, Kinfolio fetches current rates from US dollars to each currency the vault uses
+When the owner signs in, HeirFolder fetches current rates from US dollars to each currency the vault uses
 (its items, its saved rates and its totals currency) from [Frankfurter](https://frankfurter.dev): free,
 no API key, 200+ currencies from central banks and other official sources.
 
@@ -190,23 +190,23 @@ no API key, 200+ currencies from central banks and other official sources.
 
 | Setting | Default | |
 | --- | --- | --- |
-| `KINFOLIO_RATES_URL` | `https://api.frankfurter.dev/v2/rates?base=USD` | Kinfolio adds `quotes=` with the currencies it needs. Any service that returns Frankfurter v2 rows or a `{ base, date, rates }` object, for example `https://open.er-api.com/v6/latest/USD` ([ExchangeRate-API](https://www.exchangerate-api.com/docs/free), which asks for a credit link). Set to `off` to turn automatic rates off. |
+| `KINFOLIO_RATES_URL` | `https://api.frankfurter.dev/v2/rates?base=USD` | HeirFolder adds `quotes=` with the currencies it needs. Any service that returns Frankfurter v2 rows or a `{ base, date, rates }` object, for example `https://open.er-api.com/v6/latest/USD` ([ExchangeRate-API](https://www.exchangerate-api.com/docs/free), which asks for a credit link). Set to `off` to turn automatic rates off. |
 | `KINFOLIO_RATES_TIMEOUT_MS` | `5000` | How long sign-in waits for the rate service. |
 
 The only thing sent to the rate service is that URL, which lists the currency codes you use. No vault data ever leaves your computer.
 
 ## Google Drive sync
 
-Kinfolio can keep a profile's vault in a **Kinfolio** folder in your Google Drive, so your phone can open the same profile (the Android app has the same sync, see above). Set-up is a one-time job in the Google Cloud console: see **[docs/GOOGLE-SETUP.md](docs/GOOGLE-SETUP.md)**. Then, in **Settings → Google Drive sync**, choose **Connect Google Drive**, sign in, and choose **Sync this profile**.
+HeirFolder can keep a profile's vault in a **Kinfolio** folder in your Google Drive, so your phone can open the same profile (the Android app has the same sync, see above). Set-up is a one-time job in the Google Cloud console: see **[docs/GOOGLE-SETUP.md](docs/GOOGLE-SETUP.md)**. Then, in **Settings → Google Drive sync**, choose **Connect Google Drive**, sign in, and choose **Sync this profile**.
 
-- **Share with family:** once a profile syncs, **Settings → Family passphrases** can share it with each family member's Google account (read-only). Google emails them a link. Stopping sharing, or removing their passphrase, takes their access away in Drive. Kinfolio still only asks Google for `drive.file`.
-- **Opening a vault shared with you:** on the family member's computer or phone, **Open a vault shared with me** on the launch screen opens Google's file picker. They pick the file under *Shared with me* once (that's how `drive.file` lets Kinfolio read it), then type their family passphrase. Kinfolio keeps a copy on the device and another in their own Google Drive, and refreshes both each time they open it. A banner shows when it was last refreshed. If the owner's file goes away (they stop sharing, or their Google account is closed), the copy is kept as it was.
-- **Reminders and the executor letter:** if a family member's copy hasn't been refreshed for over 3 months, the banner asks them to refresh it. **Print a letter for your executor** (Settings → Family passphrases) prints a letter to keep with your will: where the vault is, how to install and open Kinfolio, and who has a family passphrase, with a blank line to write where each one is kept. It never contains a passphrase.
+- **Share with family:** once a profile syncs, **Settings → Family passphrases** can share it with each family member's Google account (read-only). Google emails them a link. Stopping sharing, or removing their passphrase, takes their access away in Drive. HeirFolder still only asks Google for `drive.file`.
+- **Opening a vault shared with you:** on the family member's computer or phone, **Open a vault shared with me** on the launch screen opens Google's file picker. They pick the file under *Shared with me* once (that's how `drive.file` lets HeirFolder read it), then type their family passphrase. HeirFolder keeps a copy on the device and another in their own Google Drive, and refreshes both each time they open it. A banner shows when it was last refreshed. If the owner's file goes away (they stop sharing, or their Google account is closed), the copy is kept as it was.
+- **Reminders and the executor letter:** if a family member's copy hasn't been refreshed for over 3 months, the banner asks them to refresh it. **Print a letter for your executor** (Settings → Family passphrases) prints a letter to keep with your will: where the vault is, how to install and open HeirFolder, and who has a family passphrase, with a blank line to write where each one is kept. It never contains a passphrase.
 - Only the **encrypted** vault file goes to Drive, exactly as it sits in `data/`. Google can't read it, and your passphrases never leave the computer.
-- Kinfolio asks for the narrowest Drive permission (`drive.file`): it can only see files it created, nothing else in your Drive.
-- After each change Kinfolio uploads the vault a few seconds later. Before you sign in, it fetches the latest copy (waiting at most 5 seconds). **Sync now** does both at any time.
+- HeirFolder asks for the narrowest Drive permission (`drive.file`): it can only see files it created, nothing else in your Drive.
+- After each change HeirFolder uploads the vault a few seconds later. Before you sign in, it fetches the latest copy (waiting at most 5 seconds). **Sync now** does both at any time.
 - If the profile changed on both devices since the last sync, nothing is overwritten. Settings shows a conflict and you choose: merge both copies, keep this computer's copy, keep the Drive copy, or keep both (the Drive copy becomes a separate profile). Drive keeps earlier versions of the file as well.
-- **Merge both copies** works record by record. Kinfolio fetches the version both devices last shared from Drive's history, keeps every record added, changed or deleted on only one side, and asks you only about records changed on both, showing the two versions side by side. Links to anything that was deleted are tidied away. If Drive no longer has that shared version, nothing deleted is lost: every record that differs asks for a choice instead.
+- **Merge both copies** works record by record. HeirFolder fetches the version both devices last shared from Drive's history, keeps every record added, changed or deleted on only one side, and asks you only about records changed on both, showing the two versions side by side. Links to anything that was deleted are tidied away. If Drive no longer has that shared version, nothing deleted is lost: every record that differs asks for a choice instead.
 - The Google sign-in is saved in `data/google-token.json`, readable only by your Windows account. **Disconnect Google Drive** revokes it with Google and deletes it. Like everything in `data/`, it is never committed: CI also refuses any Google client file or token, by name or content.
 
 ## How the data is protected
@@ -234,4 +234,4 @@ The **serverless build** (`npm run build:local`, written to `dist/local/`) is th
 
 ## Disclaimer
 
-Kinfolio helps your family *find* things. It isn't a will and isn't legal or financial advice. With assets in several countries, ask a lawyer whether you need a will in each jurisdiction.
+HeirFolder helps your family *find* things. It isn't a will and isn't legal or financial advice. With assets in several countries, ask a lawyer whether you need a will in each jurisdiction.

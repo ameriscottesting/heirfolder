@@ -1,7 +1,7 @@
 {
-  "name": "kinfolio-mobile-tests",
+  "name": "heirfolder-mobile-tests",
   "private": true,
-  "description": "Appium + WebdriverIO tests for the Kinfolio Android and iPhone apps, on an emulator and a simulator.",
+  "description": "Appium + WebdriverIO tests for the HeirFolder Android and iPhone apps, on an emulator and a simulator.",
   "type": "module",
   "scripts": {
     "drivers:android": "appium driver install uiautomator2@10.8.5",

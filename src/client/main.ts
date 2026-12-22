@@ -75,7 +75,7 @@ function layout(ctx: Ctx, content: Node): Node {
     h(
       'header',
       { className: 'topbar' },
-      h('a', { href: '#/guide', className: 'brand' }, h('img', { className: 'brand-logo', src: 'brand/kinfolio-logo.svg', alt: '' }), h('span', { className: 'visually-hidden' }, 'Kinfolio')),
+      h('a', { href: '#/guide', className: 'brand' }, h('img', { className: 'brand-logo', src: 'brand/heirfolder-logo.svg', alt: '' }), h('span', { className: 'visually-hidden' }, 'HeirFolder')),
       h(
         'nav',
         { 'aria-label': 'Main' },
@@ -125,7 +125,7 @@ function sharedCopyBanner(): HTMLElement {
         show(await api.refreshShared(), 'Refreshed.');
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) return signedOut('The vault was re-locked by its owner. Sign in again.');
-        show(status, 'Couldn’t refresh. Kinfolio will try again next time.');
+        show(status, 'Couldn’t refresh. HeirFolder will try again next time.');
       }
     });
     const stale = !status.lost && Date.now() - new Date(status.lastRefreshedAt).getTime() > REFRESH_REMINDER_DAYS * 86_400_000;
@@ -213,7 +213,7 @@ async function render(): Promise<void> {
   }
   mount(app, layout(ctx, view));
   const heading = app.querySelector('main h1');
-  document.title = `${heading?.textContent ?? 'Kinfolio'} · Kinfolio`;
+  document.title = `${heading?.textContent ?? 'HeirFolder'} · HeirFolder`;
   window.scrollTo(0, 0);
 }
 

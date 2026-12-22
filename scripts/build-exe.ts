@@ -1,7 +1,7 @@
 /**
- * Builds Kinfolio as one executable file with Node's "single executable application" support:
+ * Builds HeirFolder as one executable file with Node's "single executable application" support:
  *
- *   npm run build:exe        ->  dist/Kinfolio.exe on Windows (dist/kinfolio elsewhere)
+ *   npm run build:exe        ->  dist/HeirFolder.exe on Windows (dist/heirfolder elsewhere)
  *
  * Steps:
  *  1. Bundle the server (src/server/launcher.ts and everything it imports) into one CommonJS file
@@ -9,10 +9,10 @@
  *  2. List the web page's files (public/, including the compiled client in public/js) as assets,
  *     so the .exe can serve them without a public folder next to it.
  *  3. Ask Node to turn the script and assets into a "preparation blob".
- *  4. Copy the node executable that's running this script, give it Kinfolio's icon and name on
- *     Windows (rcedit, build-assets/kinfolio.ico), and inject the blob with postject.
+ *  4. Copy the node executable that's running this script, give it HeirFolder's icon and name on
+ *     Windows (rcedit, build-assets/heirfolder.ico), and inject the blob with postject.
  *
- * Kinfolio itself still has no runtime dependencies: esbuild and postject are only used here.
+ * HeirFolder itself still has no runtime dependencies: esbuild and postject are only used here.
  * Run `npm run build` first (build:exe does) so public/js holds the current client code.
  * See https://nodejs.org/api/single-executable-applications.html
  */
@@ -25,7 +25,7 @@ const root = resolve(import.meta.dirname, '..');
 const out = join(root, 'dist');
 const work = join(out, 'sea');
 const isWindows = process.platform === 'win32';
-const exe = join(out, isWindows ? 'Kinfolio.exe' : 'kinfolio');
+const exe = join(out, isWindows ? 'HeirFolder.exe' : 'heirfolder');
 // The fuse Node looks for to know a blob has been injected (from the Node docs).
 const SENTINEL = 'NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2';
 
@@ -75,13 +75,13 @@ run(process.execPath, ['--experimental-sea-config', config]);
 // 4. A copy of node with the blob injected.
 copyFileSync(process.execPath, exe);
 chmodSync(exe, 0o755);
-// On Windows, Kinfolio's own icon and name (Explorer, the taskbar, Properties) instead of Node's.
+// On Windows, HeirFolder's own icon and name (Explorer, the taskbar, Properties) instead of Node's.
 // Done before the blob goes in: rcedit rewrites the file's resources.
 if (isWindows) {
   const { rcedit } = await import('rcedit');
   await rcedit(exe, {
-    icon: join(root, 'build-assets', 'kinfolio.ico'),
-    'version-string': { ProductName: 'Kinfolio', FileDescription: 'Kinfolio', OriginalFilename: 'Kinfolio.exe', InternalFilename: 'Kinfolio', CompanyName: 'Kinfolio' },
+    icon: join(root, 'build-assets', 'heirfolder.ico'),
+    'version-string': { ProductName: 'HeirFolder', FileDescription: 'HeirFolder', OriginalFilename: 'HeirFolder.exe', InternalFilename: 'HeirFolder', CompanyName: 'HeirFolder' },
   });
 }
 if (process.platform === 'darwin') run('codesign', ['--remove-signature', exe]);

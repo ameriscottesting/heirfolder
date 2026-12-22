@@ -1,5 +1,5 @@
 {
-  "name": "kinfolio",
+  "name": "heirfolder",
   "version": "0.1.0",
   "description": "An encrypted, multi-currency register of everything you own, with a plain-language guide for your next of kin. Built as a showcase for a Playwright + TypeScript test suite.",
   "private": true,

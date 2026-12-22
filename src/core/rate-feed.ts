@@ -6,7 +6,7 @@ import type { ExchangeRates } from '../shared/types.js';
  *
  * The default is Frankfurter (https://frankfurter.dev): free, no API key, no quota, open source,
  * with rates for 200+ currencies from central banks and other official sources. The URL is configurable,
- * and two response shapes are understood, so you can point Kinfolio at a self-hosted Frankfurter
+ * and two response shapes are understood, so you can point HeirFolder at a self-hosted Frankfurter
  * or at ExchangeRate-API's open endpoint without code changes:
  *
  * - Frankfurter v2:      [{ "date": "2026-12-11", "base": "USD", "quote": "GBP", "rate": 0.79 }, ...]

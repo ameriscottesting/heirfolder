@@ -1,6 +1,6 @@
 /**
  * A vault someone shared with you in Google Drive (the family side of "Share with family"), as the
- * app's screens see it. Kinfolio keeps a copy on this device and in your own Drive, and refreshes
+ * app's screens see it. HeirFolder keeps a copy on this device and in your own Drive, and refreshes
  * both from the shared file whenever you open it.
  */
 export interface SharedCopyStatus {
@@ -24,5 +24,5 @@ export interface PickResult {
   fileIds?: string[];
 }
 
-/** How long before Kinfolio reminds a family member to open their copy again. */
+/** How long before HeirFolder reminds a family member to open their copy again. */
 export const REFRESH_REMINDER_DAYS = 90;

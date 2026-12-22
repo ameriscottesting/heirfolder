@@ -10,7 +10,7 @@ import { APP_ID } from '../../apps.js';
 // heading both say "Create your profile"), so take the first match.
 const text = (fragment: string) => $(`android=new UiSelector().textContains("${fragment}").instance(0)`);
 
-describe('Kinfolio release APK', () => {
+describe('HeirFolder release APK', () => {
   it('starts on the first-run screen', async () => {
     await expect(text('Create your profile')).toBeDisplayed({ wait: 60_000 });
     await expect(text('kept on this device')).toBeDisplayed();

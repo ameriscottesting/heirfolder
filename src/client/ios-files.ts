@@ -3,7 +3,7 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 /**
  * The iPhone app's web view (WKWebView) quietly ignores two things the desktop page relies on:
  * download links (`<a download>`: the CSV template, the skipped rows) and `window.print()` (the
- * Family guide). On iPhone both go to Kinfolio's own native plugin instead (KinfolioFiles in
+ * Family guide). On iPhone both go to HeirFolder's own native plugin instead (KinfolioFiles in
  * mobile/ios/App/App/KinfolioFilesPlugin.swift): a download opens iOS's share sheet, where the
  * file can be saved to Files, sent by Mail or AirDropped, and printing opens iOS's print panel.
  *
@@ -38,12 +38,12 @@ export function useIosFiles(bridge: FilesBridge | null = iosFilesBridge()): void
         const text = await (await fetch(link.href)).text();
         await bridge.share({ fileName: downloadName(link.getAttribute('download')), text });
       } catch (err) {
-        console.error('Kinfolio: could not share the file', err);
+        console.error('HeirFolder: could not share the file', err);
       }
     })();
   }, true);
 
   window.print = () => {
-    bridge.print().catch((err) => console.error('Kinfolio: could not print', err));
+    bridge.print().catch((err) => console.error('HeirFolder: could not print', err));
   };
 }

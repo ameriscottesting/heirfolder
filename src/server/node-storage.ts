@@ -4,7 +4,7 @@ import { basename, join, resolve } from 'node:path';
 import type { Storage } from '../core/storage.js';
 
 /**
- * Keeps Kinfolio's files in one folder on disk: the profile list and one encrypted vault per
+ * Keeps HeirFolder's files in one folder on disk: the profile list and one encrypted vault per
  * profile. Files are written owner-only (mode 600) and replaced atomically via a temporary file.
  */
 export class FolderStorage implements Storage {

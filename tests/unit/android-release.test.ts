@@ -46,7 +46,7 @@ describe('Android release version from the git tag', () => {
 describe('Android release signature check', () => {
   const sha1 = 'BD:0F:CA:82:25:41:FF:C2:BB:99:B5:3C:16:FF:1C:01:4E:5B:A0:F6';
   const apksigner = [
-    'Signer #1 certificate DN: CN=Kinfolio',
+    'Signer #1 certificate DN: CN=HeirFolder',
     `Signer #1 certificate SHA-256 digest: ${'ab'.repeat(32)}`,
     `Signer #1 certificate SHA-1 digest: ${sha1.replace(/:/g, '').toLowerCase()}`,
     `Signer #1 certificate MD5 digest: ${'cd'.repeat(16)}`,

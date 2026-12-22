@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 
 /**
- * The Kinfolio builds these tests drive. Both phones use the same app ID (Android's package name,
+ * The HeirFolder builds these tests drive. Both phones use the same app ID (Android's package name,
  * iOS's bundle ID). Paths can be overridden, e.g. to test a build downloaded from CI:
  *
  *   KINFOLIO_APK           the Android debug APK (default: the one Gradle builds)

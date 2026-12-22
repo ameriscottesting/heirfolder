@@ -26,7 +26,7 @@ test('the owner prints a letter naming each family member, with no passphrase in
   await expect(letter.getByTestId('letter-how')).toContainText('https://ameriscottesting.github.io/kinfolio/');
   await expect(letter).toContainText('It does not contain any passphrase.');
   await expect(letter.getByRole('button', { name: 'Print this letter' })).toBeVisible();
-  await expect(page).toHaveTitle('Letter to my executor · Kinfolio');
+  await expect(page).toHaveTitle('Letter to my executor · HeirFolder');
 
   const text = await page.locator('body').innerText();
   for (const secret of [freshProfile.ownerPassphrase, freshProfile.familyPassphrase, maria.passphrase]) {
