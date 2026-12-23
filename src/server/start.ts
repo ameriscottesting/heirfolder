@@ -20,13 +20,19 @@ export interface StartOptions {
   env?: NodeJS.ProcessEnv;
 }
 
+export interface StartedServer {
+  server: Server;
+  profiles: ProfileRegistry;
+  sync: SyncEngine;
+}
+
 export class StartError extends Error {}
 
 /**
  * Build the app from environment settings and start listening on localhost.
  * Shared by `npm start` (src/server/index.ts) and the Windows .exe (src/server/launcher.ts).
  */
-export async function startServer({ port, dataDir, publicDir, env = process.env }: StartOptions): Promise<{ server: Server; profiles: ProfileRegistry }> {
+export async function startServer({ port, dataDir, publicDir, env = process.env }: StartOptions): Promise<StartedServer> {
   const fixedToday = env.KINFOLIO_TODAY;
   const maxProfiles = env.KINFOLIO_MAX_PROFILES ? Number(env.KINFOLIO_MAX_PROFILES) : undefined;
   const profiles = new ProfileRegistry(resolve(dataDir), { maxProfiles });
@@ -97,5 +103,5 @@ export async function startServer({ port, dataDir, publicDir, env = process.env 
       resolveListen();
     });
   });
-  return { server, profiles };
+  return { server, profiles, sync: engine };
 }

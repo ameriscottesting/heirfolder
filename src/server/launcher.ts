@@ -1,8 +1,9 @@
 import { spawn } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { getAsset, isSea } from 'node:sea';
+import { findBrowser, openAppWindow, showMessage, windowClosed, windowProfileDir } from './app-window.js';
 import { embeddedFiles } from './static-files.js';
-import { startServer, StartError } from './start.js';
+import { startServer, StartError, type StartedServer } from './start.js';
 
 /**
  * The entry point of the single-file Windows app (HeirFolder.exe, built by scripts/build-exe.ts).
@@ -10,10 +11,10 @@ import { startServer, StartError } from './start.js';
  * Double-click it and it:
  *  1. keeps its data in a "data" folder next to the .exe (so the whole install is one folder you can back up),
  *  2. starts HeirFolder on http://localhost:4310, or finds the copy that's already running,
- *  3. opens that page in the default browser. With no profiles yet, the page asks you to create your
- *     profile and vault (the launch screen's first-run form).
- *
- * The console window stays open while HeirFolder runs. Closing it stops HeirFolder.
+ *  3. on Windows, opens that page in its own window (see app-window.ts), with no terminal, and stops
+ *     when the window is closed. Elsewhere it opens the default browser and runs until the terminal
+ *     is closed. With no profiles yet, the page asks you to create your profile and vault (the
+ *     launch screen's first-run form).
  */
 
 export const DEFAULT_PORT = 4310;
@@ -65,38 +66,100 @@ function waitForEnter(): Promise<void> {
   return new Promise((done) => process.stdin.once('data', () => done()));
 }
 
+/** A failure the person has to know about: a message box on Windows, where there's no terminal. */
+async function reportProblem(message: string): Promise<void> {
+  console.error(message);
+  if (process.platform === 'win32') await showMessage(message, 'error');
+  else await waitForEnter();
+}
+
+/** Open HeirFolder's window, or null if there's no Edge or Chrome to show it. */
+function openWindow(env: NodeJS.ProcessEnv, url: string, port: number) {
+  const browser = findBrowser(env);
+  const profileDir = windowProfileDir(env, port);
+  if (!browser || !profileDir) return null;
+  try {
+    return openAppWindow(browser, url, profileDir);
+  } catch (err) {
+    console.error(`HeirFolder's window could not open: ${(err as Error).message}`);
+    return null;
+  }
+}
+
+/**
+ * Windows: show HeirFolder in its own window, and return once it has been closed and any change
+ * still waiting has reached Google Drive.
+ */
+async function runInWindow(env: NodeJS.ProcessEnv, url: string, port: number, { sync }: StartedServer): Promise<void> {
+  const window = openWindow(env, url, port);
+  if (window) {
+    let result = await windowClosed(window);
+    while (result === 'closed') {
+      await atMost(15_000, sync.flush());
+      // Opened again in the meantime: that window is using this HeirFolder, so carry on.
+      if (!window.inUse()) return;
+      result = await windowClosed(window);
+    }
+  }
+  // No window of our own: use the default browser. The message box is then the way to stop HeirFolder.
+  openBrowser(url);
+  const shown = await showMessage('HeirFolder is open in your web browser.\n\nKeep this message open while you use it. Choose OK to close HeirFolder.', 'info', env);
+  // If even that can't be shown, stay running rather than stop while the page is being used.
+  if (!shown) await new Promise(() => undefined);
+  await atMost(15_000, sync.flush());
+}
+
+async function atMost(ms: number, work: Promise<unknown>): Promise<void> {
+  await Promise.race([work.catch(() => undefined), new Promise((done) => setTimeout(done, ms))]);
+}
+
+/** Let requests that are being answered finish, so a save is never cut short. */
+async function stop({ server }: StartedServer): Promise<void> {
+  const closed = new Promise((done) => server.close(done));
+  server.closeIdleConnections();
+  await atMost(5_000, closed);
+}
+
 async function main(): Promise<void> {
   const env = process.env;
   const packaged = isSea();
-  const port = portFor(env);
-  const url = `http://localhost:${port}`;
+  const windows = process.platform === 'win32';
+  let url = '';
+  let port = DEFAULT_PORT;
   const openPage = env.KINFOLIO_NO_BROWSER !== '1';
-  const dataDir = dataDirFor(env, packaged, process.execPath);
-  // From source (npm run start:launcher) the page comes from public/; in the .exe it's embedded.
-  const publicDir = packaged ? embeddedFiles(getAsset) : resolve('public');
 
   console.log('HeirFolder');
   console.log('========');
   try {
-    const { profiles } = await startServer({ port, dataDir, publicDir, env });
-    const count = (await profiles.list()).length;
+    port = portFor(env);
+    url = `http://localhost:${port}`;
+    const dataDir = dataDirFor(env, packaged, process.execPath);
+    // From source (KINFOLIO_LAUNCHER=1) the page comes from public/; in the .exe it's embedded.
+    const publicDir = packaged ? embeddedFiles(getAsset) : resolve('public');
+    const started = await startServer({ port, dataDir, publicDir, env });
+    const count = (await started.profiles.list()).length;
     console.log(`Running at ${url}`);
     console.log(`Your data is kept in ${dataDir}`);
     console.log(count ? `${count} ${count === 1 ? 'profile' : 'profiles'} found.` : 'No profiles yet: the page will ask you to create yours.');
+    if (openPage && windows) {
+      await runInWindow(env, url, port, started);
+      await stop(started);
+      process.exit(0);
+    }
     console.log('\nKeep this window open while you use HeirFolder. Close it to stop HeirFolder.');
     if (openPage) openBrowser(url);
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'EADDRINUSE') {
       if (await alreadyRunning(url)) {
         console.log(`HeirFolder is already running at ${url}. Opening it.`);
-        if (openPage) openBrowser(url);
+        // The window joins the one that's already open, and the HeirFolder that's running watches both.
+        if (openPage && !(windows && openWindow(env, url, port))) openBrowser(url);
         return;
       }
-      console.error(`Port ${port} is being used by another program. Close it, or set PORT to another number and start HeirFolder again.`);
+      await reportProblem(`Port ${port} is being used by another program. Close it, or set PORT to another number and start HeirFolder again.`);
     } else {
-      console.error(err instanceof StartError ? err.message : `HeirFolder could not start: ${(err as Error).message}`);
+      await reportProblem(err instanceof StartError ? err.message : `HeirFolder could not start: ${(err as Error).message}`);
     }
-    await waitForEnter();
     process.exit(1);
   }
 }

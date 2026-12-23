@@ -92,8 +92,9 @@ The biggest risk in a parallel suite is tests interfering with each other. The r
 
 **The Windows app doesn't work**
 - `npm run build:exe` bundles the server with esbuild and embeds the web page as assets in a copy of Node (single executable application). `tests/exe/` runs the same page objects against that executable with its own config (`playwright.exe.config.ts`): a new install opens on "Create your profile" with no demo profile, every page file comes from inside the .exe (and `..` can't climb out), the first profile's vault lands in the data folder, and both passphrases open it afterwards.
+- `tests/exe/window.spec.ts` double-clicks the .exe on Windows with the real Edge: it opens its own window and no terminal, a second double-click joins the first, closing the windows stops the program, and a taken port is explained in a message box.
 - CI builds and tests it on `windows-latest` (`.github/workflows/release.yml`) for every pull request, and attaches it to a GitHub Release on a `v*` tag.
-- Unit tests cover the launcher's choices: data folder next to the .exe unless `KINFOLIO_DATA_DIR` says otherwise, port validation, how each system opens the browser, and safe file paths for embedded and on-disk files.
+- Unit tests cover the launcher's choices: data folder next to the .exe unless `KINFOLIO_DATA_DIR` says otherwise, port validation, which browser shows the window (Edge, then Chrome, then the default browser), telling a closed window from one handed over to another process, how each system opens the browser, and safe file paths for embedded and on-disk files.
 
 **A first-time user gets lost**
 - The getting-started checklist is unit tested table-first (what counts as "how to claim" written: blank, only spaces, only on a closed item) and end to end: it starts at 0 of 5, ticks off things added through the API (not only through its own links), links straight to the first item still missing instructions, stays hidden after a reload once hidden, comes back from Settings, and never shows for family or for the complete demo profile.

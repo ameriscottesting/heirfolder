@@ -70,10 +70,11 @@ Running `npm run vault:demo` again resets the demo data and leaves every other p
 
 Download **HeirFolder.exe** from the [latest release](https://github.com/ameriscottesting/heirfolder/releases/latest) (or from the "Windows app" workflow's artifacts), put it in a folder of its own, for example `C:\Users\you\HeirFolder\`, and double-click it.
 
-- A small window opens and your browser shows HeirFolder. **Keep the window open while you use it**; closing it stops HeirFolder.
+- HeirFolder opens in **its own window**, with no terminal, tabs or address bar. **Closing the window stops HeirFolder.** If you changed something just before, it finishes sending it to Google Drive first (15 seconds at most).
+- The window is shown by Microsoft Edge, which comes with Windows, or by Chrome if Edge has been removed. With neither, HeirFolder opens in your default browser, and a small message stays open: choose **OK** on it to stop HeirFolder. The window's browser files are kept apart from your everyday browsing, in `%LOCALAPPDATA%\HeirFolder`; they hold no vault data and can be deleted while HeirFolder is closed.
 - The first time, there are no profiles, so the page asks you to **create your profile**: your name and two passphrases. That creates your encrypted vault.
 - Everything is kept in a **`data` folder next to the .exe**. Back up that folder. To move HeirFolder to another computer, copy the .exe and the `data` folder together.
-- Double-clicking again while it's running just opens the page.
+- Double-clicking again while it's running opens another window on the same HeirFolder. It stops when the last one is closed.
 - It doesn't need Node.js or anything else installed. It's large (around 100 MB) because it carries its own copy of Node.
 - The .exe isn't code-signed, so Windows SmartScreen may say it's from an unknown publisher the first time: choose **More info → Run anyway**.
 

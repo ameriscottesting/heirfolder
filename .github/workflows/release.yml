@@ -52,8 +52,9 @@ jobs:
           path: dist/HeirFolder.exe
           retention-days: 30
 
+      # Kept for passing runs too: it has pictures of the app's window.
       - name: Upload test report
-        if: ${{ failure() }}
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: exe-test-report
