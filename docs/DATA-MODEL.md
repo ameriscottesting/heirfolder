@@ -1,6 +1,6 @@
 # Data model
 
-HeirFolder records **what you own, what you owe, who to call and where the papers are**, across the US, the UK and Colombia. Every field is there because a next of kin would need it. The types live in [`src/shared/types.ts`](../src/shared/types.ts) and the rules in [`src/shared/validation.ts`](../src/shared/validation.ts).
+HeirFolder records **what you own, what you owe, who to call and where the papers are**, in any country and any currency. Every field is there because a next of kin would need it. The types live in [`src/shared/types.ts`](../src/shared/types.ts) and the rules in [`src/shared/validation.ts`](../src/shared/validation.ts).
 
 ## Design principles
 
