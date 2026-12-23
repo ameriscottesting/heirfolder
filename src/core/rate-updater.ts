@@ -1,5 +1,6 @@
 import { fetchUsdRates, RateFetchError, type FetchRatesOptions } from './rate-feed.js';
 import type { ExchangeRates, RateUpdateStatus } from '../shared/types.js';
+import type { VaultStore } from './vault-store.js';
 
 export interface RateUpdaterOptions extends FetchRatesOptions {
   /** The rate service URL, or null when automatic rates are turned off. */
@@ -88,6 +89,19 @@ export class RateUpdater {
       return finish('failed', `Couldn't update rates: ${reason}. ${kept}`);
     }
   }
+}
+
+/** The updater for one profile's vault: fetches the currencies the vault uses and saves into it. */
+export function vaultRateUpdater(store: VaultStore, options: Pick<RateUpdaterOptions, 'url' | 'today' | 'timeoutMs'>): RateUpdater {
+  return new RateUpdater({
+    ...options,
+    getRates: () => store.read().rates,
+    getCurrencies: () => {
+      const { rates, assets, settings } = store.read();
+      return [...Object.keys(rates.usdTo), ...assets.map((a) => a.currency), settings.reportingCurrency];
+    },
+    saveRates: (rates) => store.update((d) => void (d.rates = rates)),
+  });
 }
 
 function hostOf(url: string): string {

@@ -4,6 +4,8 @@ import { ApiError, createApi } from '../core/api.js';
 import { ProfileRegistry } from '../core/profiles.js';
 import { webCrypto } from '../core/web-crypto.js';
 import { Capacitor, registerPlugin } from '@capacitor/core';
+import { DEFAULT_RATES_URL } from '../core/rate-feed.js';
+import { vaultRateUpdater } from '../core/rate-updater.js';
 import { GOOGLE_DRIVE } from '../core/drive.js';
 import { PhoneGoogleAccount, type GoogleBridge } from '../core/phone-google.js';
 import { SyncEngine } from '../core/sync.js';
@@ -15,6 +17,8 @@ import { useIosFiles } from './ios-files.js';
  * at the fake Google, and tests supply their own sign-in in place of Android's.
  */
 declare const __GOOGLE_BASE__: string;
+/** Set for the test build only, like __GOOGLE_BASE__: the fake exchange rate service's address. */
+declare const __RATES_URL__: string;
 
 /**
  * Serverless mode: HeirFolder's API (src/core/api.ts) runs inside the page, with vaults kept in
@@ -84,7 +88,17 @@ const shared = account
     drive: { endpoints: __GOOGLE_BASE__ ? { api: `${__GOOGLE_BASE__}/drive/v3`, upload: `${__GOOGLE_BASE__}/upload/drive/v3` } : GOOGLE_DRIVE },
   })
   : undefined;
-const api = createApi({ profiles, today, sync, shared });
+const api = createApi({
+  profiles,
+  today,
+  sync,
+  shared,
+  // The same automatic exchange rates as on the desktop: at the owner's sign-in and on demand.
+  // The rate service dates its rates in UTC, so "not in the future" is checked against the UTC
+  // date: in the evening in the Americas that's already tomorrow.
+  rateUpdaterFor: (store) =>
+    vaultRateUpdater(store, { url: __RATES_URL__ || DEFAULT_RATES_URL, today: () => new Date().toISOString().slice(0, 10) }),
+});
 let session: string | undefined;
 
 const copy = (value: unknown): unknown => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
@@ -103,6 +117,9 @@ useLocalTransport(async (method, path, body) => {
     },
   });
   if (res.session !== undefined) session = res.session ?? undefined;
+  // Signing in can wait a few seconds for the network. If the app went to the background in the
+  // meantime there was no session to lock yet, so lock it now.
+  if (res.session && document.visibilityState === 'hidden') await lockNow();
   return { status: res.status, body: copy(res.body) };
 });
 

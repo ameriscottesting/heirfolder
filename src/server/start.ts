@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { createApp } from './app.js';
 import { DEFAULT_RATES_URL } from '../core/rate-feed.js';
 import { ProfileRegistry } from './profiles.js';
-import { RateUpdater } from '../core/rate-updater.js';
+import { vaultRateUpdater } from '../core/rate-updater.js';
 import { SyncEngine } from '../core/sync.js';
 import { SharedCopies } from '../core/shared-copies.js';
 import { DriveClient } from '../core/drive.js';
@@ -81,18 +81,7 @@ export async function startServer({ port, dataDir, publicDir, env = process.env 
     publicDir,
     today,
     sync: { engine, auth, shared },
-    rateUpdaterFor: (store) =>
-      new RateUpdater({
-        url: ratesUrl,
-        timeoutMs: ratesTimeoutMs,
-        today,
-        getRates: () => store.read().rates,
-        getCurrencies: () => {
-          const { rates, assets, settings } = store.read();
-          return [...Object.keys(rates.usdTo), ...assets.map((a) => a.currency), settings.reportingCurrency];
-        },
-        saveRates: (rates) => store.update((d) => void (d.rates = rates)),
-      }),
+    rateUpdaterFor: (store) => vaultRateUpdater(store, { url: ratesUrl, timeoutMs: ratesTimeoutMs, today }),
   });
 
   // Bind to localhost only: this is a personal tool, not something to expose to a network.

@@ -81,7 +81,8 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   if (res.status < 200 || res.status >= 300) {
     throw new ApiError(res.status, json.error ?? `Request failed (${res.status})`, json.fields, json);
   }
-  return json as T;
+  // A successful answer can be null ("there isn't one"): keep it, so callers can tell.
+  return (res.body === undefined ? {} : res.body) as T;
 }
 
 export interface SessionInfo {
