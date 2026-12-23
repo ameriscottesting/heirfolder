@@ -70,8 +70,6 @@ $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
 [System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
 $i.Save('${path}')`);
-  powershell(`Add-Type -AssemblyName System.Drawing; $i=[System.Drawing.Image]::FromFile('${path}'); $i.Save('${path}.jpg',[System.Drawing.Imaging.ImageFormat]::Jpeg); $i.Dispose()`); // TEMPORARY
-  console.log(`PICTURE ${name} ${readFileSync(`${path}.jpg`).toString('base64')} END`); // TEMPORARY
   await test.info().attach(name, { path, contentType: 'image/png' });
 }
 
