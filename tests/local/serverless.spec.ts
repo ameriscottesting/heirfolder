@@ -1,8 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { test as base, expect, type Page } from '@playwright/test';
 import { buildAsset, buildImportCsv, buildImportRow, buildProfile, uid } from '../data/factories';
-import { AppShell, AssetFormPage, AssetListPage, ImportPage, LoginPage, NewProfilePage } from '../pages';
-import { LOCAL_URL, TEST_TODAY } from '../support/constants';
+import { AppShell, AssetFormPage, AssetListPage, ImportPage, LoginPage, NewProfilePage, SettingsPage } from '../pages';
+import { FAKE_RATES_PHONE_ORIGIN, LOCAL_URL, TEST_TODAY } from '../support/constants';
 import { createVaultFile } from '../../src/server/crypto';
 import { buildDemoVault, DEMO_PASSPHRASES } from '../../src/core/demo-data';
 
@@ -202,6 +202,75 @@ test.describe('Serverless build (Android engine)', () => {
     await page.getByLabel('Passphrase').fill('any-passphrase-at-all');
     await page.getByRole('button', { name: 'Open vault' }).click();
     await expect(page.locator('#open-vault-vault-error')).toHaveText('This is not an HeirFolder vault file');
+  });
+
+  test.describe('exchange rates', () => {
+    const RATES = `${FAKE_RATES_PHONE_ORIGIN}/v2/rates**`;
+
+    test('Update rates now fetches rates for the currencies in use @smoke', async ({ profile: _, assetForm, shell, page, offOrigin }) => {
+      await assetForm.gotoNew();
+      await assetForm.fill({ name: `Pounds ${uid()}`, value: '78.00', country: '🇬🇧 United Kingdom' });
+      await assetForm.submitAdd.click();
+      await expect(page).toHaveURL(/#\/assets\//);
+
+      const settings = new SettingsPage(page);
+      await page.goto('/#/settings');
+      await settings.updateRatesNow.click();
+      await expect(shell.flash).toHaveText('Exchange rates updated.');
+      await expect(settings.gbpRate).toHaveValue('0.78');
+      await expect(settings.ratesAsOf).toHaveValue('2026-11-20');
+      await expect(settings.autoRatesStatus).toHaveText(`Updated from ${new URL(FAKE_RATES_PHONE_ORIGIN).host} with rates from 2026-11-20.`);
+      // Only the currency codes are sent.
+      expect(offOrigin).toEqual([`${FAKE_RATES_PHONE_ORIGIN}/v2/rates?base=USD&quotes=GBP`]);
+    });
+
+    test('signing in fetches them, and offline says why it could not', async ({ profile, assetForm, shell, loginPage, page }) => {
+      await assetForm.gotoNew();
+      await assetForm.fill({ name: `Pounds ${uid()}`, value: '78.00', country: '🇬🇧 United Kingdom' });
+      await assetForm.submitAdd.click();
+      await expect(page).toHaveURL(/#\/assets\//);
+      const settings = new SettingsPage(page);
+
+      await page.route(RATES, (route) => route.abort('internetdisconnected'));
+      await page.goto('/#/settings');
+      await settings.updateRatesNow.click();
+      await expect(shell.flash).toHaveText("Couldn't update exchange rates.");
+      await expect(settings.autoRatesStatus).toContainText("Couldn't reach the rate service. Check your internet connection");
+
+      await page.unroute(RATES);
+      await shell.lockButton.click();
+      await loginPage.chooseProfile(profile.name);
+      await loginPage.unlock(profile.ownerPassphrase);
+      await expect(shell.roleBadge).toHaveText('Owner');
+      await page.goto('/#/settings');
+      await expect(settings.gbpRate).toHaveValue('0.78');
+    });
+
+    test('going to the background while sign-in waits for rates still locks', async ({ profile, assetForm, shell, loginPage, page }) => {
+      await assetForm.gotoNew();
+      await assetForm.fill({ name: `Pounds ${uid()}`, value: '78.00', country: '🇬🇧 United Kingdom' });
+      await assetForm.submitAdd.click();
+      await expect(page).toHaveURL(/#\/assets\//);
+      await shell.lockButton.click();
+
+      let release = () => {};
+      const held = new Promise<void>((resolve) => (release = resolve));
+      await page.route(RATES, async (route) => {
+        await held;
+        await route.continue();
+      });
+      await loginPage.chooseProfile(profile.name);
+      const asked = page.waitForRequest(RATES);
+      await loginPage.unlock(profile.ownerPassphrase);
+      await asked;
+      await page.evaluate(() => {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      release();
+      await expect(loginPage.tile(profile.name)).toBeVisible();
+      await expect(shell.roleBadge).toHaveCount(0);
+    });
   });
 
   test('locks when the app goes to the background', async ({ profile, page, shell, loginPage }) => {
