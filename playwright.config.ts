@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 import {
   FAKE_GOOGLE_CLIENT_ID, FAKE_GOOGLE_PHONE_PORT, FAKE_GOOGLE_PHONE_URL, FAKE_GOOGLE_PORT, FAKE_GOOGLE_URL, SYNC_DATA_DIR, SYNC_PORT, SYNC_URL,
 } from './tests/support/constants';
-import { BASE_URL, LOCAL_URL, FAKE_RATES_ORIGIN, FAKE_RATES_PORT, FAKE_RATES_URL, PORT, STORAGE_STATE, TEST_DATA_DIR, TEST_TODAY } from './tests/support/constants';
+import { BASE_URL, LOCAL_URL, FAKE_RATES_PHONE_ORIGIN, FAKE_RATES_PHONE_PORT, FAKE_RATES_PHONE_URL, FAKE_RATES_ORIGIN, FAKE_RATES_PORT, FAKE_RATES_URL, PORT, STORAGE_STATE, TEST_DATA_DIR, TEST_TODAY } from './tests/support/constants';
 
 /**
  * Test projects run in this order:
@@ -97,12 +97,12 @@ export default defineConfig({
   webServer: [
     {
       // The serverless build as plain files (rebuilt first, so it's never stale).
-      // This is the test build: Google's addresses point at the phone tests' fake Google.
+      // This is the test build: Google and the rate service are the phone tests' own fakes.
       command: 'npm run build:local && npx tsx tests/support/local-server-cli.ts',
       url: LOCAL_URL,
       reuseExistingServer: !!process.env.PW_REUSE_SERVER,
       timeout: 60_000,
-      env: { KINFOLIO_GOOGLE_BASE_URL: FAKE_GOOGLE_PHONE_URL },
+      env: { KINFOLIO_GOOGLE_BASE_URL: FAKE_GOOGLE_PHONE_URL, KINFOLIO_RATES_URL: FAKE_RATES_PHONE_URL },
     },
     {
       command: 'npx tsx tests/support/fake-google-cli.ts',
@@ -118,6 +118,14 @@ export default defineConfig({
       reuseExistingServer: !!process.env.PW_REUSE_SERVER,
       timeout: 30_000,
       env: { FAKE_RATES_PORT: String(FAKE_RATES_PORT) },
+    },
+    {
+      // The phone build's own fake rate service.
+      command: 'npx tsx tests/support/fake-rates-cli.ts',
+      url: `${FAKE_RATES_PHONE_ORIGIN}/__hits`,
+      reuseExistingServer: !!process.env.PW_REUSE_SERVER,
+      timeout: 30_000,
+      env: { FAKE_RATES_PORT: String(FAKE_RATES_PHONE_PORT) },
     },
     {
       // An offline fake of Google's sign-in and Drive, for the sync tests.

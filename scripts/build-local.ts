@@ -9,6 +9,7 @@ import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { DEFAULT_RATES_URL } from '../src/core/rate-feed.js';
 
 /**
  * KINFOLIO_GOOGLE_BASE_URL makes the test build: Google's addresses point at the fake Google
@@ -17,6 +18,12 @@ import { build } from 'esbuild';
 const googleBase = (process.env.KINFOLIO_GOOGLE_BASE_URL ?? '').replace(/\/$/, '');
 if (googleBase && !/^http:\/\/127\.0\.0\.1:\d+$/.test(googleBase)) {
   throw new Error('KINFOLIO_GOOGLE_BASE_URL is only for tests: it must be http://127.0.0.1:<port>');
+}
+
+/** KINFOLIO_RATES_URL, for the test build too: the fake rate service (tests/support/fake-rates-server.ts). */
+const ratesUrl = process.env.KINFOLIO_RATES_URL ?? '';
+if (ratesUrl && !/^http:\/\/127\.0\.0\.1:\d+\//.test(ratesUrl)) {
+  throw new Error('KINFOLIO_RATES_URL is only for tests here: it must be http://127.0.0.1:<port>/...');
 }
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -33,7 +40,7 @@ await build({
   target: ['chrome111', 'safari16', 'firefox115'],
   outfile: join(out, 'js', 'app.js'),
   legalComments: 'none',
-  define: { __GOOGLE_BASE__: JSON.stringify(googleBase) },
+  define: { __GOOGLE_BASE__: JSON.stringify(googleBase), __RATES_URL__: JSON.stringify(ratesUrl) },
   logLevel: 'warning',
 });
 
@@ -46,9 +53,9 @@ for (const name of readdirSync(join(root, 'public', 'brand'))) copyFileSync(join
 // Android app serves it from its own files). With no server to send security headers, the
 // content security policy goes in the page itself. The only connections it allows are to Google
 // Drive (uploading and fetching the encrypted vault), to Google's token service (taking back the
-// permission on disconnect) and to the page's own blob: files (the iPhone app reads a download's
+// permission on disconnect), to the exchange rate service (which only gets currency codes) and to the page's own blob: files (the iPhone app reads a download's
 // file back to hand it to the share sheet: src/client/ios-files.ts).
-const connect = googleBase || 'https://www.googleapis.com https://oauth2.googleapis.com';
+const connect = `${googleBase || 'https://www.googleapis.com https://oauth2.googleapis.com'} ${new URL(ratesUrl || DEFAULT_RATES_URL).origin}`;
 const csp = `default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src ${connect} blob:; object-src 'none'; base-uri 'none'; form-action 'none'`;
 const html = readFileSync(join(root, 'public', 'index.html'), 'utf8')
   .replace('<meta charset="utf-8" />', `<meta charset="utf-8" />\n    <meta http-equiv="Content-Security-Policy" content="${csp}" />`)

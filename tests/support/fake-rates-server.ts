@@ -80,7 +80,8 @@ export async function startFakeRatesServer(port = 0): Promise<FakeRatesServer> {
     }
     if (delayMs) await new Promise((r) => setTimeout(r, delayMs));
     if (res.destroyed) return;
-    res.writeHead(status, { 'Content-Type': 'application/json' });
+    // Like the real service, any page may read the answer: the phone apps ask from inside theirs.
+    res.writeHead(status, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
     res.end(typeof body === 'string' ? body : JSON.stringify(body));
   });
   await new Promise<void>((resolve) => server.listen(port, '127.0.0.1', resolve));
