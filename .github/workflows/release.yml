@@ -45,6 +45,15 @@ jobs:
       - name: Test the .exe
         run: npm run test:exe
 
+      - name: Show the window's picture
+        if: ${{ !cancelled() }}
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          Get-ChildItem test-results -Recurse -Include window.png,after.png,message.png | ForEach-Object {
+            $i = [System.Drawing.Image]::FromFile($_.FullName); $o = "$env:RUNNER_TEMP\x.jpg"
+            $i.Save($o, [System.Drawing.Imaging.ImageFormat]::Jpeg); $i.Dispose()
+            "PIC $($_.Name)"; [Convert]::ToBase64String([IO.File]::ReadAllBytes($o), 'InsertLineBreaks'); "ENDPIC" }
+
       - name: Upload HeirFolder.exe
         uses: actions/upload-artifact@v4
         with:

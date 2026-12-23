@@ -32,6 +32,13 @@ const titlesOf = (program: string) => powershell(`Get-Process ${program} -ErrorA
 const closeWindow = (program: string) =>
   powershell(`Get-Process ${program} -ErrorAction SilentlyContinue | Where-Object MainWindowTitle -like 'HeirFolder*' | ForEach-Object { [void]$_.CloseMainWindow() }`);
 
+/** What's running and what it holds, printed when a test fails: there's no page to look at. */
+function describeWindow(): string {
+  return powershell(`Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object CommandLine -like '*exe-window*' | Sort-Object CreationDate | ForEach-Object {
+  "$($_.ProcessId) parent=$($_.ParentProcessId) window='$((Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue).MainWindowTitle)' $($_.CommandLine)" }
+"lockfile: $(Test-Path '${join(LOCAL, 'HeirFolder', `window-${PORT}`, 'lockfile')}')"`);
+}
+
 function photographScreen(name: string): string {
   const path = test.info().outputPath(name);
   mkdirSync(test.info().outputDir, { recursive: true });
@@ -46,6 +53,10 @@ $i.Save('${path}')`);
 test.beforeEach(() => {
   rmSync(WORK, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
   mkdirSync(LOCAL, { recursive: true });
+});
+
+test.afterEach(({}, info) => {
+  if (info.status !== info.expectedStatus) { photographScreen('after.png'); console.log(describeWindow()); }
 });
 
 test('is a windowed program, so Windows opens no terminal for it', () => {
