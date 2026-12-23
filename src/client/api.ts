@@ -49,14 +49,19 @@ export interface TransportResponse {
  * How requests reach HeirFolder's API. The desktop app calls its localhost server; a build with no
  * server (src/client/local.ts) answers them in the page itself.
  */
-export type Transport = (method: string, path: string, body?: unknown) => Promise<TransportResponse>;
+export type Transport = (method: string, path: string, body?: unknown, signal?: AbortSignal) => Promise<TransportResponse>;
 
-const fetchTransport: Transport = async (method, path, body) => {
+const fetchTransport: Transport = async (method, path, body, signal) => {
   const res = await fetch(path, {
     method,
     headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
     credentials: 'same-origin',
+    // Keep out of the browser's cache altogether. The server already says "no-store", but the browser
+    // only learns that from the answer: until then, a second request for the same address waits its
+    // turn behind the first, for up to 20 seconds in Edge and Chrome if the first one is stuck.
+    cache: 'no-store',
+    signal,
   });
   if (res.status === 204) return { status: 204, body: undefined };
   return { status: res.status, body: await res.json().catch(() => ({})) };
@@ -74,8 +79,8 @@ export function useLocalTransport(local: Transport): void {
   serverless = true;
 }
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const res = await transport(method, path, body);
+async function call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  const res = await transport(method, path, body, signal);
   if (res.status === 204) return undefined as T;
   const json = (res.body ?? {}) as { error?: string; fields?: Record<string, string> };
   if (res.status < 200 || res.status >= 300) {
@@ -93,6 +98,12 @@ export interface SessionInfo {
   /** The profile this session opened. */
   profile: ProfileInfo;
 }
+
+/**
+ * The sharing check waits on Google, which can take a while. Only the newest one is kept: a browser
+ * holds six connections to a server at most, so checks piling up would hold up every other page.
+ */
+let sharingCheck: AbortController | null = null;
 
 export const api = {
   profiles: () => call<ProfileInfo[]>('GET', '/api/profiles'),
@@ -135,7 +146,11 @@ export const api = {
     call<FamilyPassphraseInfo>('POST', `/api/family-passphrases/${encodeURIComponent(id)}/share`, { email }),
   stopSharing: (id: string) => call<FamilyPassphraseInfo>('DELETE', `/api/family-passphrases/${encodeURIComponent(id)}/share`),
   /** Whether each share still stands in Drive: true, false, or null when it couldn't be checked. */
-  familySharing: () => call<{ active: Record<string, boolean | null> }>('GET', '/api/family-passphrases/sharing'),
+  familySharing: () => {
+    sharingCheck?.abort();
+    sharingCheck = new AbortController();
+    return call<{ active: Record<string, boolean | null> }>('GET', '/api/family-passphrases/sharing', undefined, sharingCheck.signal);
+  },
   previewImport: (kind: ImportKind, csv: string) => call<ImportPreview>('POST', `/api/import/${kind}/preview`, { csv }),
   importRecords: (kind: ImportKind, csv: string, skipInvalid = false) =>
     call<ImportResult>('POST', `/api/import/${kind}`, skipInvalid ? { csv, skipInvalid } : { csv }),
