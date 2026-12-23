@@ -66,19 +66,22 @@ npm start                   # http://localhost:4310
 Pick the **Demo** tile. Demo passphrases: owner `demo-owner-passphrase`, family `demo-family-passphrase`.
 Running `npm run vault:demo` again resets the demo data and leaves every other profile alone.
 
-## Windows app (one file, no install)
+## Windows app
 
-Download **HeirFolder.exe** from the [latest release](https://github.com/ameriscottesting/heirfolder/releases/latest) (or from the "Windows app" workflow's artifacts), put it in a folder of its own, for example `C:\Users\you\HeirFolder\`, and double-click it.
+Download **HeirFolder-Setup.exe** from the [latest release](https://github.com/ameriscottesting/heirfolder/releases/latest) (or from the "Windows app" workflow's artifacts), run it and choose **Install**. HeirFolder is then on your desktop and in the Start menu. It installs for your Windows account only, so it needs no administrator password.
 
+- The installer isn't code-signed, so Windows SmartScreen may say it's from an unknown publisher the first time: choose **More info → Run anyway**.
+- **To update,** close HeirFolder and run the newer HeirFolder-Setup.exe. **To uninstall,** use Windows' **Settings → Apps → Installed apps**. Neither touches your profiles.
 - HeirFolder opens in **its own window**, with no terminal, tabs or address bar. **Closing the window stops HeirFolder.** If you changed something just before, it finishes sending it to Google Drive first (15 seconds at most).
 - The window is shown by Microsoft Edge, which comes with Windows, or by Chrome if Edge has been removed. With neither, HeirFolder opens in your default browser, and a small message stays open: choose **OK** on it to stop HeirFolder. The window's browser files are kept apart from your everyday browsing, in `%LOCALAPPDATA%\HeirFolder`; they hold no vault data and can be deleted while HeirFolder is closed.
 - The first time, there are no profiles, so the page asks you to **create your profile**: your name and two passphrases. That creates your encrypted vault.
-- Everything is kept in a **`data` folder next to the .exe**. Back up that folder. To move HeirFolder to another computer, copy the .exe and the `data` folder together.
+- Everything is kept in **`%APPDATA%\HeirFolder`** (paste that into File Explorer's address bar to open it). Back up that folder. To move HeirFolder to another computer, install it there and copy the folder across.
+- **Used HeirFolder.exe before there was an installer?** Its profiles are in a `data` folder next to it. Save HeirFolder-Setup.exe in the folder that holds HeirFolder.exe and `data`, and run it from there: it copies your profiles, Google Drive connection included, and leaves the originals alone. From then on use the new icon, because the old copy doesn't see changes made in the new one (unless both sync with Google Drive).
+- **Google Drive sync** has nothing to set up: HeirFolder's own Google sign-in is built in.
 - Double-clicking again while it's running opens another window on the same HeirFolder. It stops when the last one is closed.
 - It doesn't need Node.js or anything else installed. It's large (around 100 MB) because it carries its own copy of Node.
-- The .exe isn't code-signed, so Windows SmartScreen may say it's from an unknown publisher the first time: choose **More info → Run anyway**.
 
-Build it yourself with `npm run build:exe` (makes `dist/HeirFolder.exe` on Windows, `dist/heirfolder` on macOS or Linux), and test the built file with `npm run test:exe`. CI builds and tests it on Windows for every pull request, and pushing a tag such as `v0.2.0` publishes it as a GitHub Release.
+Build it yourself with `npm run build:exe` (makes `dist/HeirFolder.exe` on Windows, `dist/heirfolder` on macOS or Linux), and test the built file with `npm run test:exe`. On Windows, `npm run build:installer` then makes `dist/HeirFolder-Setup.exe` with [Inno Setup](https://jrsoftware.org/isinfo.php) (`installer/heirfolder.iss`). CI builds both on Windows for every pull request, and installs, updates and uninstalls it for real. Pushing a tag such as `v0.2.0` publishes it as a GitHub Release.
 
 ## Android app
 
@@ -92,7 +95,7 @@ Build it yourself with `npm run build:exe` (makes `dist/HeirFolder.exe` on Windo
 
 Download **HeirFolder.apk** from the [latest release](https://github.com/ameriscottesting/heirfolder/releases/latest) and open it on your phone (Android 7 or later; allow installing from your browser or file manager when asked). It's signed with HeirFolder's own key, the one registered for Google sign-in, and each release installs over the last.
 
-CI builds two APKs on every pull request and tests both on an Android emulator with Appium: the debug build, which the full suite drives through its WebView, and the signed release build, which must start, be non-debuggable, carry the version from the tag and still block screenshots. A step also checks the release APK's signing certificate matches the key registered with Google, so a wrongly signed build fails before anyone installs it. Pushing a tag such as `v1.0.0` publishes HeirFolder.exe and HeirFolder.apk together as a GitHub Release, with the APK's version taken from the tag.
+CI builds two APKs on every pull request and tests both on an Android emulator with Appium: the debug build, which the full suite drives through its WebView, and the signed release build, which must start, be non-debuggable, carry the version from the tag and still block screenshots. A step also checks the release APK's signing certificate matches the key registered with Google, so a wrongly signed build fails before anyone installs it. Pushing a tag such as `v1.0.0` publishes HeirFolder-Setup.exe and HeirFolder.apk together as a GitHub Release, with the APK's version taken from the tag.
 
 ```bash
 cd mobile && npm install      # needs Node 24, JDK 21 and the Android SDK

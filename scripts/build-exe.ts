@@ -13,6 +13,9 @@
  *     Windows (rcedit, build-assets/heirfolder.ico), and inject the blob with postject.
  *  5. On Windows, mark the .exe as a windowed program, so double-clicking it opens no terminal.
  *
+ * Set KINFOLIO_GOOGLE_CLIENT to the text of Google's "Desktop app" client file (docs/GOOGLE-SETUP.md)
+ * to build it in, so Google Drive sync needs no set-up. CI takes it from a repository secret.
+ *
  * HeirFolder itself still has no runtime dependencies: esbuild and postject are only used here.
  * Run `npm run build` first (build:exe does) so public/js holds the current client code.
  * See https://nodejs.org/api/single-executable-applications.html
@@ -21,6 +24,7 @@ import { execFileSync } from 'node:child_process';
 import { copyFileSync, chmodSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { build } from 'esbuild';
+import { parseGoogleClient, type GoogleClient } from '../src/server/google-auth.js';
 import { useWindowsSubsystem } from './lib/windows-subsystem.js';
 
 const root = resolve(import.meta.dirname, '..');
@@ -43,6 +47,14 @@ function run(command: string, args: string[]): void {
   execFileSync(command, args, { stdio: 'inherit', cwd: root, shell: isWindows && command === 'npx' });
 }
 
+let googleClient: GoogleClient | null = null;
+if (process.env.KINFOLIO_GOOGLE_CLIENT) {
+  const parsed = parseGoogleClient(process.env.KINFOLIO_GOOGLE_CLIENT);
+  if (typeof parsed === 'string') throw new Error(`KINFOLIO_GOOGLE_CLIENT: ${parsed}`);
+  googleClient = parsed;
+}
+console.log(googleClient ? 'Google Drive sign-in is built in.' : 'No KINFOLIO_GOOGLE_CLIENT: Google Drive sync will need google-client.json in the data folder.');
+
 rmSync(out, { recursive: true, force: true });
 mkdirSync(work, { recursive: true });
 
@@ -55,6 +67,8 @@ await build({
   target: 'node22',
   format: 'cjs',
   outfile: main,
+  // Read in src/server/launcher.ts.
+  define: { BUILT_IN_GOOGLE_CLIENT: JSON.stringify(googleClient) },
   legalComments: 'none',
   logLevel: 'warning',
 });

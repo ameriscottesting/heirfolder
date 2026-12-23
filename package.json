@@ -13,6 +13,7 @@
     "start": "npm run build && tsx src/server/index.ts",
     "build:local": "tsx scripts/build-local.ts",
     "build:exe": "npm run build && tsx scripts/build-exe.ts",
+    "build:installer": "tsx scripts/build-installer.ts",
     "vault:demo": "tsx scripts/vault-demo.ts",
     "vault:new": "tsx scripts/vault-new.ts",
     "check:vaults": "tsx scripts/check-no-vaults.ts",
@@ -23,6 +24,7 @@
     "test:e2e": "npm run build && playwright test --project=chromium",
     "test:smoke": "npm run build && playwright test --grep @smoke",
     "test:exe": "playwright test -c playwright.exe.config.ts",
+    "test:installer": "playwright test -c playwright.installer.config.ts",
     "report": "playwright show-report"
   },
   "devDependencies": {

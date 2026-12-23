@@ -3,9 +3,10 @@ name: Windows app
 # Release tags look like v1.2.3: a mistyped one (v.1.2.3, v1.2) fails the Android build rather than
 # publishing an APK with no version.
 #
-# Builds HeirFolder.exe (one file, via Node's single executable applications), tests the real .exe
-# in a browser, and keeps it as a downloadable artifact. Pushing a tag like v0.2.0 also builds the
-# signed Android APK and publishes both as a GitHub Release.
+# Builds HeirFolder.exe (one file, via Node's single executable applications) and tests it in a
+# browser. Then builds its installer, HeirFolder-Setup.exe, installs, updates and uninstalls it for
+# real, and keeps it as a downloadable artifact. Pushing a tag like v0.2.0 also builds the signed
+# Android APK and publishes both as a GitHub Release.
 
 on:
   pull_request:
@@ -25,13 +26,27 @@ jobs:
   build:
     name: Build and test HeirFolder.exe
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
+    env:
+      # Google's "Desktop app" client file (docs/GOOGLE-SETUP.md), built in so Drive sync needs no
+      # set-up. Without the secret (say, on a fork) everything else still works.
+      KINFOLIO_GOOGLE_CLIENT: ${{ secrets.KINFOLIO_GOOGLE_CLIENT }}
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+
+      - name: Check the Google client is there
+        shell: bash
+        run: |
+          if [ -n "$KINFOLIO_GOOGLE_CLIENT" ]; then exit 0; fi
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            echo "::error::A release needs Google's client file for Drive sync: add the KINFOLIO_GOOGLE_CLIENT secret (docs/GOOGLE-SETUP.md, step 5)."
+            exit 1
+          fi
+          echo "::notice::No KINFOLIO_GOOGLE_CLIENT secret: Drive sync in this build needs google-client.json in the data folder."
 
       - run: npm install
 
@@ -45,11 +60,18 @@ jobs:
       - name: Test the .exe
         run: npm run test:exe
 
-      - name: Upload HeirFolder.exe
+      # Inno Setup comes with GitHub's Windows runners.
+      - name: Build the installer
+        run: npm run build:installer
+
+      - name: Test installing, updating and uninstalling
+        run: npm run test:installer
+
+      - name: Upload HeirFolder-Setup.exe
         uses: actions/upload-artifact@v4
         with:
           name: HeirFolder-windows-x64
-          path: dist/HeirFolder.exe
+          path: dist/HeirFolder-Setup.exe
           retention-days: 30
 
       # Kept for passing runs too: it has pictures of the app's window.
@@ -58,7 +80,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: exe-test-report
-          path: playwright-report-exe
+          path: |
+            playwright-report-exe
+            playwright-report-installer
           retention-days: 7
 
   # Only for a release: the same signed APK the CI workflow builds and launches on an emulator for
@@ -149,7 +173,7 @@ jobs:
         with:
           name: HeirFolder-android
 
-      - name: Create the GitHub Release with HeirFolder.exe and HeirFolder.apk attached
+      - name: Create the GitHub Release with HeirFolder-Setup.exe and HeirFolder.apk attached
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
@@ -157,7 +181,7 @@ jobs:
         # then the two files are added to it instead.
         run: |
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            gh release upload "$TAG" HeirFolder.exe HeirFolder.apk --repo "$GITHUB_REPOSITORY" --clobber
+            gh release upload "$TAG" HeirFolder-Setup.exe HeirFolder.apk --repo "$GITHUB_REPOSITORY" --clobber
           else
-            gh release create "$TAG" HeirFolder.exe HeirFolder.apk --repo "$GITHUB_REPOSITORY" --title "HeirFolder $TAG" --generate-notes
+            gh release create "$TAG" HeirFolder-Setup.exe HeirFolder.apk --repo "$GITHUB_REPOSITORY" --title "HeirFolder $TAG" --generate-notes
           fi

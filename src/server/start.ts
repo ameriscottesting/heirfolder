@@ -8,7 +8,7 @@ import { SyncEngine } from '../core/sync.js';
 import { SharedCopies } from '../core/shared-copies.js';
 import { DriveClient } from '../core/drive.js';
 import { GOOGLE_DRIVE } from '../core/drive.js';
-import { GOOGLE_ENDPOINTS, GoogleAuth, loadGoogleClient } from './google-auth.js';
+import { GOOGLE_ENDPOINTS, GoogleAuth, loadGoogleClient, type GoogleClient } from './google-auth.js';
 import { FolderStorage } from './node-storage.js';
 import type { StaticFiles } from './static-files.js';
 
@@ -18,6 +18,8 @@ export interface StartOptions {
   dataDir: string;
   publicDir: string | StaticFiles;
   env?: NodeJS.ProcessEnv;
+  /** The Google client that came with the app, used when the person hasn't set up their own. */
+  googleClient?: GoogleClient | null;
 }
 
 export interface StartedServer {
@@ -32,7 +34,7 @@ export class StartError extends Error {}
  * Build the app from environment settings and start listening on localhost.
  * Shared by `npm start` (src/server/index.ts) and the Windows .exe (src/server/launcher.ts).
  */
-export async function startServer({ port, dataDir, publicDir, env = process.env }: StartOptions): Promise<StartedServer> {
+export async function startServer({ port, dataDir, publicDir, env = process.env, googleClient = null }: StartOptions): Promise<StartedServer> {
   const fixedToday = env.KINFOLIO_TODAY;
   const maxProfiles = env.KINFOLIO_MAX_PROFILES ? Number(env.KINFOLIO_MAX_PROFILES) : undefined;
   const profiles = new ProfileRegistry(resolve(dataDir), { maxProfiles });
@@ -47,13 +49,13 @@ export async function startServer({ port, dataDir, publicDir, env = process.env 
   }
   const ratesTimeoutMs = Number(env.KINFOLIO_RATES_TIMEOUT_MS ?? 5_000);
 
-  // Google Drive sync. Sign-in needs a Google client (data/google-client.json, see
-  // docs/GOOGLE-SETUP.md); without one, Settings explains how to set it up. KINFOLIO_GOOGLE_BASE_URL
+  // Google Drive sync. Sign-in needs a Google client: the one built in to the released .exe, or
+  // data/google-client.json (see docs/GOOGLE-SETUP.md). Without one, Settings explains how to set it up. KINFOLIO_GOOGLE_BASE_URL
   // points every Google address at a stand-in, for tests.
   const storage = new FolderStorage(resolve(dataDir));
   let client;
   try {
-    client = await loadGoogleClient(storage, env);
+    client = await loadGoogleClient(storage, env, googleClient);
   } catch (err) {
     throw new StartError((err as Error).message);
   }

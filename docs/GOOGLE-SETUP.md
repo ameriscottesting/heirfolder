@@ -1,5 +1,7 @@
 # Setting up Google Drive sync
 
+**If you installed HeirFolder with HeirFolder-Setup.exe, you don't need any of this:** Google sign-in is built in. Go to **Settings → Google Drive sync** and choose **Connect Google Drive**. This page is for running HeirFolder from source, using your own Google project, or publishing releases.
+
 HeirFolder signs in to Google with your own Google Cloud project, so your data goes through nobody else's app. You do this set-up once. It takes about ten minutes and costs nothing.
 
 ## 1. Create the project
@@ -38,10 +40,12 @@ HeirFolder asks for nothing else. It can't see any file in your Drive that it di
 2. Choose **Download JSON**.
 3. Save the file as **`google-client.json`** in HeirFolder's `data` folder:
    - with `npm start`: the `data` folder in the project (or wherever `KINFOLIO_DATA_DIR` points)
-   - with `HeirFolder.exe`: the `data` folder next to the .exe
+   - with the installed Windows app: `%APPDATA%\HeirFolder` (your own client is then used instead of the built-in one)
 4. Restart HeirFolder.
 
 Don't email this file or commit it. For a desktop app Google doesn't treat the "client secret" in it as truly secret, but there's no reason to share it. `data/` is ignored by Git, and `npm run check:vaults` (run in CI) fails if a Google client file or a saved sign-in is ever committed, whatever it's called.
+
+To build the client in to the Windows app, copy the whole text of this file to a GitHub secret named **`KINFOLIO_GOOGLE_CLIENT`** (the repository's **Settings → Secrets and variables → Actions → New repository secret**). Every release needs it. Google doesn't count a desktop app's client as secret, because anyone who has the app can find it there, but this keeps it out of Git.
 
 You can also give the client through settings instead of the file: `KINFOLIO_GOOGLE_CLIENT_ID` and `KINFOLIO_GOOGLE_CLIENT_SECRET`.
 

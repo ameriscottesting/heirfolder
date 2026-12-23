@@ -1,7 +1,10 @@
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { getAsset, isSea } from 'node:sea';
 import { findBrowser, openAppWindow, showMessage, windowClosed, windowProfileDir } from './app-window.js';
+import type { GoogleClient } from './google-auth.js';
+import { LEGACY_VAULT_FILE, REGISTRY_FILE } from './profiles.js';
 import { embeddedFiles } from './static-files.js';
 import { startServer, StartError, type StartedServer } from './start.js';
 
@@ -9,7 +12,9 @@ import { startServer, StartError, type StartedServer } from './start.js';
  * The entry point of the single-file Windows app (HeirFolder.exe, built by scripts/build-exe.ts).
  *
  * Double-click it and it:
- *  1. keeps its data in a "data" folder next to the .exe (so the whole install is one folder you can back up),
+ *  1. keeps its data in the person's Windows user folder (%APPDATA%\HeirFolder), away from the program,
+ *     so updating or uninstalling never touches it. A copy from before there was an installer, with
+ *     its data in a "data" folder next to the .exe, keeps using that folder,
  *  2. starts HeirFolder on http://localhost:4310, or finds the copy that's already running,
  *  3. on Windows, opens that page in its own window (see app-window.ts), with no terminal, and stops
  *     when the window is closed. Elsewhere it opens the default browser and runs until the terminal
@@ -19,10 +24,24 @@ import { startServer, StartError, type StartedServer } from './start.js';
 
 export const DEFAULT_PORT = 4310;
 
-/** The data folder: KINFOLIO_DATA_DIR if set, otherwise "data" next to the .exe (or in the current folder from source). */
-export function dataDirFor(env: NodeJS.ProcessEnv, packaged: boolean, execPath: string): string {
+/**
+ * The Google client for Drive sync, put in by scripts/build-exe.ts when it's given one. Undefined
+ * from source and in a build without it: then google-client.json in the data folder is needed.
+ */
+declare const BUILT_IN_GOOGLE_CLIENT: GoogleClient | null | undefined;
+const builtInGoogleClient = typeof BUILT_IN_GOOGLE_CLIENT === 'undefined' ? null : BUILT_IN_GOOGLE_CLIENT;
+
+/**
+ * The data folder: KINFOLIO_DATA_DIR if set, or "data" in the current folder from source. The .exe
+ * uses "data" next to it if there are already profiles there, and otherwise HeirFolder's folder in
+ * the person's application data (APPDATA is only set on Windows; elsewhere it's always next to it).
+ */
+export function dataDirFor(env: NodeJS.ProcessEnv, packaged: boolean, execPath: string, exists: (path: string) => boolean = existsSync): string {
   if (env.KINFOLIO_DATA_DIR) return resolve(env.KINFOLIO_DATA_DIR);
-  return packaged ? join(dirname(execPath), 'data') : resolve('data');
+  if (!packaged) return resolve('data');
+  const beside = join(dirname(execPath), 'data');
+  const inUse = [REGISTRY_FILE, LEGACY_VAULT_FILE].some((name) => exists(join(beside, name)));
+  return inUse || !env.APPDATA ? beside : join(env.APPDATA, 'HeirFolder');
 }
 
 export function portFor(env: NodeJS.ProcessEnv): number {
@@ -136,7 +155,7 @@ async function main(): Promise<void> {
     const dataDir = dataDirFor(env, packaged, process.execPath);
     // From source (KINFOLIO_LAUNCHER=1) the page comes from public/; in the .exe it's embedded.
     const publicDir = packaged ? embeddedFiles(getAsset) : resolve('public');
-    const started = await startServer({ port, dataDir, publicDir, env });
+    const started = await startServer({ port, dataDir, publicDir, env, googleClient: builtInGoogleClient });
     const count = (await started.profiles.list()).length;
     console.log(`Running at ${url}`);
     console.log(`Your data is kept in ${dataDir}`);

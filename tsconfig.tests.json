@@ -17,7 +17,8 @@
   "include": [
     "tests",
     "playwright.config.ts",
-    "playwright.exe.config.ts"
+    "playwright.exe.config.ts",
+    "playwright.installer.config.ts"
   ],
   "exclude": [
     "tests/mobile"

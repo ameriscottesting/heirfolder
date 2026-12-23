@@ -69,6 +69,21 @@ describe('the Google client file', () => {
   });
 });
 
+describe('the Google client built in to the app', () => {
+  const builtIn = { clientId: 'built-in.apps.googleusercontent.com', clientSecret: 'abc' };
+
+  test('is used when the person has set nothing up', async () => {
+    assert.deepEqual(await loadGoogleClient(new MemoryStorage(), {}, builtIn), builtIn);
+  });
+
+  test('gives way to their own client file and settings', async () => {
+    const storage = new MemoryStorage();
+    await storage.write('google-client.json', JSON.stringify({ installed: { client_id: CLIENT_ID } }));
+    assert.equal((await loadGoogleClient(storage, {}, builtIn))?.clientId, CLIENT_ID);
+    assert.equal((await loadGoogleClient(storage, { KINFOLIO_GOOGLE_CLIENT_ID: 'env.apps.googleusercontent.com' }, builtIn))?.clientId, 'env.apps.googleusercontent.com');
+  });
+});
+
 describe('the sign-in link', () => {
   test('asks only for drive.file, with PKCE, coming back to 127.0.0.1 on HeirFolder\'s port', async () => {
     const url = new URL(await auth().auth.connectUrl(APP));
