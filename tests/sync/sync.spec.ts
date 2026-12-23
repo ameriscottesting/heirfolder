@@ -162,6 +162,31 @@ test('@smoke share a family member\'s access in Google Drive, then stop', async 
   expect((await google.vaultFile(profile.id))!.sharedWith).toEqual([]);
 });
 
+test('a slow Google doesn\'t hold up moving between pages, however often Settings is opened', async ({ page, profile, owner, google }) => {
+  void owner;
+  await connectAndSync(page, profile);
+  const family = new FamilySettingsPage(page);
+  await family.item('Family').getByRole('button', { name: 'Share in Google Drive…' }).click();
+  await family.item('Family').getByLabel('Family’s Google account').fill('maria@example.com');
+  await family.item('Family').getByRole('button', { name: 'Share', exact: true }).click();
+  await expect(page.getByRole('status')).toHaveText('Shared with maria@example.com in Google Drive.');
+
+  // Settings asks Google whether each share still stands. More visits than a browser has connections.
+  await google.set({ delayMs: 15_000 });
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  const heading = page.getByRole('heading', { level: 1 });
+  await nav.getByRole('link', { name: 'Overview', exact: true }).click();
+  await expect(heading).toHaveText('Overview');
+  for (let visit = 0; visit < 8; visit++) {
+    const check = page.waitForRequest('**/api/family-passphrases/sharing');
+    await nav.getByRole('link', { name: 'Settings', exact: true }).click();
+    await check;
+    await nav.getByRole('link', { name: 'Overview', exact: true }).click();
+    await expect(heading).toHaveText('Overview');
+  }
+  await google.set({ delayMs: 0 });
+});
+
 test('@smoke a family member opens the vault shared with them, and sees when it was last refreshed', async ({ page, profile, owner, google }) => {
   await connectAndSync(page, profile);
   const source = (await google.vaultFile(profile.id))!;
