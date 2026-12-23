@@ -120,11 +120,13 @@ end;
 // that's in use fails with Windows' own message, and changes nothing.
 function HeirFolderIsOpen: Boolean;
 var
-  Found: Variant;
+  Locator, Service, Found: Variant;
 begin
   Result := False;
   try
-    Found := CreateOleObject('WbemScripting.SWbemLocator').ConnectServer('.', 'root\CIMV2').ExecQuery(
+    Locator := CreateOleObject('WbemScripting.SWbemLocator');
+    Service := Locator.ConnectServer('.', 'root\CIMV2');
+    Found := Service.ExecQuery(
       'SELECT ProcessId FROM Win32_Process WHERE Name = ''HeirFolder.exe'' OR Name = ''Kinfolio.exe''');
     Result := Found.Count > 0;
   except
