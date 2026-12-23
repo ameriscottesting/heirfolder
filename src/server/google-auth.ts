@@ -18,7 +18,8 @@ import { SyncError, type DriveAccount } from '../core/sync.js';
  *
  * Which Google project to sign in with comes from Google's own download for a "Desktop app"
  * client, saved as google-client.json in the data folder (see docs/GOOGLE-SETUP.md), or from the
- * KINFOLIO_GOOGLE_CLIENT_ID and KINFOLIO_GOOGLE_CLIENT_SECRET settings. For a desktop app Google
+ * KINFOLIO_GOOGLE_CLIENT_ID and KINFOLIO_GOOGLE_CLIENT_SECRET settings. The released Windows app has
+ * HeirFolder's own client built in, so people who install it have nothing to set up. For a desktop app Google
  * doesn't treat the "client secret" as secret, but it's kept out of Git all the same.
  */
 
@@ -66,13 +67,16 @@ export function parseGoogleClient(text: string): GoogleClient | string {
   };
 }
 
-/** The client from the environment or the data folder. A broken client file is a startup error. */
-export async function loadGoogleClient(storage: Storage, env: NodeJS.ProcessEnv): Promise<GoogleClient | null> {
+/**
+ * The client from the environment, or the data folder, or else the one built in to the app. A broken
+ * client file is a startup error.
+ */
+export async function loadGoogleClient(storage: Storage, env: NodeJS.ProcessEnv, builtIn: GoogleClient | null = null): Promise<GoogleClient | null> {
   if (env.KINFOLIO_GOOGLE_CLIENT_ID) {
     return { clientId: env.KINFOLIO_GOOGLE_CLIENT_ID, clientSecret: env.KINFOLIO_GOOGLE_CLIENT_SECRET || undefined };
   }
   const text = await storage.read(CLIENT_FILE);
-  if (text === null) return null;
+  if (text === null) return builtIn;
   const client = parseGoogleClient(text);
   if (typeof client === 'string') throw new Error(client);
   return client;

@@ -7,9 +7,27 @@ import { DEFAULT_PORT, dataDirFor, openCommand, portFor } from '../../src/server
 import { diskFiles, embeddedFiles, staticPath } from '../../src/server/static-files';
 
 describe('the .exe launcher', () => {
-  test('keeps data in a "data" folder next to the .exe', () => {
-    const execPath = join('C:', 'Users', 'Sam', 'HeirFolder', 'HeirFolder.exe');
-    assert.equal(dataDirFor({}, true, execPath), join('C:', 'Users', 'Sam', 'HeirFolder', 'data'));
+  const execPath = join('C:', 'Users', 'Sam', 'Downloads', 'HeirFolder.exe');
+  const beside = join('C:', 'Users', 'Sam', 'Downloads', 'data');
+  const APPDATA = join('C:', 'Users', 'Sam', 'AppData', 'Roaming');
+  const having = (...paths: string[]) => (path: string) => paths.includes(path);
+
+  test('keeps data in the Windows user folder, away from the program', () => {
+    assert.equal(dataDirFor({ APPDATA }, true, execPath, having()), join(APPDATA, 'HeirFolder'));
+  });
+
+  for (const file of ['profiles.json', 'vault.kinfolio.json']) {
+    test(`keeps using a "data" folder next to the .exe that has ${file}`, () => {
+      assert.equal(dataDirFor({ APPDATA }, true, execPath, having(join(beside, file))), beside);
+    });
+  }
+
+  test('a "data" folder that isn\'t HeirFolder\'s is left alone', () => {
+    assert.equal(dataDirFor({ APPDATA }, true, execPath, having(beside, join(beside, 'holiday.csv'))), join(APPDATA, 'HeirFolder'));
+  });
+
+  test('away from Windows, data stays next to the program', () => {
+    assert.equal(dataDirFor({}, true, execPath, having()), beside);
   });
 
   test('from source, the data folder is in the current folder', () => {

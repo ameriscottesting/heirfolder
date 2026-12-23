@@ -16,3 +16,4 @@ profiles.json.tmp
 .tmp/
 dist/
 playwright-report-exe/
+playwright-report-installer/
