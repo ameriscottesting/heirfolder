@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { IMPORT_COLUMNS, toCsv, type ImportKind } from '../../src/shared/import';
-import type { AssetInput, ContactInput, DocumentInput } from '../../src/shared/types';
+import type { AssetInput, ContactInput, DocumentInput, GuideStepInput } from '../../src/shared/types';
+import { buildDemoVault } from '../../src/core/demo-data';
+import { createVaultFile } from '../../src/server/crypto';
 import { TEST_TODAY } from '../support/constants';
 
 /** A short unique suffix so parallel tests never collide on names. */
@@ -59,6 +61,10 @@ export function buildDocument(overrides: Partial<DocumentInput> = {}): DocumentI
   };
 }
 
+export function buildStep(overrides: Partial<GuideStepInput> = {}): GuideStepInput {
+  return { order: 90, title: `Test step ${uid()}`, detail: 'Test details.', contactId: null, ...overrides };
+}
+
 /** Seed data ids from src/core/demo-data.ts that tests may read but must never change. */
 export const SEED = {
   ukFlat: 'asset-uk-flat',
@@ -80,6 +86,20 @@ export function buildProfile(overrides: Partial<{ name: string; ownerPassphrase:
     familyPassphrase: `family-passphrase-${id}`,
     ...overrides,
   };
+}
+
+/**
+ * A vault file as HeirFolder saved them before each family member could have a passphrase
+ * (version 1): two key slots with no ids, and no keyring. Holds the fictional demo data.
+ */
+export async function buildVersion1Vault(passphrases: { ownerPassphrase: string; familyPassphrase: string }): Promise<string> {
+  const { file } = await createVaultFile(
+    JSON.stringify(buildDemoVault()),
+    { owner: passphrases.ownerPassphrase, nextOfKin: passphrases.familyPassphrase },
+    { name: 'scrypt', N: 1024, r: 8, p: 1 },
+  );
+  const { keyring: _keyring, keySlots, ...rest } = file;
+  return JSON.stringify({ ...rest, version: 1, keySlots: keySlots.map(({ id: _id, ...slot }) => slot) });
 }
 
 /** One spreadsheet row for the import, by column key. Blank columns are left out. */

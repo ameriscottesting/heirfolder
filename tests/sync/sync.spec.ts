@@ -1,7 +1,8 @@
 import type { Page } from '@playwright/test';
 import { buildAsset } from '../data/factories';
-import { FamilySettingsPage } from '../pages';
+import { FamilySettingsPage, LoginPage } from '../pages';
 import { FAKE_ACCOUNT } from '../support/fake-google-server';
+import type { FakeGoogleControl } from '../support/fake-google-control';
 import type { TempProfile } from '../support/temp-profiles';
 import { expect, signIn, test } from './sync-fixtures';
 
@@ -187,6 +188,39 @@ test('a slow Google doesn\'t hold up moving between pages, however often Setting
   await google.set({ delayMs: 0 });
 });
 
+test('stop syncing from Settings leaves the copy in Google Drive', async ({ page, profile, owner, google }) => {
+  void owner;
+  await connectAndSync(page, profile);
+  await page.getByRole('button', { name: 'Stop syncing this profile' }).click();
+  await expect(page.getByRole('status')).toHaveText('This profile is no longer synced. Its copy in Google Drive was left there.');
+  await expect(page.getByRole('button', { name: 'Sync this profile' })).toBeVisible();
+  expect(await google.vaultFile(profile.id)).toBeTruthy();
+});
+
+/** Open the vault shared by `profile` as a family member, in a window that isn't signed in. */
+async function openShared(page: Page, google: FakeGoogleControl, profile: TempProfile): Promise<string> {
+  await google.set({ pick: [(await google.vaultFile(profile.id))!.id] });
+  await page.request.delete('/api/session');
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Open a vault shared with me' }).click();
+  await page.getByRole('button', { name: 'Choose the shared vault' }).click();
+  const name = `Shared ${profile.name}`.slice(0, 40);
+  const form = page.locator('#open-shared');
+  await form.getByLabel('Name').fill(name);
+  await form.getByLabel('Family passphrase').fill(profile.familyPassphrase);
+  await form.getByRole('button', { name: 'Open vault' }).click();
+  await expect(page.getByTestId('shared-copy-message')).toBeVisible();
+  return name;
+}
+
+/** Delete the family member's copy (the owner passphrase opens it too). */
+async function deleteCopy(page: Page, profile: TempProfile, name: string): Promise<void> {
+  const profiles = (await (await page.request.get('/api/profiles')).json()) as { id: string; name: string }[];
+  const copy = profiles.find((p) => p.name === name)!;
+  await signIn(page.request, { ...profile, id: copy.id });
+  expect((await page.request.delete(`/api/profiles/${copy.id}`, { data: { ownerPassphrase: profile.ownerPassphrase, confirmName: name } })).status()).toBe(204);
+}
+
 test('@smoke a family member opens the vault shared with them, and sees when it was last refreshed', async ({ page, profile, owner, google }) => {
   await connectAndSync(page, profile);
   const source = (await google.vaultFile(profile.id))!;
@@ -216,4 +250,52 @@ test('@smoke a family member opens the vault shared with them, and sees when it 
   const copy = profiles.find((p) => p.name === name)!;
   await page.request.post('/api/session', { data: { profileId: copy.id, passphrase: profile.ownerPassphrase } });
   expect((await page.request.delete(`/api/profiles/${copy.id}`, { data: { ownerPassphrase: profile.ownerPassphrase, confirmName: copy.name } })).status()).toBe(204);
+});
+
+test('when the owner stops sharing, the family member keeps the copy and is told', async ({ page, profile, owner, google }) => {
+  void owner;
+  await connectAndSync(page, profile);
+  const source = (await google.vaultFile(profile.id))!;
+  const name = await openShared(page, google, profile);
+
+  await google.trash(source.id);
+  const banner = page.getByTestId('shared-copy');
+  await banner.getByRole('button', { name: 'Refresh now' }).click();
+  await expect(banner.getByTestId('shared-copy-message')).toHaveText(
+    `The vault ${profile.name} shared with you can’t be reached any more. This copy is kept, as it was when it was last refreshed.`,
+  );
+  await expect(banner).toHaveClass(/warning/);
+  await page.goto('/#/assets');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Assets & debts');
+  await deleteCopy(page, profile, name);
+});
+
+test('when the owner removes their passphrase, refreshing locks the family member out', async ({ page, profile, owner, google }) => {
+  await connectAndSync(page, profile);
+  const name = await openShared(page, google, profile);
+
+  const before = (await google.vaultFile(profile.id))!.content;
+  expect((await owner.post('/api/family-passphrases', { data: { name: 'Maria', passphrase: 'maria-passphrase-789' } })).status()).toBe(201);
+  expect((await owner.delete('/api/family-passphrases/family')).status()).toBe(204);
+  expect((await owner.post('/api/sync/now')).status()).toBe(200);
+  expect((await google.vaultFile(profile.id))!.content).not.toBe(before);
+
+  await page.getByTestId('shared-copy').getByRole('button', { name: 'Refresh now' }).click();
+  await expect(page.getByText('The vault was re-locked by its owner. Sign in again.')).toBeVisible();
+  const login = new LoginPage(page);
+  await login.chooseProfile(name);
+  await login.unlock(profile.familyPassphrase);
+  await expect(login.errorSummary).toHaveText('That passphrase is not correct');
+  await login.unlock('maria-passphrase-789');
+  await expect(page.getByTestId('role-badge')).toHaveText('Family · read only');
+  await deleteCopy(page, profile, name);
+});
+
+test('picking nothing in Google\'s file picker comes back to the launch screen and says so', async ({ page, owner, google }) => {
+  void owner;
+  await google.set({ pick: [] });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Open a vault shared with me' }).click();
+  await page.getByRole('button', { name: 'Choose the shared vault' }).click();
+  await expect(page.getByTestId('shared-problem')).toHaveText('No file was picked. Choose the vault file that was shared with you.');
 });

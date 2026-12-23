@@ -316,7 +316,9 @@ input[type="file"] { font: inherit; }
 .steps-list li { margin: 0.3rem 0; }
 
 /* Letter to my executor: printed and kept with the will */
+.letter { overflow-wrap: anywhere; }
 .letter h3 { margin-top: 1.25rem; }
 .letter-people td { vertical-align: bottom; }
 .write-in { display: inline-block; min-width: 14rem; border-bottom: 1px solid var(--ink, #222); height: 1.4em; }
 .letter-people .write-in { width: 100%; min-width: 10rem; }
+@media (max-width: 640px) { .letter .write-in { min-width: 0; width: 100%; } }

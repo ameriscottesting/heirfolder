@@ -1,5 +1,5 @@
 import { expect, type APIRequestContext } from '@playwright/test';
-import type { Asset, AssetInput, Contact, ContactInput, DocumentInput, DocumentRecord, VaultData } from '../../src/shared/types';
+import type { Asset, AssetInput, Contact, ContactInput, DocumentInput, DocumentRecord, GuideStep, GuideStepInput, VaultData } from '../../src/shared/types';
 
 /** Where each kind of imported record is deleted from. */
 const RECORD_PATH = { contacts: '/api/contacts', documents: '/api/documents', steps: '/api/guide-steps' } as const;
@@ -38,6 +38,10 @@ export class KinfolioApi {
 
   createDocument(input: DocumentInput): Promise<DocumentRecord> {
     return this.create<DocumentRecord>('/api/documents', input);
+  }
+
+  createStep(input: GuideStepInput): Promise<GuideStep> {
+    return this.create<GuideStep>('/api/guide-steps', input);
   }
 
   /** Import a CSV of assets through the API, expect it to succeed, and delete the new items after the test. */
