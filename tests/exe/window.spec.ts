@@ -27,10 +27,10 @@ function powershell(script: string): string {
 const doubleClick = () => Number(powershell(`(Start-Process -FilePath '${EXE_PATH}' -PassThru).Id`));
 const isRunning = (pid: number) => powershell(`[bool](Get-Process -Id ${pid} -ErrorAction SilentlyContinue)`) === 'True';
 const answers = () => fetch(HEALTH).then((r) => r.ok, () => false);
-const titlesOf = (program: string) => powershell(`Get-Process ${program} -ErrorAction SilentlyContinue | Where-Object MainWindowTitle | ForEach-Object MainWindowTitle`);
+const titlesOf = (program: string) => powershell(`Get-Process | Where-Object ProcessName -eq ${program} | Where-Object MainWindowTitle | ForEach-Object MainWindowTitle`);
 /** Ask the window to close, as its X button does. */
 const closeWindow = (program: string) =>
-  powershell(`Get-Process ${program} -ErrorAction SilentlyContinue | Where-Object MainWindowTitle -like '*HeirFolder*' | ForEach-Object { [void]$_.CloseMainWindow() }`);
+  powershell(`Get-Process | Where-Object ProcessName -eq ${program} | Where-Object MainWindowTitle -like '*HeirFolder*' | ForEach-Object { [void]$_.CloseMainWindow() }`);
 
 /** What's running and what it holds, printed when a test fails: there's no page to look at. */
 function describeWindow(): string {
