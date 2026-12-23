@@ -56,7 +56,7 @@ test.beforeEach(() => {
 });
 
 test.afterEach(({}, info) => {
-  if (info.status !== info.expectedStatus) { photographScreen('after.png'); console.log(describeWindow()); }
+  if (info.status !== info.expectedStatus) console.log(describeWindow());
 });
 
 test('is a windowed program, so Windows opens no terminal for it', () => {
