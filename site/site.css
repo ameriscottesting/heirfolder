@@ -13,6 +13,8 @@ a { color: var(--accent); }
 .links { display: flex; flex-wrap: wrap; gap: 0.6rem; padding: 0; list-style: none; margin: 1.5rem 0; }
 .links a { display: inline-block; padding: 0.5rem 0.9rem; border: 1px solid var(--line); border-radius: 0.5rem; background: var(--surface); text-decoration: none; font-weight: 600; }
 .links a.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.install { color: var(--muted); font-size: 0.95rem; }
+.install p { margin: 0.5rem 0; }
 footer { color: var(--muted); font-size: 0.9rem; border-top: 1px solid var(--line); margin-top: 3rem; padding-top: 1rem; padding-bottom: 2rem; }
 footer a { margin-right: 1rem; }
 main { overflow-wrap: break-word; }
