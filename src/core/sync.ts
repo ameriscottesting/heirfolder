@@ -421,12 +421,13 @@ export class SyncEngine {
     this.timers.set(profileId, timer);
   }
 
-  /** Wait for any upload that's waiting for things to go quiet (for tests and shutting down). */
+  /** Upload now what's waiting for things to go quiet, and wait for any sync under way (for tests and shutting down). */
   async flush(): Promise<void> {
     const ids = [...this.timers.keys()];
     for (const id of ids) clearTimeout(this.timers.get(id));
     this.timers.clear();
     for (const id of ids) await this.sync(id);
+    await this.queue;
   }
 
   private async syncLocked(profileId: string): Promise<ProfileSyncStatus> {

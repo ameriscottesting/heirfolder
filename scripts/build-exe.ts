@@ -11,15 +11,17 @@
  *  3. Ask Node to turn the script and assets into a "preparation blob".
  *  4. Copy the node executable that's running this script, give it HeirFolder's icon and name on
  *     Windows (rcedit, build-assets/heirfolder.ico), and inject the blob with postject.
+ *  5. On Windows, mark the .exe as a windowed program, so double-clicking it opens no terminal.
  *
  * HeirFolder itself still has no runtime dependencies: esbuild and postject are only used here.
  * Run `npm run build` first (build:exe does) so public/js holds the current client code.
  * See https://nodejs.org/api/single-executable-applications.html
  */
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, chmodSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, chmodSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { build } from 'esbuild';
+import { useWindowsSubsystem } from './lib/windows-subsystem.js';
 
 const root = resolve(import.meta.dirname, '..');
 const out = join(root, 'dist');
@@ -88,6 +90,9 @@ if (process.platform === 'darwin') run('codesign', ['--remove-signature', exe]);
 run('npx', ['postject', exe, 'NODE_SEA_BLOB', blob, '--sentinel-fuse', SENTINEL,
   ...(process.platform === 'darwin' ? ['--macho-segment-name', 'NODE_SEA'] : [])]);
 if (process.platform === 'darwin') run('codesign', ['--sign', '-', exe]);
+
+// 5. No terminal window.
+if (isWindows) writeFileSync(exe, useWindowsSubsystem(readFileSync(exe)));
 
 const mb = (statSync(exe).size / 1024 / 1024).toFixed(0);
 console.log(`\nBuilt ${relative(root, exe)} (${mb} MB). Double-click it, or run it from a terminal.`);
