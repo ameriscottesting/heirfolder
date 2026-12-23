@@ -44,17 +44,22 @@ async function closeHeirFolder(): Promise<void> {
 @(Get-Process HeirFolder -ErrorAction SilentlyContinue).Count`), { timeout: 60_000, intervals: [1_000] }).toBe('0');
 }
 
-/** Press a button of the installer's window by its label, the way a screen reader would. */
+/**
+ * Press a button of the installer's window by its label, once it's there and enabled. The installer
+ * draws its buttons its own way, so they take Windows' "click" message rather than UI Automation's.
+ */
 async function press(label: string): Promise<void> {
-  await expect.poll(() => powershell(`Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+  await expect.poll(() => powershell(`$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+Add-Type -Name Win -Namespace Native -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);'
 $A = [System.Windows.Automation.AutomationElement]
 $T = [System.Windows.Automation.TreeScope]
 $window = $A::RootElement.FindAll($T::Children, [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -like 'Setup*HeirFolder*' } | Select-Object -First 1
 if (-not $window) { 'no window'; exit }
-$button = $window.FindFirst($T::Descendants, (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty, '${label}')))
-if (-not $button -or -not $button.Current.IsEnabled) { 'no button'; exit }
-$button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-'pressed'`), { timeout: 60_000, message: `the installer's "${label}" button` }).toBe('pressed');
+$button = $window.FindAll($T::Descendants, (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty, '${label}'))) | Where-Object { $_.Current.ClassName -like '*Button*' -and $_.Current.IsEnabled } | Select-Object -First 1
+if (-not $button) { 'no button'; exit }
+$BM_CLICK = 0xF5
+if ([Native.Win]::PostMessage([IntPtr]$button.Current.NativeWindowHandle, $BM_CLICK, [IntPtr]::Zero, [IntPtr]::Zero)) { 'pressed' } else { 'refused' }`), { timeout: 60_000, message: `the installer's "${label}" button` }).toBe('pressed');
 }
 
 async function photographScreen(name: string): Promise<void> {
@@ -99,6 +104,8 @@ test('run it, choose Install, and HeirFolder opens with the profiles from before
   await expect.poll(() => powershell('Get-Process | Where-Object MainWindowTitle -like "Setup*HeirFolder*" | ForEach-Object MainWindowTitle'), { timeout: 60_000 }).toContain('HeirFolder');
   await photographScreen('install.png');
   await press('Install');
+  await expect.poll(() => existsSync(shortcut('Desktop')), { timeout: 60_000 }).toBe(true);
+  await photographScreen('installed.png');
   await press('Finish');
 
   // "Open HeirFolder now" is ticked, so finishing opens it.
