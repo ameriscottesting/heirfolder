@@ -3,7 +3,7 @@
 [![CI](https://github.com/ameriscottesting/heirfolder/actions/workflows/ci.yml/badge.svg)](https://github.com/ameriscottesting/heirfolder/actions/workflows/ci.yml)
 [![Test report](https://img.shields.io/badge/Playwright-latest%20report-2EAD33?logo=playwright)](https://ameriscottesting.github.io/heirfolder/report/)
 
-**An encrypted record of everything you own across the US, the UK and Colombia, with a plain-language guide for your family if something happens to you.**
+**An encrypted record of everything you own in any country and any currency, with a plain-language guide for your family if something happens to you.**
 
 HeirFolder is also a showcase for a **Playwright + TypeScript test suite**: 442 unit tests, 156 API tests and cross-browser and mobile end-to-end tests, including the serverless build the Android app will run, run in GitHub Actions on every push. The latest HTML report is published to GitHub Pages, next to the app's [home page](https://ameriscottesting.github.io/heirfolder/) and [privacy policy](https://ameriscottesting.github.io/heirfolder/privacy/) (source in `site/`).
 
