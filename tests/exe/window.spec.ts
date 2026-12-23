@@ -79,7 +79,8 @@ test('opens in its own window, and closing the window stops HeirFolder @smoke', 
 });
 
 test('says so in a message box when another program is using its port', async () => {
-  const other = createServer((_, res) => res.writeHead(404).end()).listen(PORT, '127.0.0.1');
+  const other = createServer((_, res) => res.writeHead(404).end());
+  await new Promise<void>((ready) => other.listen(PORT, '127.0.0.1', ready));
   try {
     const app = doubleClick();
     await expect.poll(() => titlesOf('powershell'), { timeout: 30_000 }).toContain('HeirFolder');
