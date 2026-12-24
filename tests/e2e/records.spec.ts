@@ -1,5 +1,5 @@
 import { test, expect } from '../fixtures';
-import { buildAsset, buildContact, uid } from '../data/factories';
+import { buildAsset, buildContact, buildDocument, uid } from '../data/factories';
 
 test.describe('Contacts', () => {
   test('add a contact, with email validation', async ({ page, ownerApi, shell }) => {
@@ -46,5 +46,31 @@ test.describe('Documents', () => {
     await expect(row).toContainText('Needed');
     const created = (await ownerApi.vault()).documents.find((d) => d.title === title)!;
     ownerApi.track('/api/documents', created.id);
+  });
+
+  test('edit a document, then delete it', async ({ page, ownerApi, shell }) => {
+    const doc = await ownerApi.createDocument(buildDocument({ location: 'Kitchen drawer' }));
+    const row = page.getByRole('table', { name: 'Documents' }).getByRole('row').filter({ hasText: doc.title });
+    await page.goto('/#/documents');
+    await row.getByRole('link', { name: /Edit/ }).click();
+    await expect(shell.heading).toHaveText(`Edit ${doc.title}`);
+    await page.getByLabel('Where the original is kept').fill('Bank safe');
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(shell.flash).toHaveText('Changes saved.');
+    await expect(row).toContainText('Bank safe');
+
+    await row.getByRole('link', { name: /Edit/ }).click();
+    await page.getByRole('button', { name: 'Delete this document' }).click();
+    await page.getByRole('button', { name: 'Yes, delete' }).click();
+    await expect(shell.flash).toHaveText(`Deleted "${doc.title}".`);
+    await expect(row).toHaveCount(0);
+  });
+
+  test('a document that is missing its title or place is not saved', async ({ page }) => {
+    await page.goto('/#/documents/new');
+    await page.getByRole('button', { name: 'Add document' }).click();
+    await expect(page.locator('[data-field="title"] .error')).not.toBeEmpty();
+    await expect(page.locator('[data-field="location"] .error')).not.toBeEmpty();
+    await expect(page).toHaveURL(/#\/documents\/new$/);
   });
 });

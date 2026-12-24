@@ -481,7 +481,13 @@ export function createApi({ profiles, today, rateUpdaterFor, sync, shared, newId
           return json(201, await shared.open(fileId, { name, passphrase }));
         }
         if (path === '/api/shared' && method === 'GET') return json(200, await shared.status(requireRole(req).profileId));
-        if (path === '/api/shared/refresh' && method === 'POST') return json(200, await shared.refresh(requireRole(req).profileId));
+        if (path === '/api/shared/refresh' && method === 'POST') {
+          const status = await shared.refresh(requireRole(req).profileId);
+          // The owner may have re-locked the vault (removed a family passphrase). That signs everyone
+          // out of this copy, and the page has to hear it (401) to stop showing what it has open.
+          requireRole(req);
+          return json(200, status);
+        }
       } catch (err) {
         if (err instanceof SyncError) throw new ApiError(err.status, err.message);
         if (err instanceof ProfileValidationError) throw new ApiError(422, err.message, err.fields);

@@ -53,4 +53,24 @@ test.describe('Unlocking the vault', () => {
     await expect(loginPage.tile('Demo')).toBeVisible();
     await expect(page.getByText('Manchester flat')).toHaveCount(0);
   });
+
+  test('when the session ends while a page is open, the next page asks to unlock again', async ({ loginPage, shell, page }) => {
+    await loginPage.unlock(PASSPHRASES.owner);
+    await expect(shell.heading).toHaveText('Overview');
+    // What a 15-minute pause does, without the wait: the server forgets the session.
+    expect((await page.request.delete('/api/session')).ok()).toBe(true);
+    await shell.navigateTo('Contacts');
+    await expect(loginPage.tile('Demo')).toBeVisible();
+    await expect(shell.roleBadge).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Contacts' })).toHaveCount(0);
+  });
+
+  test('an address that doesn\'t exist says so, with a way back', async ({ loginPage, shell, page }) => {
+    await loginPage.unlock(PASSPHRASES.family);
+    await expect(shell.roleBadge).toBeVisible();
+    await page.goto('/#/no-such-page');
+    await expect(shell.heading).toHaveText('Page not found');
+    await page.getByRole('link', { name: 'Go to the family guide' }).click();
+    await expect(shell.heading).toHaveText('Family guide');
+  });
 });

@@ -5,7 +5,7 @@
 
 **An encrypted record of everything you own in any country and any currency, with a plain-language guide for your family if something happens to you.**
 
-HeirFolder is also a showcase for a **Playwright + TypeScript test suite**: 442 unit tests, 156 API tests and cross-browser and mobile end-to-end tests, including the serverless build the Android app will run, run in GitHub Actions on every push. The latest HTML report is published to GitHub Pages, next to the app's [home page](https://ameriscottesting.github.io/heirfolder/) and [privacy policy](https://ameriscottesting.github.io/heirfolder/privacy/) (source in `site/`).
+HeirFolder is also a showcase for a **Playwright + TypeScript test suite**: about 1,600 automated tests, from unit and API tests to journeys in three browsers, Google Drive sync between devices, the real Windows app and its installer, and the real Android and iPhone apps with Appium. They run in GitHub Actions on every pull request (the iPhone ones whenever GitHub has a Mac free, and every night). The latest HTML report is published to GitHub Pages, next to the app's [home page](https://ameriscottesting.github.io/heirfolder/) and [privacy policy](https://ameriscottesting.github.io/heirfolder/privacy/) (source in `site/`).
 
 > Every name, number and institution in this repository is fictional demo data.
 
@@ -44,7 +44,7 @@ See **[docs/TEST-STRATEGY.md](docs/TEST-STRATEGY.md)** for the full strategy. Hi
 - **CI:** type-check, unit tests and a secret scan, then Chromium, Firefox and WebKit in parallel jobs. Reports are merged into one HTML report and published to GitHub Pages, with traces, screenshots and video on failure.
 
 ```bash
-npm run test:unit      # 513 unit tests, about 2 seconds
+npm run test:unit      # unit tests, a few seconds
 npm run test:api       # API tests
 npm run test:e2e       # Chromium end-to-end tests
 npm run test:smoke     # @smoke-tagged tests only
