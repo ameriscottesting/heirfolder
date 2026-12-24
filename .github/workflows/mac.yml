@@ -3,8 +3,8 @@ name: Mac app
 # Builds HeirFolder.dmg (one download for Apple silicon and Intel Macs), then installs and uses it for
 # real on one of each. Called by release.yml for every change and every release.
 #
-# These run on GitHub's ordinary Mac images, which are easier to get than the Xcode 27 one the iPhone
-# app needs (ios.yml).
+# It's built on an Intel Mac, because GitHub often has no Apple silicon one free (see ios.yml). The
+# build is the same either way: both halves are compiled on whichever Mac it gets.
 
 on:
   workflow_call:
@@ -16,7 +16,7 @@ permissions:
 jobs:
   build:
     name: Build HeirFolder.dmg
-    runs-on: macos-26
+    runs-on: macos-15-intel
     timeout-minutes: 30
     env:
       # As in release.yml, which checks that a release has it.
