@@ -14,7 +14,8 @@ import { chooseMenu, press, pressKey, sheets, textOf, type, windowTitles } from 
  * The tests run in order, each carrying on from the last.
  */
 test.skip(process.platform !== 'darwin' || !process.env.CI, 'Installs HeirFolder for real: only on a throwaway Mac in CI');
-test.describe.configure({ mode: 'serial', timeout: 240_000 });
+// Not "serial": after a failure the rest still run, because a Mac to run them on is hard to come by.
+test.describe.configure({ timeout: 240_000 });
 
 const PORT = 4396;
 const URL = `http://localhost:${PORT}`;
@@ -78,7 +79,8 @@ async function signInThroughTheWindow(): Promise<void> {
   await expect.poll(screenText, { timeout: 30_000 }).toContain('Overview');
 }
 
-test.beforeAll(() => {
+test.beforeAll(({}, info) => {
+  if (info.workerIndex > 0) return; // carrying on after a failure
   for (const path of [APP, DATA]) {
     if (existsSync(path)) throw new Error(`${path} already exists: these tests need a Mac without HeirFolder.`);
   }
@@ -168,7 +170,7 @@ test('a downloaded file is saved where the person chooses', async () => {
   await expect.poll(() => press('HeirFolder', 'Download the template (CSV)'), { timeout: 30_000 }).toBe('pressed');
   await expect.poll(() => sheets('HeirFolder'), { timeout: 30_000 }).toBe(1);
   await photographScreen('save.png');
-  pressKey('return');
+  await expect.poll(() => (sheets('HeirFolder') ? press('HeirFolder', 'Save') : 'saved'), { timeout: 60_000 }).toBe('saved');
   await expect.poll(() => saved().length, { timeout: 30_000 }).toBe(before.length + 1);
   const file = saved().find((path) => !before.includes(path))!;
   expect(run('cat', file)).toContain('Name');
