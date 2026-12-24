@@ -57,12 +57,12 @@ function letter(ctx: Ctx, family: FamilyPassphrases, sync: SyncStatus | null): H
       h('li', {}, 'Type a family passphrase. It opens a read-only view, with the Family guide first.')),
 
     h('h3', {}, 'Who has a family passphrase'),
-    h('table', { className: 'table letter-people', 'data-testid': 'letter-people' },
+    h('table', { className: 'table stack letter-people', 'data-testid': 'letter-people' },
       h('thead', {}, h('tr', {}, h('th', {}, 'Person'), h('th', {}, 'Google account'), h('th', {}, 'Where their passphrase is kept'))),
       h('tbody', {}, ...family.passphrases.map((p) => h('tr', {},
-        h('td', {}, p.name),
-        h('td', {}, p.sharedWith?.email ?? '—'),
-        h('td', {}, blank()))))),
+        h('td', { 'data-label': 'Person' }, p.name),
+        h('td', { 'data-label': 'Google account' }, p.sharedWith?.email ?? '—'),
+        h('td', { 'data-label': 'Where their passphrase is kept' }, blank()))))),
     h('p', {}, 'Where my owner passphrase is kept (it can change the vault): ', blank()),
 
     h('h3', {}, 'Keeping copies current'),

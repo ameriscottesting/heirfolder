@@ -1,6 +1,6 @@
 import { test, expect } from '../fixtures';
 import { STORAGE_STATE } from '../support/constants';
-import { uid } from '../data/factories';
+import { buildStep, uid } from '../data/factories';
 
 test('a step the owner adds appears for family straight away', async ({ browser, page, guide, ownerApi }) => {
   const title = `Cancel the phone contract ${uid()}`;
@@ -27,4 +27,22 @@ test('a step the owner adds appears for family straight away', async ({ browser,
   const titles = await steps.getByRole('heading', { level: 3 }).allTextContents();
   expect(titles.indexOf(title)).toBeGreaterThan(titles.indexOf('Get certified copies of the death certificate'));
   await familyContext.close();
+});
+
+test('edit a step, then delete it', async ({ page, guide, ownerApi, shell }) => {
+  const step = await ownerApi.createStep(buildStep());
+  const title = `${step.title} (new)`;
+  await guide.goto();
+  await page.getByRole('link', { name: `Edit step: ${step.title}` }).click();
+  await expect(shell.heading).toHaveText('Edit step');
+  await page.getByLabel('Step', { exact: true }).fill(title);
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(shell.flash).toHaveText('Changes saved.');
+  await expect.poll(() => guide.stepTitles()).toContain(title);
+
+  await page.getByRole('link', { name: `Edit step: ${title}` }).click();
+  await page.getByRole('button', { name: /^Delete this/ }).click();
+  await page.getByRole('button', { name: 'Yes, delete' }).click();
+  await expect(shell.flash).toHaveText('Step deleted.');
+  await expect.poll(() => guide.stepTitles()).not.toContain(title);
 });

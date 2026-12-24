@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { SEED } from '../data/factories';
-import { STORAGE_STATE } from '../support/constants';
+import { NO_SESSION, STORAGE_STATE } from '../support/constants';
 
 /**
  * Every screen fits a phone: nothing is wider than the screen, so nothing needs scrolling
@@ -12,6 +12,7 @@ import { STORAGE_STATE } from '../support/constants';
 const OWNER_PAGES = [
   '#/overview', '#/assets', `#/assets/${SEED.ukFlat}`, `#/assets/${SEED.ukFlat}/edit`, '#/assets/new', '#/assets/import',
   '#/contacts', '#/contacts/new', '#/documents', '#/documents/new', '#/guide', '#/guide/new', '#/settings',
+  '#/contacts/import', '#/documents/import', '#/guide/import', '#/settings/letter',
 ];
 const FAMILY_PAGES = ['#/guide', '#/overview', '#/assets', `#/assets/${SEED.ukFlat}`, '#/contacts', '#/documents'];
 
@@ -25,7 +26,7 @@ async function overflow(page: Page): Promise<{ page: number; screen: number; sti
       }
       return false;
     };
-    const sticking = Array.from(document.querySelectorAll('main *, header *'))
+    const sticking = Array.from(document.querySelectorAll('#app *'))
       // A list box's options are drawn inside the box (Firefox still reports their full width).
       .filter((el) => el.tagName !== 'OPTION' && el.getBoundingClientRect().right > screen + 1 && !scrollsItself(el))
       .slice(0, 5)
@@ -37,6 +38,10 @@ async function overflow(page: Page): Promise<{ page: number; screen: number; sti
 async function expectFits(page: Page, hash: string): Promise<void> {
   await page.goto(`/${hash}`);
   await expect(page.locator('main h1')).toBeVisible();
+  await expectNothingWider(page, hash);
+}
+
+async function expectNothingWider(page: Page, hash: string): Promise<void> {
   const result = await overflow(page);
   expect(result.sticking, `${hash}: wider than a ${result.screen}px screen`).toEqual([]);
   expect(result.page, `${hash}: scrolls sideways`).toBeLessThanOrEqual(result.screen);
@@ -62,6 +67,23 @@ for (const width of [320, 360, 412]) {
           await expectFits(page, hash);
         });
       }
+    });
+
+    test.describe('before signing in', () => {
+      test.use({ storageState: NO_SESSION });
+      test('the launch screens fit the screen', async ({ page, loginPage }) => {
+        await loginPage.open();
+        await expectNothingWider(page, 'profile tiles');
+        await loginPage.chooseProfile('Demo');
+        await expectNothingWider(page, 'passphrase');
+        await loginPage.chooseAnotherProfile.click();
+        for (const [button, heading] of [['Add a profile', 'Add a profile'], ['Open a vault file', 'Open a vault file']]) {
+          await page.getByRole('button', { name: button, exact: true }).click();
+          await expect(page.getByRole('heading', { name: heading })).toBeVisible();
+          await expectNothingWider(page, heading);
+          await page.getByRole('button', { name: 'Cancel' }).click();
+        }
+      });
     });
   });
 }
