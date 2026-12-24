@@ -274,7 +274,7 @@ final class MainWindow: NSObject {
 
     private func finishSignIn(_ back: URL?) {
         signIn = nil
-        if let fragment = back?.fragment(percentEncoded: true) {
+        if let back, let fragment = URLComponents(url: back, resolvingAgainstBaseURL: false)?.percentEncodedFragment {
             web.callAsyncJavaScript("history.replaceState(null, '', '/#' + place); location.reload();",
                                     arguments: ["place": fragment], in: nil, in: .page)
         } else {
