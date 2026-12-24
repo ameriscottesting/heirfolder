@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 
 /**
  * Drives Mac apps from outside, as a person using assistive technology would: through System Events,
@@ -12,14 +12,22 @@ const read = (get) => { try { return String(get() ?? ''); } catch { return ''; }
 function contents(app) {
   const found = [];
   const visit = (el) => { found.push(el); let kids = []; try { kids = el.uiElements(); } catch {} kids.forEach(visit); };
-  try { events.processes.byName(app).windows().forEach(visit); } catch {}
+  if (events.processes.whose({ name: app }).length) events.processes.byName(app).windows().forEach(visit);
   return found;
 }
 const words = (el) => [() => el.name(), () => el.title(), () => el.description(), () => el.value()].map(read);
 `;
 
+/** Run one script. If System Events itself fails, say why in the log, restart it and try once more. */
 export function script(body: string): string {
-  return execFileSync('osascript', ['-l', 'JavaScript', '-e', `${HELPERS}\n(() => { ${body} })()`], { encoding: 'utf8', timeout: 60_000 }).trim();
+  const attempt = () => execFileSync('osascript', ['-l', 'JavaScript', '-e', `${HELPERS}\n(() => { ${body} })()`], { encoding: 'utf8', timeout: 60_000, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  try {
+    return attempt();
+  } catch (err) {
+    console.log(`System Events: ${String((err as { stderr?: string }).stderr || err).trim()}`);
+    spawnSync('killall', ['System Events']);
+    return attempt();
+  }
 }
 
 const q = JSON.stringify;
@@ -27,7 +35,7 @@ const q = JSON.stringify;
 /** All the text an app shows in its windows. */
 export const textOf = (app: string) => script(`return [...new Set(contents(${q(app)}).flatMap(words))].filter((t) => t && t !== 'missing value').join('\\n')`);
 
-export const windowTitles = (app: string) => script(`try { return events.processes.byName(${q(app)}).windows.name().join('\\n') } catch { return '' }`);
+export const windowTitles = (app: string) => script(`return events.processes.whose({ name: ${q(app)} }).length ? events.processes.byName(${q(app)}).windows.name().join('\\n') : ''`);
 
 /** Press a button or link by its words. Says "pressed", or what there was instead. */
 export const press = (app: string, label: string) => script(`
@@ -53,6 +61,6 @@ export const chooseMenu = (app: string, menu: string, item: string) =>
   script(`events.processes.byName(${q(app)}).menuBars[0].menuBarItems.byName(${q(menu)}).menus[0].menuItems.byName(${q(item)}).click(); return 'chosen'`);
 
 /** Panels attached to a window, such as Print and Save. */
-export const sheets = (app: string) => Number(script(`try { return events.processes.byName(${q(app)}).windows[0].sheets.length } catch { return 0 }`));
+export const sheets = (app: string) => Number(script(`const { windows } = events.processes.byName(${q(app)}); return windows.length ? windows[0].sheets.length : 0`));
 
 export const pressKey = (key: 'return' | 'escape') => script(`events.keyCode(${key === 'return' ? 36 : 53})`);

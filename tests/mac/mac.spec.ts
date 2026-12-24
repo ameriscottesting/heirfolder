@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { buildProfile } from '../data/factories';
 import { startFakeGoogle } from '../support/fake-google-server';
-import { chooseMenu, press, pressKey, sheets, textOf, type, windowTitles } from './mac-window';
+import { chooseMenu, press, pressKey, script, sheets, textOf, type, windowTitles } from './mac-window';
 
 /**
  * HeirFolder.dmg as someone who downloads it meets it: open it, drag HeirFolder to Applications, and
@@ -88,13 +88,19 @@ test.beforeAll(({}, info) => {
 
 test.afterEach(async ({}, info) => {
   if (info.status === info.expectedStatus) return;
+  const show = (what: string, read: () => string) => {
+    try {
+      console.log(`${what}:\n${read()}`);
+    } catch (err) {
+      console.log(`${what}: ${String(err)}`);
+    }
+  };
   await photographScreen('failed.png');
-  console.log(`On screen:\n${screenText()}`);
-  try {
-    console.log(`Log:\n${run('cat', join(homedir(), 'Library/Logs/HeirFolder.log'))}`);
-  } catch {
-    // There isn't one yet.
-  }
+  show('On screen', screenText);
+  show('Apps with windows', () => script('return events.processes.whose({ backgroundOnly: false }).name().join()'));
+  show('Log', () => run('cat', join(homedir(), 'Library/Logs/HeirFolder.log')));
+  // The next test starts afresh.
+  for (const pid of running(PROGRAM)) process.kill(pid, 'SIGKILL');
 });
 
 test('the disk image holds the app and a link to Applications', async () => {
