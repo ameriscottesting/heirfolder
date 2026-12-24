@@ -68,7 +68,7 @@ Running `npm run vault:demo` again resets the demo data and leaves every other p
 
 ## Windows app
 
-Download **HeirFolder-Setup.exe** from the [latest release](https://github.com/ameriscottesting/heirfolder/releases/latest) (or from the "Windows app" workflow's artifacts), run it and choose **Install**. HeirFolder is then on your desktop and in the Start menu. It installs for your Windows account only, so it needs no administrator password.
+Download **HeirFolder-Setup.exe** from the [latest release](https://github.com/ameriscottesting/heirfolder/releases/latest) (or from the "Windows and Mac apps" workflow's artifacts), run it and choose **Install**. HeirFolder is then on your desktop and in the Start menu. It installs for your Windows account only, so it needs no administrator password.
 
 - The installer isn't code-signed, so Windows SmartScreen may say it's from an unknown publisher the first time: choose **More info → Run anyway**.
 - **To update,** close HeirFolder and run the newer HeirFolder-Setup.exe. **To uninstall,** use Windows' **Settings → Apps → Installed apps**. Neither touches your profiles.
@@ -83,6 +83,18 @@ Download **HeirFolder-Setup.exe** from the [latest release](https://github.com/a
 
 Build it yourself with `npm run build:exe` (makes `dist/HeirFolder.exe` on Windows, `dist/heirfolder` on macOS or Linux), and test the built file with `npm run test:exe`. On Windows, `npm run build:installer` then makes `dist/HeirFolder-Setup.exe` with [Inno Setup](https://jrsoftware.org/isinfo.php) (`installer/heirfolder.iss`). CI builds both on Windows for every pull request, and installs, updates and uninstalls it for real. Pushing a tag such as `v0.2.0` publishes it as a GitHub Release.
 
+## Mac app
+
+Download **HeirFolder.dmg** from the [latest release](https://github.com/ameriscottesting/heirfolder/releases/latest), open it and drag **HeirFolder** onto the **Applications** folder. One download works on every Mac with macOS 12 or later, with an Apple chip or an Intel one.
+
+- **The first time you open it,** macOS says it can't check HeirFolder, because the app isn't registered with Apple yet. Choose **Done**, then go to **System Settings → Privacy & Security**, scroll down to **Security**, choose **Open Anyway** and enter your Mac's password. macOS asks only once for each version you install.
+- HeirFolder opens in **its own window**, shown by WebKit, which comes with macOS. **Closing the window stops HeirFolder**, after it finishes sending any change to Google Drive.
+- Everything is kept in **`~/Library/Application Support/HeirFolder`** (in Finder, **Go → Go to Folder** and paste that). Back up that folder.
+- **To update,** close HeirFolder and drag the newer one to Applications, replacing the old one. **To uninstall,** drag HeirFolder from Applications to the Bin. Neither touches your profiles.
+- **Google Drive sync** has nothing to set up. Google's sign-in opens in your browser, then brings you back to HeirFolder.
+
+Build it yourself on a Mac with `npm run build:mac`, which makes `dist/HeirFolder.dmg`. The window is `mac/HeirFolder/main.swift`; behind it, a copy of Node runs the same server as the Windows app. CI builds it for every pull request (`.github/workflows/mac.yml`), then installs and uses it on an Apple silicon Mac and an Intel one.
+
 ## Android app
 
 `mobile/` wraps the serverless build in a native Android app with [Capacitor](https://capacitorjs.com). Vaults are kept in the app's private storage, encrypted exactly as on the PC. The app:
@@ -95,7 +107,7 @@ Build it yourself with `npm run build:exe` (makes `dist/HeirFolder.exe` on Windo
 
 Download **HeirFolder.apk** from the [latest release](https://github.com/ameriscottesting/heirfolder/releases/latest) and open it on your phone (Android 7 or later; allow installing from your browser or file manager when asked). It's signed with HeirFolder's own key, the one registered for Google sign-in, and each release installs over the last.
 
-CI builds two APKs on every pull request and tests both on an Android emulator with Appium: the debug build, which the full suite drives through its WebView, and the signed release build, which must start, be non-debuggable, carry the version from the tag and still block screenshots. A step also checks the release APK's signing certificate matches the key registered with Google, so a wrongly signed build fails before anyone installs it. Pushing a tag such as `v1.0.0` publishes HeirFolder-Setup.exe and HeirFolder.apk together as a GitHub Release, with the APK's version taken from the tag.
+CI builds two APKs on every pull request and tests both on an Android emulator with Appium: the debug build, which the full suite drives through its WebView, and the signed release build, which must start, be non-debuggable, carry the version from the tag and still block screenshots. A step also checks the release APK's signing certificate matches the key registered with Google, so a wrongly signed build fails before anyone installs it. Pushing a tag such as `v1.0.0` publishes HeirFolder-Setup.exe, HeirFolder.dmg and HeirFolder.apk together as a GitHub Release, with the APK's version taken from the tag.
 
 ```bash
 cd mobile && npm install      # needs Node 24, JDK 21 and the Android SDK
@@ -184,7 +196,7 @@ For each one:
 
 When the owner signs in, HeirFolder fetches current rates from US dollars to each currency the vault uses
 (its items, its saved rates and its totals currency) from [Frankfurter](https://frankfurter.dev): free,
-no API key, 200+ currencies from central banks and other official sources. The Windows, Android and iPhone apps all do this.
+no API key, 200+ currencies from central banks and other official sources. The Windows, Mac, Android and iPhone apps all do this.
 
 - Sign-in waits at most 5 seconds for it. If the service is down or sends something odd, sign-in still works, your saved rates are kept, and **Settings** says what went wrong. The usual "rates are out of date" warning appears once they pass the age you set.
 - Fetched rates only replace saved ones when they're for a later date, so rates you type in by hand aren't overwritten with older ones. A currency that has no rate yet gets one straight away.

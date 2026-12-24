@@ -32,7 +32,7 @@ export class StartError extends Error {}
 
 /**
  * Build the app from environment settings and start listening on localhost.
- * Shared by `npm start` (src/server/index.ts) and the Windows .exe (src/server/launcher.ts).
+ * Shared by `npm start` (src/server/index.ts) and the Windows and Mac apps (src/server/launcher.ts).
  */
 export async function startServer({ port, dataDir, publicDir, env = process.env, googleClient = null }: StartOptions): Promise<StartedServer> {
   const fixedToday = env.KINFOLIO_TODAY;
@@ -83,6 +83,7 @@ export async function startServer({ port, dataDir, publicDir, env = process.env,
     publicDir,
     today,
     sync: { engine, auth, shared },
+    signInReturn: env.KINFOLIO_SIGN_IN_RETURN || undefined, // set by the Mac app
     rateUpdaterFor: (store) => vaultRateUpdater(store, { url: ratesUrl, timeoutMs: ratesTimeoutMs, today }),
   });
 

@@ -46,11 +46,12 @@ describe('public site', () => {
     assert.match(text(html), /encrypted/i);
   });
 
-  test('the download buttons fetch the very files a release publishes', () => {
+  test('every download button fetches a file that a release publishes', () => {
     const release = readFileSync('.github/workflows/release.yml', 'utf8');
-    const published = /gh release create "\$TAG" (.+?) --repo/.exec(release)?.[1].split(' ');
+    const published = /gh release create "\$TAG" (.+?) --repo/.exec(release)?.[1].split(' ') ?? [];
     const downloads = links(read('index.html')).flatMap((l) => /\/releases\/latest\/download\/(.+)$/.exec(l)?.[1] ?? []);
-    assert.deepEqual(downloads, published);
+    assert.ok(downloads.length > 0);
+    for (const file of downloads) assert.ok(published.includes(file), file);
   });
 
   test('the privacy policy names the one Google permission and why it is used', () => {

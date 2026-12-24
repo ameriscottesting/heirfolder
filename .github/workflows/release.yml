@@ -1,12 +1,12 @@
-name: Windows app
+name: Windows and Mac apps
 
 # Release tags look like v1.2.3: a mistyped one (v.1.2.3, v1.2) fails the Android build rather than
 # publishing an APK with no version.
 #
 # Builds HeirFolder.exe (one file, via Node's single executable applications) and tests it in a
 # browser. Then builds its installer, HeirFolder-Setup.exe, installs, updates and uninstalls it for
-# real, and keeps it as a downloadable artifact. Pushing a tag like v0.2.0 also builds the signed
-# Android APK and publishes both as a GitHub Release.
+# real, and keeps it as a downloadable artifact. The Mac app is built and tested in mac.yml. Pushing
+# a tag like v0.2.0 also builds the signed Android APK and publishes all three as a GitHub Release.
 
 on:
   pull_request:
@@ -85,6 +85,11 @@ jobs:
             playwright-report-installer
           retention-days: 7
 
+  mac:
+    name: Mac app
+    uses: ./.github/workflows/mac.yml
+    secrets: inherit
+
   # Only for a release: the same signed APK the CI workflow builds and launches on an emulator for
   # every change, with the version taken from the tag.
   android:
@@ -159,7 +164,7 @@ jobs:
 
   release:
     name: Publish the release
-    needs: [build, android]
+    needs: [build, mac, android]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -173,15 +178,19 @@ jobs:
         with:
           name: HeirFolder-android
 
-      - name: Create the GitHub Release with HeirFolder-Setup.exe and HeirFolder.apk attached
+      - uses: actions/download-artifact@v4
+        with:
+          name: HeirFolder-mac
+
+      - name: Create the GitHub Release with the three apps attached
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         # A release made on GitHub's Releases page already exists when its tag starts this workflow:
-        # then the two files are added to it instead.
+        # then the files are added to it instead.
         run: |
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            gh release upload "$TAG" HeirFolder-Setup.exe HeirFolder.apk --repo "$GITHUB_REPOSITORY" --clobber
+            gh release upload "$TAG" HeirFolder-Setup.exe HeirFolder.dmg HeirFolder.apk --repo "$GITHUB_REPOSITORY" --clobber
           else
-            gh release create "$TAG" HeirFolder-Setup.exe HeirFolder.apk --repo "$GITHUB_REPOSITORY" --title "HeirFolder $TAG" --generate-notes
+            gh release create "$TAG" HeirFolder-Setup.exe HeirFolder.dmg HeirFolder.apk --repo "$GITHUB_REPOSITORY" --title "HeirFolder $TAG" --generate-notes
           fi

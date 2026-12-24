@@ -14,6 +14,7 @@
     "build:local": "tsx scripts/build-local.ts",
     "build:exe": "npm run build && tsx scripts/build-exe.ts",
     "build:installer": "tsx scripts/build-installer.ts",
+    "build:mac": "npm run build && tsx scripts/build-mac.ts",
     "vault:demo": "tsx scripts/vault-demo.ts",
     "vault:new": "tsx scripts/vault-new.ts",
     "check:vaults": "tsx scripts/check-no-vaults.ts",
@@ -25,6 +26,7 @@
     "test:smoke": "npm run build && playwright test --grep @smoke",
     "test:exe": "playwright test -c playwright.exe.config.ts",
     "test:installer": "playwright test -c playwright.installer.config.ts",
+    "test:mac": "playwright test -c playwright.mac.config.ts",
     "report": "playwright show-report"
   },
   "devDependencies": {
