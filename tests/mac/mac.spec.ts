@@ -15,7 +15,7 @@ import { chooseMenu, press, pressKey, script, sheets, textOf, type, windowTitles
  */
 test.skip(process.platform !== 'darwin' || !process.env.CI, 'Installs HeirFolder for real: only on a throwaway Mac in CI');
 // Not "serial": after a failure the rest still run, because a Mac to run them on is hard to come by.
-test.describe.configure({ timeout: 240_000 });
+test.describe.configure({ timeout: 360_000 });
 
 const PORT = 4396;
 const URL = `http://localhost:${PORT}`;
@@ -91,6 +91,13 @@ test.beforeAll(({}, info) => {
 });
 
 test.afterEach(async ({}, info) => {
+  // TEMPORARY: when macOS first asks about the local network, and why.
+  const asked = textOf('UserNotificationCenter').includes('local networks');
+  console.log(`After "${info.title}": local network question ${asked ? 'SHOWING' : 'not showing'}`);
+  if (asked && !process.env.TOLD) {
+    process.env.TOLD = '1';
+    console.log(run('sh', '-c', `log show --last 6m --style compact --predicate 'process == "mDNSResponder" AND eventMessage CONTAINS "HeirFolder" OR process == "nehelper" OR process == "nesessionmanager" AND eventMessage CONTAINS "eirfolder"' 2>/dev/null | head -40 | cut -c1-330`));
+  }
   if (info.status === info.expectedStatus) return;
   const show = (what: string, read: () => string) => {
     try {
@@ -105,14 +112,26 @@ test.afterEach(async ({}, info) => {
   show('Log', () => run('cat', join(homedir(), 'Library/Logs/HeirFolder.log')));
   // What the app is doing, in case it's stuck.
   for (const pid of running(PROGRAM)) show('Main thread', () => run('sample', String(pid), '1').split('\n').slice(0, 70).join('\n'));
-  // TEMPORARY: is macOS's icon service stuck, and what makes macOS ask about the local network?
-  for (const name of ['iconservicesagent', 'iconservicesd']) {
-    show(name, () => run('sh', '-c', `for p in $(pgrep -x ${name}); do sudo sample $p 1 2>/dev/null | grep -A45 'Call graph' | cut -c1-220; done`));
-  }
-  show('Icon log', () => run('sh', '-c', `log show --last 6m --style compact --predicate 'process BEGINSWITH "iconservices"' 2>/dev/null | tail -25 | cut -c1-300`));
-  show('Network log', () => run('sh', '-c', `log show --last 6m --style compact --predicate 'eventMessage CONTAINS[c] "local network" OR eventMessage CONTAINS[c] "localnetwork"' 2>/dev/null | grep -v CMDL | head -30 | cut -c1-400`));
+  // TEMPORARY: what macOS says about it.
+  const logOf = (predicate: string) => run('sh', '-c', `log show --last 5m --style compact --predicate '${predicate}' 2>/dev/null | tail -40 | cut -c1-330`);
+  show('App log', () => logOf('process == "HeirFolder" AND (messageType == error OR messageType == fault OR subsystem CONTAINS "uthentication" OR subsystem CONTAINS "SafariServices")'));
+  show('Sign-in log', () => logOf('eventMessage CONTAINS "heirfolder" AND process != "HeirFolder" AND (process CONTAINS "Safari" OR process CONTAINS "uthentication" OR process == "runningboardd" OR process == "launchservicesd")'));
+  show('Processes', () => run('sh', '-c', 'ps axo pid,etime,comm | grep -iE "safari|authentic|HeirFolder|heirfolder" | grep -v grep'));
   // The next test starts afresh.
   for (const pid of running(PROGRAM)) process.kill(pid, 'SIGKILL');
+});
+
+// TEMPORARY: how long the Mac takes to show its own panels, before HeirFolder has been near it.
+test('control: a plain alert', () => {
+  for (const what of ['display alert "Control" giving up after 1', 'tell application "Finder" to get name of home']) {
+    const start = Date.now();
+    try {
+      execFileSync('osascript', ['-e', what], { timeout: 150_000 });
+    } catch (err) {
+      console.log(String(err).slice(0, 200));
+    }
+    console.log(`CONTROL ${what}: ${Date.now() - start} ms`);
+  }
 });
 
 test('the disk image holds the app and a link to Applications', async () => {
@@ -210,7 +229,7 @@ test('says what’s wrong when another program is using its port', async () => {
   await new Promise<void>((ready) => other.listen(PORT, '127.0.0.1', ready));
   try {
     open();
-    await expect.poll(screenText, { timeout: 60_000 }).toContain(`Port ${PORT} is being used by another program`);
+    await expect.poll(screenText, { timeout: 180_000 }).toContain(`Port ${PORT} is being used by another program`);
     await photographScreen('port-taken.png');
     pressKey('return');
     await expect.poll(() => running(PROGRAM), { timeout: 30_000 }).toEqual([]);
@@ -239,7 +258,7 @@ test('Google’s sign-in opens in the browser and comes back to the window', asy
     await signInThroughTheWindow();
     await expect.poll(() => press('HeirFolder', 'Settings'), { timeout: 30_000 }).toBe('pressed');
     await expect.poll(() => press('HeirFolder', 'Connect Google Drive'), { timeout: 30_000 }).toBe('pressed');
-    await expect.poll(screenText, { timeout: 60_000 }).toContain('Disconnect Google Drive');
+    await expect.poll(screenText, { timeout: 150_000 }).toContain('Disconnect Google Drive');
     await photographScreen('google-connected.png');
     await quit();
   } finally {
