@@ -66,13 +66,17 @@ export const sheets = (app: string) => Number(script(`const { windows } = events
 export const pressKey = (key: 'return' | 'escape') => script(`events.keyCode(${key === 'return' ? 36 : 53})`);
 
 /**
- * Once HeirFolder has shown the print panel, which looks for printers, macOS asks whether it may find
- * devices on the network. It asks in its own time, over whatever is open. If it's asking, say no, and
- * return what it said.
+ * Answer a question of macOS's own, which it shows over whatever is open. If it's asking something
+ * that includes `words`, press the button that starts with `button` and return the whole question.
  */
-export const refuseLocalNetwork = () => script(`
-  const all = contents('UserNotificationCenter');
-  const said = all.flatMap(words).join('\\n');
-  if (!said.includes('local networks')) return '';
-  all.find((el) => read(() => el.role()) === 'AXButton' && words(el).some((w) => w.startsWith('Don'))).actions.byName('AXPress').perform();
-  return said;`);
+export const answerQuestion = (including: string, button: string) => script(`
+  for (const app of ['UserNotificationCenter', 'SafariLaunchAgent']) {
+    const all = contents(app);
+    const said = all.flatMap(words).join('\\n');
+    const target = said.includes(${q(including)}) && all.find((el) => read(() => el.role()) === 'AXButton' && words(el).some((w) => w.startsWith(${q(button)})));
+    if (target) {
+      target.actions.byName('AXPress').perform();
+      return said;
+    }
+  }
+  return '';`);

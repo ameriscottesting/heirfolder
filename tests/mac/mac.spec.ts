@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { buildProfile } from '../data/factories';
 import { startFakeGoogle } from '../support/fake-google-server';
-import { chooseMenu, press, pressKey, refuseLocalNetwork, script, sheets, textOf, type, windowTitles } from './mac-window';
+import { answerQuestion, chooseMenu, press, pressKey, script, sheets, textOf, type, windowTitles } from './mac-window';
 
 /**
  * HeirFolder.dmg as someone who downloads it meets it: open it, drag HeirFolder to Applications, and
@@ -15,7 +15,7 @@ import { chooseMenu, press, pressKey, refuseLocalNetwork, script, sheets, textOf
  */
 test.skip(process.platform !== 'darwin' || !process.env.CI, 'Installs HeirFolder for real: only on a throwaway Mac in CI');
 // Not "serial": after a failure the rest still run, because a Mac to run them on is hard to come by.
-test.describe.configure({ timeout: 600_000 });
+test.describe.configure({ timeout: 360_000 });
 
 const PORT = 4396;
 const URL = `http://localhost:${PORT}`;
@@ -49,17 +49,13 @@ async function openAndWait(env?: Record<string, string>): Promise<void> {
   await expect.poll(answers, { timeout: 60_000 }).toBe(true);
   await expect.poll(() => windowTitles('HeirFolder'), { timeout: 30_000 }).toBe('HeirFolder');
 }
-/** macOS asks once, some time after printing. Its question gives HeirFolder's reason, and refusing it changes nothing else. */
-function answerMacOS(): void {
-  const question = refuseLocalNetwork();
+/**
+ * The print panel looks for printers, so macOS asks once whether HeirFolder may find devices on the
+ * network. Its question gives HeirFolder's reason, and refusing changes nothing else.
+ */
+function refuseLocalNetwork(): void {
+  const question = answerQuestion('local networks', 'Don');
   if (question) expect(question).toContain('only to find printers');
-}
-/** Wait for something macOS shows. Its icon service, which panels wait for, is very slow on GitHub's Macs. */
-async function waitForPanel(shows: () => unknown, expected: unknown): Promise<void> {
-  await expect.poll(() => {
-    answerMacOS();
-    return shows();
-  }, { timeout: 400_000 }).toEqual(expected);
 }
 async function stopped(): Promise<void> {
   await expect.poll(() => [...running(PROGRAM), ...running(SERVER)], { timeout: 40_000 }).toEqual([]);
@@ -103,9 +99,6 @@ test.beforeAll(({}, info) => {
 });
 
 test.afterEach(async ({}, info) => {
-  // TEMPORARY: when macOS first asks about the local network, and why.
-  const asked = textOf('UserNotificationCenter').includes('local networks');
-  console.log(`After "${info.title}": local network question ${asked ? 'SHOWING' : 'not showing'}`);
   if (info.status === info.expectedStatus) return;
   const show = (what: string, read: () => string) => {
     try {
@@ -120,11 +113,6 @@ test.afterEach(async ({}, info) => {
   show('Log', () => run('cat', join(homedir(), 'Library/Logs/HeirFolder.log')));
   // What the app is doing, in case it's stuck.
   for (const pid of running(PROGRAM)) show('Main thread', () => run('sample', String(pid), '1').split('\n').slice(0, 70).join('\n'));
-  // TEMPORARY: what macOS says about it.
-  const logOf = (predicate: string) => run('sh', '-c', `log show --last 5m --style compact --predicate '${predicate}' 2>/dev/null | tail -40 | cut -c1-330`);
-  show('App log', () => logOf('process == "HeirFolder" AND (messageType == error OR messageType == fault OR subsystem CONTAINS "uthentication" OR subsystem CONTAINS "SafariServices")'));
-  show('Sign-in log', () => logOf('(process CONTAINS "SafariLaunchAgent" OR process == "Safari" OR process == "AuthenticationServicesAgent") AND messageType != info AND messageType != debug'));
-  show('Processes', () => run('sh', '-c', 'ps axo pid,etime,comm | grep -iE "safari|authentic|HeirFolder|heirfolder" | grep -v grep'));
   // The next test starts afresh.
   for (const pid of running(PROGRAM)) process.kill(pid, 'SIGKILL');
 });
@@ -178,10 +166,11 @@ test('File > Print opens the Mac’s print panel', async () => {
   chooseMenu('HeirFolder', 'File', 'Print…');
   await expect.poll(() => sheets('HeirFolder'), { timeout: 30_000 }).toBe(1);
   await photographScreen('print.png');
-  pressKey('escape');
-  await expect.poll(() => sheets('HeirFolder'), { timeout: 30_000 }).toBe(0);
-  // TEMPORARY: is it the print panel that looks around the network?
-  console.log('NETWORK', run('sh', '-c', `log show --last 20s --style compact --predicate '(process == "mDNSResponder" OR process == "nehelper" OR process == "UserNotificationCenter" OR process == "HeirFolder" AND subsystem CONTAINS "mdns") AND NOT eventMessage CONTAINS "getaddrinfo"' 2>/dev/null | tail -45 | cut -c1-280`));
+  await expect.poll(() => {
+    refuseLocalNetwork();
+    pressKey('escape');
+    return sheets('HeirFolder');
+  }, { timeout: 30_000 }).toBe(0);
 });
 
 test('closing the window stops HeirFolder', async () => {
@@ -206,9 +195,7 @@ test('a downloaded file is saved where the person chooses', async () => {
     await expect.poll(() => press('HeirFolder', link), { timeout: 30_000 }).toBe('pressed');
   }
   await expect.poll(() => press('HeirFolder', 'Download the template (CSV)'), { timeout: 30_000 }).toBe('pressed');
-  const asked = Date.now();
-  await waitForPanel(() => sheets('HeirFolder'), 1);
-  console.log(`SAVE panel after ${Date.now() - asked} ms`); // TEMPORARY
+  await expect.poll(() => sheets('HeirFolder'), { timeout: 60_000 }).toBe(1);
   await photographScreen('save.png');
   await expect.poll(() => (sheets('HeirFolder') ? press('HeirFolder', 'Save') : 'saved'), { timeout: 60_000 }).toBe('saved');
   await expect.poll(() => saved().length, { timeout: 30_000 }).toBe(before.length + 1);
@@ -230,7 +217,6 @@ test('says what’s wrong when another program is using its port', async () => {
     open();
     await expect.poll(screenText, { timeout: 60_000 }).toContain(`Port ${PORT} is being used by another program`);
     await photographScreen('port-taken.png');
-    answerMacOS();
     expect(press('HeirFolder', 'OK')).toBe('pressed');
     await expect.poll(() => running(PROGRAM), { timeout: 30_000 }).toEqual([]);
   } finally {
@@ -258,7 +244,9 @@ test('Google’s sign-in opens in the browser and comes back to the window', asy
     await signInThroughTheWindow();
     await expect.poll(() => press('HeirFolder', 'Settings'), { timeout: 30_000 }).toBe('pressed');
     await expect.poll(() => press('HeirFolder', 'Connect Google Drive'), { timeout: 30_000 }).toBe('pressed');
-    await waitForPanel(() => screenText().includes('Disconnect Google Drive'), true);
+    // macOS checks with the person first, then opens their browser.
+    await expect.poll(() => answerQuestion('to Sign In', 'Continue'), { timeout: 120_000 }).toContain('HeirFolder');
+    await expect.poll(screenText, { timeout: 120_000 }).toContain('Disconnect Google Drive');
     await photographScreen('google-connected.png');
     await quit();
   } finally {
