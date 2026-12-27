@@ -3,8 +3,9 @@ name: Mac app
 # Builds HeirFolder.dmg (one download for Apple silicon and Intel Macs), then installs and uses it for
 # real on one of each. Called by release.yml for every change and every release.
 #
-# It's built on an Intel Mac, because GitHub often has no Apple silicon one free (see ios.yml). The
-# build is the same either way: both halves are compiled on whichever Mac it gets.
+# GitHub often has no Mac free, Apple silicon least of all (see ios.yml), and cancels a job that has
+# waited 15 minutes. So the Intel Mac that builds it also tests it, rather than waiting for a second
+# one. The build is the same on either kind: both halves are compiled on whichever Mac it gets.
 
 on:
   workflow_call:
@@ -14,10 +15,10 @@ permissions:
   contents: read
 
 jobs:
-  build:
-    name: Build HeirFolder.dmg
+  intel:
+    name: Build, install and use it (Intel)
     runs-on: macos-26-intel
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       # As in release.yml, which checks that a release has it.
       KINFOLIO_GOOGLE_CLIENT: ${{ secrets.KINFOLIO_GOOGLE_CLIENT }}
@@ -43,17 +44,23 @@ jobs:
           path: dist/HeirFolder.dmg
           retention-days: 30
 
-  test:
-    name: Install and use it (${{ matrix.chip }})
-    needs: build
-    runs-on: ${{ matrix.image }}
+      - name: Test installing, using and updating
+        run: npm run test:mac
+
+      # Kept for passing runs too: it has pictures of the app's window.
+      - name: Upload test report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-test-report-intel
+          path: playwright-report-mac
+          retention-days: 7
+
+  apple-silicon:
+    name: Install and use it (Apple silicon)
+    needs: intel
+    runs-on: macos-26
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { chip: Apple silicon, image: macos-26 }
-          - { chip: Intel, image: macos-26-intel }
     env:
       # Only to know whether the build has it.
       KINFOLIO_GOOGLE_CLIENT: ${{ secrets.KINFOLIO_GOOGLE_CLIENT }}
@@ -79,6 +86,6 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
-          name: mac-test-report-${{ matrix.image }}
+          name: mac-test-report-apple-silicon
           path: playwright-report-mac
           retention-days: 7
