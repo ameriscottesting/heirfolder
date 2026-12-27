@@ -18,6 +18,17 @@ import WebKit
 /// running, nothing else on that queue can, so a panel opened there can stop the whole app answering.
 func present(_ panel: @escaping () -> Void) { RunLoop.main.perform(panel) }
 
+/// A message in HeirFolder's own window style. The icon comes straight from the app's file: asking macOS
+/// for it, as an alert does by itself, can keep the message from showing for minutes when macOS's icon
+/// service is stuck.
+func message(_ title: String, _ details: String) -> NSAlert {
+    let alert = NSAlert()
+    if let icon = Bundle.main.url(forResource: "heirfolder", withExtension: "icns").flatMap(NSImage.init(contentsOf:)) { alert.icon = icon }
+    alert.messageText = title
+    alert.informativeText = details
+    return alert
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let server = Server()
     private var window: MainWindow?
@@ -38,12 +49,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func fail(_ problem: String) {
         present { [self] in
             window?.hide()
-            let alert = NSAlert()
-            alert.alertStyle = .critical
-            alert.messageText = "HeirFolder has to close"
-            alert.informativeText = problem
             NSApp.activate(ignoringOtherApps: true)
-            alert.runModal()
+            message("HeirFolder has to close", problem).runModal()
             NSApp.terminate(nil)
         }
     }
@@ -343,7 +350,7 @@ extension MainWindow: WKDownloadDelegate {
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
         if (error as NSError).code == NSURLErrorCancelled { return }
-        present { [self] in NSAlert(error: error).beginSheetModal(for: window) }
+        present { [self] in message("The file couldn’t be saved", error.localizedDescription).beginSheetModal(for: window) }
     }
 }
 

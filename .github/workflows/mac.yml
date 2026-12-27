@@ -35,24 +35,21 @@ jobs:
 
       - run: npm install
 
-      # On GitHub's Macs, macOS's icon service often doesn't answer, even for TextEdit's icon. Every
-      # alert, save panel and Dock icon waits for it, so get it going before testing any.
-      # TEMPORARY: says which restart does it.
-      - name: Wake macOS's icon service
+      # TEMPORARY: on GitHub's Macs, macOS's icon service answers for no app, and alerts, save panels
+      # and Dock icons wait for it. Why?
+      - name: Look at macOS's icon service
         run: |
-          icon() { perl -e 'alarm 25; exec @ARGV' osascript -l JavaScript -e 'ObjC.import("AppKit"); $.NSWorkspace.sharedWorkspace.iconForFile("/System/Applications/TextEdit.app").TIFFRepresentation.length'; }
-          try() { s=$SECONDS; if icon; then echo "ICON after $1: ok, $((SECONDS-s)) s"; exit 0; else echo "ICON after $1: no answer"; fi; }
-          ps axo pid,user,etime,comm | grep -iE 'iconserv|/lsd$|coreservicesd' | grep -v grep || true
-          try nothing
-          icon & sleep 6; sudo sample $(pgrep -n osascript) 1 2>/dev/null | sed -n '/Call graph/,/Total number/p' | head -60 | cut -c1-200; wait || true
-          sudo killall -9 iconservicesagent iconservicesd || true; sleep 2
-          try 'restarting the icon service'
-          sudo killall -9 lsd || true; sleep 5
-          try 'restarting Launch Services'
-          sudo rm -rf /Library/Caches/com.apple.iconservices.store; sudo killall -9 iconservicesagent iconservicesd || true; sleep 5
-          try 'clearing its cache'
-          sleep 60
-          try 'waiting a minute'
+          system_profiler SPDisplaysDataType | head -20
+          for how in user root; do
+            as=; [ $how = root ] && as=sudo
+            s=$SECONDS
+            $as perl -e 'alarm 25; exec @ARGV' osascript -l JavaScript -e 'ObjC.import("AppKit"); $.NSWorkspace.sharedWorkspace.iconForFile("/System/Applications/TextEdit.app").TIFFRepresentation.length' || true
+            echo "ICON as $how: $((SECONDS-s)) s"
+          done
+          echo "ICON LOG"; sudo log show --last 1m --info --style compact --predicate 'process CONTAINS "iconservices" OR process == "launchd" AND eventMessage CONTAINS "iconservices"' 2>/dev/null | tail -70 | cut -c1-300 || true
+          echo "ICON CRASHES"; sudo ls -lt /Library/Logs/DiagnosticReports ~/Library/Logs/DiagnosticReports | head -25 || true
+          for f in $(sudo sh -c 'ls -t /Library/Logs/DiagnosticReports/iconservices*' 2>/dev/null | head -1); do sudo head -c 5000 "$f"; done
+          echo "ICON PATHS"; launchctl print system | grep -i iconserv || true; launchctl print gui/$(id -u) | grep -i iconserv || true
 
       - name: Build HeirFolder.dmg
         run: npm run build:mac
