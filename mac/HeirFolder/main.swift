@@ -14,6 +14,10 @@ import AppKit
 import AuthenticationServices
 import WebKit
 
+/// Shows a panel from the run loop rather than from the main queue. While a block on the main queue is
+/// running, nothing else on that queue can, so a panel opened there can stop the whole app answering.
+func present(_ panel: @escaping () -> Void) { RunLoop.main.perform(panel) }
+
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let server = Server()
     private var window: MainWindow?
@@ -32,14 +36,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func fail(_ problem: String) {
-        window?.hide()
-        let alert = NSAlert()
-        alert.alertStyle = .critical
-        alert.messageText = "HeirFolder has to close"
-        alert.informativeText = problem
-        NSApp.activate(ignoringOtherApps: true)
-        alert.runModal()
-        NSApp.terminate(nil)
+        present { [self] in
+            window?.hide()
+            let alert = NSAlert()
+            alert.alertStyle = .critical
+            alert.messageText = "HeirFolder has to close"
+            alert.informativeText = problem
+            NSApp.activate(ignoringOtherApps: true)
+            alert.runModal()
+            NSApp.terminate(nil)
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { window != nil }
@@ -240,12 +246,14 @@ final class MainWindow: NSObject {
     func hide() { window.orderOut(nil) }
 
     func printPage() {
-        let print = web.printOperation(with: NSPrintInfo.shared)
-        print.showsPrintPanel = true
-        print.showsProgressPanel = true
-        // Without a size, a WebKit view prints blank pages.
-        print.view?.frame = web.bounds
-        print.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
+        present { [self] in
+            let print = web.printOperation(with: NSPrintInfo.shared)
+            print.showsPrintPanel = true
+            print.showsProgressPanel = true
+            // Without a size, a WebKit view prints blank pages.
+            print.view?.frame = web.bounds
+            print.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
+        }
     }
 
     private func isOurs(_ url: URL) -> Bool {
@@ -307,27 +315,32 @@ extension MainWindow: WKNavigationDelegate {
 
 extension MainWindow: WKUIDelegate {
     func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
-        let panel = NSOpenPanel()
-        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
-        panel.beginSheetModal(for: window) { completionHandler($0 == .OK ? panel.urls : nil) }
+        let several = parameters.allowsMultipleSelection
+        present { [self] in
+            let panel = NSOpenPanel()
+            panel.allowsMultipleSelection = several
+            panel.beginSheetModal(for: window) { completionHandler($0 == .OK ? panel.urls : nil) }
+        }
     }
 }
 
 extension MainWindow: WKDownloadDelegate {
     func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String, completionHandler: @escaping (URL?) -> Void) {
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = suggestedFilename
-        panel.beginSheetModal(for: window) { answer in
-            guard answer == .OK, let url = panel.url else { return completionHandler(nil) }
-            // The panel has already asked about replacing a file, and WebKit won't write over one.
-            try? FileManager.default.removeItem(at: url)
-            completionHandler(url)
+        present { [self] in
+            let panel = NSSavePanel()
+            panel.nameFieldStringValue = suggestedFilename
+            panel.beginSheetModal(for: window) { answer in
+                guard answer == .OK, let url = panel.url else { return completionHandler(nil) }
+                // The panel has already asked about replacing a file, and WebKit won't write over one.
+                try? FileManager.default.removeItem(at: url)
+                completionHandler(url)
+            }
         }
     }
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
         if (error as NSError).code == NSURLErrorCancelled { return }
-        NSAlert(error: error).beginSheetModal(for: window)
+        present { [self] in NSAlert(error: error).beginSheetModal(for: window) }
     }
 }
 

@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { homedir } from 'node:os';
@@ -24,9 +24,10 @@ const APP = '/Applications/HeirFolder.app';
 const PROGRAM = `${APP}/Contents/MacOS/HeirFolder`;
 const SERVER = `${APP}/Contents/Helpers/heirfolder-server`;
 const DATA = join(homedir(), 'Library/Application Support/HeirFolder');
-const sam = buildProfile({ name: 'Sam Rivera' });
+// Fixed passphrases: after a failure, Playwright starts afresh and has to open the same profile.
+const sam = buildProfile({ name: 'Sam Rivera', ownerPassphrase: 'sam owner passphrase', familyPassphrase: 'sam family passphrase' });
 
-const run = (command: string, ...args: string[]) => execFileSync(command, args, { encoding: 'utf8' }).trim();
+const run = (command: string, ...args: string[]) => execFileSync(command, args, { encoding: 'utf8', timeout: 60_000 }).trim();
 const running = (path: string) => {
   try {
     return run('pgrep', '-f', path).split('\n').map(Number);
@@ -61,6 +62,9 @@ async function photographScreen(name: string): Promise<void> {
   mkdirSync(test.info().outputDir, { recursive: true });
   run('screencapture', '-x', path);
   await test.info().attach(name, { path, contentType: 'image/png' });
+  // TEMPORARY: a small copy in the log, while these tests are being written.
+  run('sips', '-s', 'format', 'jpeg', '-s', 'formatOptions', '45', '-Z', '1000', path, '--out', '/tmp/shot.jpg');
+  console.log(`PICTURE ${name} ${run('base64', '-i', '/tmp/shot.jpg')}`);
 }
 /** Copy the app from the disk image to Applications, as dragging it there does. */
 function install(): void {
@@ -99,6 +103,8 @@ test.afterEach(async ({}, info) => {
   show('On screen', screenText);
   show('Apps with windows', () => script('return events.processes.whose({ backgroundOnly: false }).name().join()'));
   show('Log', () => run('cat', join(homedir(), 'Library/Logs/HeirFolder.log')));
+  // What the app is doing, in case it's stuck.
+  for (const pid of running(PROGRAM)) show('Main thread', () => run('sample', String(pid), '1').split('\n').slice(0, 70).join('\n'));
   // The next test starts afresh.
   for (const pid of running(PROGRAM)) process.kill(pid, 'SIGKILL');
 });
@@ -167,6 +173,10 @@ test('next time the profile is there, and its passphrase opens it', async () => 
 });
 
 test('a downloaded file is saved where the person chooses', async () => {
+  if (!(await answers())) {
+    await openAndWait();
+    await signInThroughTheWindow();
+  }
   const folders = ['Documents', 'Downloads', 'Desktop'].map((name) => join(homedir(), name)).filter((f) => existsSync(f));
   const saved = () => folders.flatMap((folder) => readdirSync(folder).filter((name) => name.endsWith('.csv')).map((name) => join(folder, name)));
   const before = saved();
@@ -184,6 +194,7 @@ test('a downloaded file is saved where the person chooses', async () => {
 });
 
 test('if the app is killed, its server stops too', async () => {
+  if (!(await answers())) await openAndWait();
   run('kill', '-9', ...running(PROGRAM).map(String));
   await stopped();
 });
@@ -245,11 +256,8 @@ test('downloaded from the web, macOS asks first, as the instructions say', async
   // What a browser adds to a downloaded file. Until Apple has checked the app, macOS then asks.
   run('xattr', '-r', '-w', 'com.apple.quarantine', `0083;${Math.floor(Date.now() / 1000).toString(16)};Safari;`, APP);
   console.log(run('sh', '-c', 'sw_vers; spctl --status 2>&1; spctl --assess --verbose=4 /Applications/HeirFolder.app 2>&1; true'));
-  try {
-    open();
-  } catch (err) {
-    console.log(String(err));
-  }
+  // Not waited for: `open` doesn't return until macOS's question is answered.
+  spawn('open', [APP], { stdio: 'inherit', detached: true }).unref();
   await expect.poll(() => textOf('CoreServicesUIAgent'), { timeout: 30_000 }).toContain('HeirFolder');
   const said = textOf('CoreServicesUIAgent');
   console.log(said);
