@@ -64,3 +64,15 @@ export const chooseMenu = (app: string, menu: string, item: string) =>
 export const sheets = (app: string) => Number(script(`const { windows } = events.processes.byName(${q(app)}); return windows.length ? windows[0].sheets.length : 0`));
 
 export const pressKey = (key: 'return' | 'escape') => script(`events.keyCode(${key === 'return' ? 36 : 53})`);
+
+/**
+ * Once HeirFolder has shown the print panel, which looks for printers, macOS asks whether it may find
+ * devices on the network. It asks in its own time, over whatever is open. If it's asking, say no, and
+ * return what it said.
+ */
+export const refuseLocalNetwork = () => script(`
+  const all = contents('UserNotificationCenter');
+  const said = all.flatMap(words).join('\\n');
+  if (!said.includes('local networks')) return '';
+  all.find((el) => read(() => el.role()) === 'AXButton' && words(el).some((w) => w.startsWith('Don'))).actions.byName('AXPress').perform();
+  return said;`);

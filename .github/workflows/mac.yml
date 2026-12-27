@@ -18,7 +18,7 @@ jobs:
   intel:
     name: Build, install and use it (Intel)
     runs-on: macos-26-intel
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       # As in release.yml, which checks that a release has it.
       KINFOLIO_GOOGLE_CLIENT: ${{ secrets.KINFOLIO_GOOGLE_CLIENT }}
@@ -39,17 +39,20 @@ jobs:
       # and Dock icons wait for it. Why?
       - name: Look at macOS's icon service
         run: |
-          system_profiler SPDisplaysDataType | head -20
-          for how in user root; do
-            as=; [ $how = root ] && as=sudo
-            s=$SECONDS
-            $as perl -e 'alarm 25; exec @ARGV' osascript -l JavaScript -e 'ObjC.import("AppKit"); $.NSWorkspace.sharedWorkspace.iconForFile("/System/Applications/TextEdit.app").TIFFRepresentation.length' || true
-            echo "ICON as $how: $((SECONDS-s)) s"
+          csrutil status || true
+          perl -e 'alarm 25; exec @ARGV' osascript -l JavaScript -e 'ObjC.import("AppKit"); $.NSWorkspace.sharedWorkspace.iconForFile("/System/Applications/TextEdit.app").TIFFRepresentation.length' || true
+          for f in $(ls -t ~/Library/Logs/DiagnosticReports/iconservices* | head -1) $(ls -t ~/Library/Logs/DiagnosticReports/com.apple.dock* | head -1); do
+            python3 - "$f" <<'PY'
+          import json, sys
+          head, body = open(sys.argv[1]).read().split('\n', 1)
+          d = json.loads(body)
+          print('CRASH', d.get('procName'), d.get('exception'), d.get('termination'), json.dumps(d.get('asi')))
+          t = d['threads'][d.get('faultingThread', 0)]
+          print('QUEUE', t.get('queue'))
+          for fr in t['frames'][:45]: print('  ', d['usedImages'][fr['imageIndex']].get('name'), fr.get('symbol'), fr.get('symbolLocation'))
+          PY
           done
-          echo "ICON LOG"; sudo log show --last 1m --info --style compact --predicate 'process CONTAINS "iconservices" OR process == "launchd" AND eventMessage CONTAINS "iconservices"' 2>/dev/null | tail -70 | cut -c1-300 || true
-          echo "ICON CRASHES"; sudo ls -lt /Library/Logs/DiagnosticReports ~/Library/Logs/DiagnosticReports | head -25 || true
-          for f in $(sudo sh -c 'ls -t /Library/Logs/DiagnosticReports/iconservices*' 2>/dev/null | head -1); do sudo head -c 5000 "$f"; done
-          echo "ICON PATHS"; launchctl print system | grep -i iconserv || true; launchctl print gui/$(id -u) | grep -i iconserv || true
+          echo "SETTINGS"; for f in /System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld/dyld_shared_cache_x86_64h*; do case $f in *.map|*.atlas|*.symbols) ;; *) perl -e 'alarm 60; exec @ARGV' strings -a "$f" 2>/dev/null | grep -E '^(RB|RENDERBOX|MTL|ICONSERVICES|IS)_[A-Z0-9_]+$' || true;; esac; done | sort -u | head -250 | tr '\n' ' ' || true
 
       - name: Build HeirFolder.dmg
         run: npm run build:mac

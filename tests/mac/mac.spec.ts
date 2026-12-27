@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { buildProfile } from '../data/factories';
 import { startFakeGoogle } from '../support/fake-google-server';
-import { chooseMenu, press, pressKey, script, sheets, textOf, type, windowTitles } from './mac-window';
+import { chooseMenu, press, pressKey, refuseLocalNetwork, script, sheets, textOf, type, windowTitles } from './mac-window';
 
 /**
  * HeirFolder.dmg as someone who downloads it meets it: open it, drag HeirFolder to Applications, and
@@ -15,7 +15,7 @@ import { chooseMenu, press, pressKey, script, sheets, textOf, type, windowTitles
  */
 test.skip(process.platform !== 'darwin' || !process.env.CI, 'Installs HeirFolder for real: only on a throwaway Mac in CI');
 // Not "serial": after a failure the rest still run, because a Mac to run them on is hard to come by.
-test.describe.configure({ timeout: 360_000 });
+test.describe.configure({ timeout: 600_000 });
 
 const PORT = 4396;
 const URL = `http://localhost:${PORT}`;
@@ -48,6 +48,18 @@ async function openAndWait(env?: Record<string, string>): Promise<void> {
   open(env);
   await expect.poll(answers, { timeout: 60_000 }).toBe(true);
   await expect.poll(() => windowTitles('HeirFolder'), { timeout: 30_000 }).toBe('HeirFolder');
+}
+/** macOS asks once, some time after printing. Its question gives HeirFolder's reason, and refusing it changes nothing else. */
+function answerMacOS(): void {
+  const question = refuseLocalNetwork();
+  if (question) expect(question).toContain('only to find printers');
+}
+/** Wait for something macOS shows. Its icon service, which panels wait for, is very slow on GitHub's Macs. */
+async function waitForPanel(shows: () => unknown, expected: unknown): Promise<void> {
+  await expect.poll(() => {
+    answerMacOS();
+    return shows();
+  }, { timeout: 400_000 }).toEqual(expected);
 }
 async function stopped(): Promise<void> {
   await expect.poll(() => [...running(PROGRAM), ...running(SERVER)], { timeout: 40_000 }).toEqual([]);
@@ -194,7 +206,9 @@ test('a downloaded file is saved where the person chooses', async () => {
     await expect.poll(() => press('HeirFolder', link), { timeout: 30_000 }).toBe('pressed');
   }
   await expect.poll(() => press('HeirFolder', 'Download the template (CSV)'), { timeout: 30_000 }).toBe('pressed');
-  await expect.poll(() => sheets('HeirFolder'), { timeout: 30_000 }).toBe(1);
+  const asked = Date.now();
+  await waitForPanel(() => sheets('HeirFolder'), 1);
+  console.log(`SAVE panel after ${Date.now() - asked} ms`); // TEMPORARY
   await photographScreen('save.png');
   await expect.poll(() => (sheets('HeirFolder') ? press('HeirFolder', 'Save') : 'saved'), { timeout: 60_000 }).toBe('saved');
   await expect.poll(() => saved().length, { timeout: 30_000 }).toBe(before.length + 1);
@@ -214,9 +228,10 @@ test('says what’s wrong when another program is using its port', async () => {
   await new Promise<void>((ready) => other.listen(PORT, '127.0.0.1', ready));
   try {
     open();
-    await expect.poll(screenText, { timeout: 180_000 }).toContain(`Port ${PORT} is being used by another program`);
+    await expect.poll(screenText, { timeout: 60_000 }).toContain(`Port ${PORT} is being used by another program`);
     await photographScreen('port-taken.png');
-    pressKey('return');
+    answerMacOS();
+    expect(press('HeirFolder', 'OK')).toBe('pressed');
     await expect.poll(() => running(PROGRAM), { timeout: 30_000 }).toEqual([]);
   } finally {
     other.close();
@@ -243,7 +258,7 @@ test('Google’s sign-in opens in the browser and comes back to the window', asy
     await signInThroughTheWindow();
     await expect.poll(() => press('HeirFolder', 'Settings'), { timeout: 30_000 }).toBe('pressed');
     await expect.poll(() => press('HeirFolder', 'Connect Google Drive'), { timeout: 30_000 }).toBe('pressed');
-    await expect.poll(screenText, { timeout: 150_000 }).toContain('Disconnect Google Drive');
+    await waitForPanel(() => screenText().includes('Disconnect Google Drive'), true);
     await photographScreen('google-connected.png');
     await quit();
   } finally {
