@@ -10,8 +10,6 @@ name: iPhone app
 on:
   workflow_call:
   workflow_dispatch:
-  push: # TEMPORARY, while trying the Intel Macs
-    branches: [claude/project-thread-x2w9j3]
   schedule:
     - cron: '17 8 * * *' # 3:17 AM in Bogota; off the hour, when GitHub is less busy
 
@@ -62,18 +60,13 @@ jobs:
           test -d "$app"
           echo "KINFOLIO_IOS_APP=$app" >> "$GITHUB_ENV"
 
-      # Before the simulator starts, which keeps an Intel Mac busy.
+      # These two come before the simulator starts, because it keeps an Intel Mac busy.
       - name: Install Appium, WebdriverIO and the XCUITest driver
         working-directory: tests/mobile
         run: |
           npm ci
           npx tsc -p tsconfig.json
           npm run drivers:ios
-
-      # A first check the app starts: install it on an iPhone simulator, launch it, and make sure it's
-      # still running after the web app has loaded. The screenshot shows what it opened on.
-      - name: Launch it on an iPhone simulator
-        run: npx tsx scripts/ios-simulator.ts smoke "$KINFOLIO_IOS_APP" "$RUNNER_TEMP/ios-launch.png"
 
       # WebDriverAgent is the helper app Appium's XCUITest driver puts on the simulator. Building it
       # here, rather than inside the first Appium session, puts any build error in this log.
@@ -95,6 +88,11 @@ jobs:
           grep -E "error:|BUILD (SUCCEEDED|FAILED)|The following build commands failed" -A2 "$RUNNER_TEMP/wda-build.log" | head -80
           [ $status -eq 0 ] || { tail -60 "$RUNNER_TEMP/wda-build.log"; exit $status; }
           echo "KINFOLIO_WDA_DERIVED_DATA=$RUNNER_TEMP/wda" >> "$GITHUB_ENV"
+
+      # A first check the app starts: install it on an iPhone simulator, launch it, and make sure it's
+      # still running after the web app has loaded. The screenshot shows what it opened on.
+      - name: Launch it on an iPhone simulator
+        run: npx tsx scripts/ios-simulator.ts smoke "$KINFOLIO_IOS_APP" "$RUNNER_TEMP/ios-launch.png"
 
       # The same journeys as on Android (specs/shared) plus the iPhone's own (specs/ios), on the
       # simulator the launch check booted, with the WebDriverAgent built above.

@@ -4,7 +4,8 @@
  *   npx tsx scripts/ios-simulator.ts pick
  *   npx tsx scripts/ios-simulator.ts smoke <App.app> <screenshot.png>
  *
- * pick: boots the iPhone simulator the tests use and prints its UDID (for KINFOLIO_IOS_UDID).
+ * pick: prints the UDID of the iPhone simulator the tests use (for KINFOLIO_IOS_UDID). It isn't
+ * started yet: building for it doesn't need that, and is much quicker without it.
  *
  * smoke: boots an iPhone simulator, installs the app, launches it with its console attached, and
  * checks that the web app loaded with no JavaScript errors and the app is still running after a
@@ -23,11 +24,17 @@ function simctl(...args: string[]): string {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** The iPhone simulator to use, booted and ready. */
-function bootIphone() {
+/** The iPhone simulator to use. */
+function chooseIphone() {
   const devices = JSON.parse(simctl('list', 'devices', 'available', '--json')) as SimctlDevices;
   const device = pickIphone(devices);
   console.error(`Simulator: ${device.name} (${device.runtime}) ${device.udid}`);
+  return device;
+}
+
+/** The same one, booted and ready. */
+function bootIphone() {
+  const device = chooseIphone();
   if (device.state !== 'Booted') simctl('boot', device.udid);
   simctl('bootstatus', device.udid, '-b');
   return device;
@@ -70,7 +77,7 @@ async function smoke(appPath: string, screenshot: string): Promise<void> {
 
 const [command, ...args] = process.argv.slice(2);
 if (command === 'pick' && args.length === 0) {
-  console.log(bootIphone().udid);
+  console.log(chooseIphone().udid);
 } else if (command === 'smoke' && args.length === 2) {
   smoke(args[0], args[1]).catch((err: unknown) => {
     console.error(err instanceof Error ? err.message : err);
