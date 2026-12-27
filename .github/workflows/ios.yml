@@ -9,6 +9,8 @@ name: iPhone app
 on:
   workflow_call:
   workflow_dispatch:
+  push: # TEMPORARY, while trying the Intel Macs
+    branches: [claude/project-thread-x2w9j3]
   schedule:
     - cron: '17 8 * * *' # 3:17 AM in Bogota; off the hour, when GitHub is less busy
 
@@ -20,7 +22,7 @@ jobs:
     name: Appium on a simulator
     # GitHub's Xcode 27 image (macOS 27 on Apple silicon). Capacitor 9 needs Xcode 27, and the App
     # Store has taken only Xcode 26+ builds since April 2026.
-    runs-on: xcode-27
+    runs-on: macos-26-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -50,11 +52,12 @@ jobs:
         working-directory: mobile/ios/App
         run: |
           xcodebuild -version
+          uname -m; xcrun simctl list runtimes
           set -o pipefail
           xcodebuild -project App.xcodeproj -scheme App -configuration Debug \
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "$RUNNER_TEMP/ios-build" \
-            CODE_SIGNING_ALLOWED=NO build | tail -40
+            CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/build.log" 2>&1 || { grep -E 'error:' "$RUNNER_TEMP/build.log" | sort -u | head -40; tail -40 "$RUNNER_TEMP/build.log"; exit 1; }
           app="$RUNNER_TEMP/ios-build/Build/Products/Debug-iphonesimulator/App.app"
           test -d "$app"
           echo "KINFOLIO_IOS_APP=$app" >> "$GITHUB_ENV"
