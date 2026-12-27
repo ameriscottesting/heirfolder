@@ -12,7 +12,7 @@ set -u
 # Whether macOS can draw an app's icon, in seconds rather than minutes.
 icon() {
   start=$(date +%s)
-  if perl -e 'alarm 30; exec @ARGV' osascript -l JavaScript -e 'ObjC.import("AppKit");
+  if perl -e 'alarm 100; exec @ARGV' osascript -l JavaScript -e 'ObjC.import("AppKit");
     $.NSWorkspace.sharedWorkspace.iconForFile("/System/Applications/TextEdit.app").TIFFRepresentation.length' >/dev/null 2>&1; then
     echo "ICON $1: drawn in $(($(date +%s) - start)) s"
   else
@@ -20,15 +20,23 @@ icon() {
     return 1
   fi
 }
-restart() { sudo killall -9 iconservicesagent iconservicesd 2>/dev/null; sleep 3; }
+# Started by name, because macOS makes a service that keeps crashing wait before it starts again.
+restart() {
+  launchctl kickstart -k "gui/$(id -u)/com.apple.iconservices.iconservicesagent"
+  sudo launchctl kickstart -k system/com.apple.iconservices.iconservicesagent
+  sleep 1
+  ps axo pid,user,etime,comm | grep iconservicesagent | grep -v grep
+}
+crashes() { ls "$HOME"/Library/Logs/DiagnosticReports/iconservices* 2>/dev/null | wc -l; }
 setenv() { launchctl setenv "$1" "$2"; sudo launchctl setenv "$1" "$2"; }
 unsetenv() { launchctl unsetenv "$1"; sudo launchctl unsetenv "$1"; }
 
-icon 'as it is' && exit 0
+echo "crashes so far: $(crashes)"
 
 setenv MTL_DEBUG_IGNORE_PRECOMPILED_BINARIES 1
 restart
 icon 'without precompiled shaders (setting)' && exit 0
+echo "crashes so far: $(crashes)"
 unsetenv MTL_DEBUG_IGNORE_PRECOMPILED_BINARIES
 
 cat > /tmp/shaders.m <<'M'
@@ -51,12 +59,13 @@ setenv DYLD_INSERT_LIBRARIES /tmp/shaders.dylib
 restart
 icon 'without precompiled shaders (patch)'
 drawn=$?
+echo "crashes so far: $(crashes)"
 # TEMPORARY: what the icon service does while it's asked.
 [ $drawn = 0 ] || {
   look() {
     echo "=== LOOK $1"
     sudo log stream --level debug --style compact --predicate 'process CONTAINS "iconservices" OR process == "osascript" AND subsystem CONTAINS "iconservices"' > /tmp/stream.txt 2>&1 & sleep 2
-    icon "$1" & sleep 9
+    icon "$1" & sleep 5
     for p in $(pgrep iconservices); do echo "--- $p $(ps -o etime=,user=,comm= -p $p)"; sudo sample $p 1 -mayDie 2>/dev/null | sed -n '/Call graph/,/Total number/p' | cut -c1-190 | head -90; sudo vmmap $p 2>/dev/null | grep -oE '(shaders.dylib|/RenderBox$|Metal.framework/.*/Metal$)' | sort -u; done
     sleep 20; sudo pkill -f 'log stream'; wait
     head -c 14000 /tmp/stream.txt | cut -c1-300
