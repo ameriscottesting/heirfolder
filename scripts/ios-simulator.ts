@@ -4,7 +4,8 @@
  *   npx tsx scripts/ios-simulator.ts pick
  *   npx tsx scripts/ios-simulator.ts smoke <App.app> <screenshot.png>
  *
- * pick: boots the iPhone simulator the tests use and prints its UDID (for KINFOLIO_IOS_UDID).
+ * pick: prints the UDID of the iPhone simulator the tests use (for KINFOLIO_IOS_UDID). It isn't
+ * started yet: building for it doesn't need that, and is much quicker without it.
  *
  * smoke: boots an iPhone simulator, installs the app, launches it with its console attached, and
  * checks that the web app loaded with no JavaScript errors and the app is still running after a
@@ -14,7 +15,8 @@ import { execFileSync, spawn } from 'node:child_process';
 import { pickIphone, findConsoleProblems, type SimctlDevices } from './lib/ios-simulator.js';
 
 const BUNDLE_ID = 'io.github.ameriscottesting.kinfolio';
-const LOAD_TIMEOUT_MS = 90_000;
+// Generous: on CI's Intel Macs a simulator that has just started stays busy for minutes.
+const LOAD_TIMEOUT_MS = 300_000;
 const SETTLE_MS = 8_000;
 
 function simctl(...args: string[]): string {
@@ -23,11 +25,17 @@ function simctl(...args: string[]): string {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** The iPhone simulator to use, booted and ready. */
-function bootIphone() {
+/** The iPhone simulator to use. */
+function chooseIphone() {
   const devices = JSON.parse(simctl('list', 'devices', 'available', '--json')) as SimctlDevices;
   const device = pickIphone(devices);
   console.error(`Simulator: ${device.name} (${device.runtime}) ${device.udid}`);
+  return device;
+}
+
+/** The same one, booted and ready. */
+function bootIphone() {
+  const device = chooseIphone();
   if (device.state !== 'Booted') simctl('boot', device.udid);
   simctl('bootstatus', device.udid, '-b');
   return device;
@@ -49,7 +57,7 @@ async function smoke(appPath: string, screenshot: string): Promise<void> {
     const started = Date.now();
     while (!output.includes('WebView loaded')) {
       if (app.exitCode !== null) throw new Error(`The app exited (code ${app.exitCode}) before the web app loaded`);
-      if (Date.now() - started > LOAD_TIMEOUT_MS) throw new Error('The web app did not load within 90 seconds');
+      if (Date.now() - started > LOAD_TIMEOUT_MS) throw new Error(`The web app did not load within ${LOAD_TIMEOUT_MS / 60_000} minutes`);
       await sleep(500);
     }
     await sleep(SETTLE_MS);
@@ -70,7 +78,7 @@ async function smoke(appPath: string, screenshot: string): Promise<void> {
 
 const [command, ...args] = process.argv.slice(2);
 if (command === 'pick' && args.length === 0) {
-  console.log(bootIphone().udid);
+  console.log(chooseIphone().udid);
 } else if (command === 'smoke' && args.length === 2) {
   smoke(args[0], args[1]).catch((err: unknown) => {
     console.error(err instanceof Error ? err.message : err);
