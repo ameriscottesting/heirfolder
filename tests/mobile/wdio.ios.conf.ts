@@ -14,6 +14,8 @@ const wda = process.env.KINFOLIO_WDA_DERIVED_DATA;
 export const config: WebdriverIO.Config = {
   ...shared,
   specs: ['./specs/shared/**/*.spec.ts', './specs/ios/**/*.spec.ts'],
+  // Room for the app to be launched more than once on a slow Mac (KinfolioApp.freshStart).
+  mochaOpts: { ...shared.mochaOpts, timeout: 480_000 },
   capabilities: [
     {
       platformName: 'iOS',

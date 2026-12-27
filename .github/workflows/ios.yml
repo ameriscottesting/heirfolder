@@ -2,9 +2,10 @@ name: iPhone app
 
 # Builds the iPhone app and runs the Appium tests on it. CI calls this for every change.
 #
-# It also runs every night, because GitHub often has no Xcode 27 Mac free: a job that gets none
-# within 15 minutes is cancelled before it starts (https://github.com/orgs/community/discussions/215089).
-# A cancelled run here means "no Mac tonight", not a failed test.
+# Changes are tested on an Intel Mac. GitHub's free Apple silicon Macs, the only ones with Xcode 27,
+# are often all taken, and a job that gets none within 15 minutes is cancelled before it starts
+# (https://github.com/orgs/community/discussions/211885). So Xcode 27 is tried once a night instead:
+# a cancelled nightly run means "no Mac tonight", not a failed test.
 
 on:
   workflow_call:
@@ -20,10 +21,10 @@ permissions:
 jobs:
   ios:
     name: Appium on a simulator
-    # GitHub's Xcode 27 image (macOS 27 on Apple silicon). Capacitor 9 needs Xcode 27, and the App
-    # Store has taken only Xcode 26+ builds since April 2026.
-    runs-on: macos-26-intel
-    timeout-minutes: 60
+    # macos-26-intel has Xcode 26.6 and iOS 26.5, xcode-27 the newest of both. The App Store takes
+    # builds from either. The Intel Mac is slower: about 40 minutes for the whole job.
+    runs-on: ${{ github.event_name == 'schedule' && 'xcode-27' || 'macos-26-intel' }}
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
 
@@ -52,27 +53,27 @@ jobs:
         working-directory: mobile/ios/App
         run: |
           xcodebuild -version
-          uname -m; xcrun simctl list runtimes
           set -o pipefail
           xcodebuild -project App.xcodeproj -scheme App -configuration Debug \
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "$RUNNER_TEMP/ios-build" \
-            CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/build.log" 2>&1 || { grep -E 'error:' "$RUNNER_TEMP/build.log" | sort -u | head -40; tail -40 "$RUNNER_TEMP/build.log"; exit 1; }
+            CODE_SIGNING_ALLOWED=NO build | tail -40
           app="$RUNNER_TEMP/ios-build/Build/Products/Debug-iphonesimulator/App.app"
           test -d "$app"
           echo "KINFOLIO_IOS_APP=$app" >> "$GITHUB_ENV"
 
-      # A first check the app starts: install it on an iPhone simulator, launch it, and make sure it's
-      # still running after the web app has loaded. The screenshot shows what it opened on.
-      - name: Launch it on an iPhone simulator
-        run: npx tsx scripts/ios-simulator.ts smoke "$KINFOLIO_IOS_APP" "$RUNNER_TEMP/ios-launch.png"
-
+      # Before the simulator starts, which keeps an Intel Mac busy.
       - name: Install Appium, WebdriverIO and the XCUITest driver
         working-directory: tests/mobile
         run: |
           npm ci
           npx tsc -p tsconfig.json
           npm run drivers:ios
+
+      # A first check the app starts: install it on an iPhone simulator, launch it, and make sure it's
+      # still running after the web app has loaded. The screenshot shows what it opened on.
+      - name: Launch it on an iPhone simulator
+        run: npx tsx scripts/ios-simulator.ts smoke "$KINFOLIO_IOS_APP" "$RUNNER_TEMP/ios-launch.png"
 
       # WebDriverAgent is the helper app Appium's XCUITest driver puts on the simulator. Building it
       # here, rather than inside the first Appium session, puts any build error in this log.
