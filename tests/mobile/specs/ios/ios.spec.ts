@@ -15,16 +15,24 @@ const profile = { name: 'iPhone Test', ownerPassphrase: 'iphone-owner-passphrase
 const withLabel = (exact: string[], containing: string[] = []) =>
   `-ios predicate string:${[...exact.map((l) => `label == '${l}'`), ...containing.map((l) => `label CONTAINS '${l}'`)].join(' OR ')}`;
 
+/** iOS fills its sheets from another process, which on CI's Intel Mac can take over 30 seconds. */
 async function expectNative(selector: string, what: string): Promise<void> {
-  await browser.waitUntil(async () => (await $$(selector).length) > 0, { timeout: 30_000, timeoutMsg: `${what} never appeared` });
+  await browser.waitUntil(async () => (await $$(selector).length) > 0, { timeout: 120_000, timeoutMsg: `${what} never appeared` });
 }
 
-/** Close an iOS sheet with its own button, or swipe it away. */
+/**
+ * Close an iOS sheet with its own button, or swipe it away. A sheet can ignore a tap while it's
+ * still opening, which is slow on a busy Mac, so tap again (as a person would) until it has gone.
+ */
 async function closeSheet(labels: string[]): Promise<void> {
-  const buttons = $$(withLabel(labels));
-  if ((await buttons.length) > 0) await buttons[0].click();
-  else await browser.execute('mobile: swipe', { direction: 'down' });
-  await browser.waitUntil(async () => (await $$(withLabel(labels)).length) === 0, { timeout: 15_000, timeoutMsg: 'The sheet did not close' });
+  if ((await $$(withLabel(labels)).length) === 0) await browser.execute('mobile: swipe', { direction: 'down' });
+  await browser.waitUntil(async () => {
+    const buttons = $$(withLabel(labels));
+    if ((await buttons.length) === 0) return true;
+    // It can go between being found and being tapped: the next look settles it.
+    await buttons[0].click().catch(() => undefined);
+    return false;
+  }, { timeout: 60_000, interval: 3_000, timeoutMsg: 'The sheet did not close' });
 }
 
 describe('HeirFolder on iPhone', () => {

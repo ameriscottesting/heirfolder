@@ -2,9 +2,10 @@ name: iPhone app
 
 # Builds the iPhone app and runs the Appium tests on it. CI calls this for every change.
 #
-# It also runs every night, because GitHub often has no Xcode 27 Mac free: a job that gets none
-# within 15 minutes is cancelled before it starts (https://github.com/orgs/community/discussions/215089).
-# A cancelled run here means "no Mac tonight", not a failed test.
+# Changes are tested on an Intel Mac. GitHub's free Apple silicon Macs, the only ones with Xcode 27,
+# are often all taken, and a job that gets none within 15 minutes is cancelled before it starts
+# (https://github.com/orgs/community/discussions/211885). So Xcode 27 is tried once a night instead:
+# a cancelled nightly run means "no Mac tonight", not a failed test.
 
 on:
   workflow_call:
@@ -18,10 +19,10 @@ permissions:
 jobs:
   ios:
     name: Appium on a simulator
-    # GitHub's Xcode 27 image (macOS 27 on Apple silicon). Capacitor 9 needs Xcode 27, and the App
-    # Store has taken only Xcode 26+ builds since April 2026.
-    runs-on: xcode-27
-    timeout-minutes: 60
+    # macos-26-intel has Xcode 26.6 and iOS 26.5, xcode-27 the newest of both. The App Store takes
+    # builds from either. The Intel Mac is slower: about 40 minutes for the whole job.
+    runs-on: ${{ github.event_name == 'schedule' && 'xcode-27' || 'macos-26-intel' }}
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
 
@@ -59,11 +60,7 @@ jobs:
           test -d "$app"
           echo "KINFOLIO_IOS_APP=$app" >> "$GITHUB_ENV"
 
-      # A first check the app starts: install it on an iPhone simulator, launch it, and make sure it's
-      # still running after the web app has loaded. The screenshot shows what it opened on.
-      - name: Launch it on an iPhone simulator
-        run: npx tsx scripts/ios-simulator.ts smoke "$KINFOLIO_IOS_APP" "$RUNNER_TEMP/ios-launch.png"
-
+      # These two come before the simulator starts, because it keeps an Intel Mac busy.
       - name: Install Appium, WebdriverIO and the XCUITest driver
         working-directory: tests/mobile
         run: |
@@ -91,6 +88,11 @@ jobs:
           grep -E "error:|BUILD (SUCCEEDED|FAILED)|The following build commands failed" -A2 "$RUNNER_TEMP/wda-build.log" | head -80
           [ $status -eq 0 ] || { tail -60 "$RUNNER_TEMP/wda-build.log"; exit $status; }
           echo "KINFOLIO_WDA_DERIVED_DATA=$RUNNER_TEMP/wda" >> "$GITHUB_ENV"
+
+      # A first check the app starts: install it on an iPhone simulator, launch it, and make sure it's
+      # still running after the web app has loaded. The screenshot shows what it opened on.
+      - name: Launch it on an iPhone simulator
+        run: npx tsx scripts/ios-simulator.ts smoke "$KINFOLIO_IOS_APP" "$RUNNER_TEMP/ios-launch.png"
 
       # The same journeys as on Android (specs/shared) plus the iPhone's own (specs/ios), on the
       # simulator the launch check booted, with the WebDriverAgent built above.

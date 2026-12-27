@@ -1,0 +1,42 @@
+name: Try again for a Mac
+
+# GitHub's free Macs are often all taken, and it cancels a job that has waited 15 minutes for one.
+# When that's the only thing wrong with a run, this starts those jobs again, up to 12 attempts
+# (about 3 hours). A job someone cancelled sooner is left alone, and a test that ran and failed is
+# never run again here.
+
+on:
+  workflow_run:
+    workflows: [CI, Windows app]
+    types: [completed]
+
+permissions:
+  actions: write # to start the jobs again
+  contents: read
+
+jobs:
+  retry:
+    name: Start jobs that never got a Mac again
+    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 12
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+      BRANCH: ${{ github.event.workflow_run.head_branch }}
+    steps:
+      - run: |
+          # Only for the newest commit: starting an older run again would cancel the newer one.
+          newest=$(gh api "repos/$GH_REPO/commits/$(jq -rn --arg b "$BRANCH" '$b|@uri')" --jq .sha || true)
+          if [ "$newest" != "$SHA" ]; then echo "$BRANCH has moved on from $SHA (or is gone)."; exit 0; fi
+
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?per_page=100" > jobs.json
+          failed=$(jq '[.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out")] | length' jobs.json)
+          no_mac=$(jq '[.jobs[] | select(.conclusion == "cancelled" and (.runner_name // "") == "" and (.labels | any(test("^(macos|xcode)-"))) and ((.completed_at | fromdate) - (.created_at | fromdate) > 840))] | length' jobs.json)
+          echo "Jobs that failed: $failed. Jobs that never got a Mac: $no_mac."
+          if [ "$failed" -eq 0 ] && [ "$no_mac" -gt 0 ]; then
+            gh api -X POST "repos/$GH_REPO/actions/runs/$RUN_ID/rerun-failed-jobs"
+            echo "Started them again."
+          fi
