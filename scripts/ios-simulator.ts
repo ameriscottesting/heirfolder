@@ -15,7 +15,8 @@ import { execFileSync, spawn } from 'node:child_process';
 import { pickIphone, findConsoleProblems, type SimctlDevices } from './lib/ios-simulator.js';
 
 const BUNDLE_ID = 'io.github.ameriscottesting.kinfolio';
-const LOAD_TIMEOUT_MS = 90_000;
+// Generous: on CI's Intel Macs a simulator that has just started stays busy for minutes.
+const LOAD_TIMEOUT_MS = 300_000;
 const SETTLE_MS = 8_000;
 
 function simctl(...args: string[]): string {
@@ -56,7 +57,7 @@ async function smoke(appPath: string, screenshot: string): Promise<void> {
     const started = Date.now();
     while (!output.includes('WebView loaded')) {
       if (app.exitCode !== null) throw new Error(`The app exited (code ${app.exitCode}) before the web app loaded`);
-      if (Date.now() - started > LOAD_TIMEOUT_MS) throw new Error('The web app did not load within 90 seconds');
+      if (Date.now() - started > LOAD_TIMEOUT_MS) throw new Error(`The web app did not load within ${LOAD_TIMEOUT_MS / 60_000} minutes`);
       await sleep(500);
     }
     await sleep(SETTLE_MS);
