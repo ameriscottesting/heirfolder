@@ -179,7 +179,10 @@ final class Server {
 
     /// Tell the app once that HeirFolder is ready, and any number of times that something's wrong.
     private func started(_ problem: String?) {
-        if let problem { return report(problem) }
+        if let problem {
+            stopping = true
+            return report(problem)
+        }
         guard waiting else { return }
         waiting = false
         report(nil)

@@ -54,7 +54,17 @@ for (const dir of [work, server, join(contents, 'MacOS'), join(contents, 'Helper
 
 const { name: version } = androidVersion(process.env.GITHUB_REF_TYPE === 'tag' ? process.env.GITHUB_REF_NAME ?? '' : '');
 writeFileSync(join(contents, 'Info.plist'), infoPlist(version));
-cpSync(join(root, 'build-assets', 'heirfolder.icns'), join(contents, 'Resources', 'heirfolder.icns'));
+
+// The icon, in every size macOS uses, made by Apple's own tools.
+const iconset = join(work, 'heirfolder.iconset');
+mkdirSync(iconset);
+for (const size of [16, 32, 128, 256, 512]) {
+  for (const [scale, suffix] of [[1, ''], [2, '@2x']] as const) {
+    execFileSync('sips', ['-z', String(size * scale), String(size * scale), join(root, 'build-assets', 'heirfolder-mac.png'),
+      '--out', join(iconset, `icon_${size}x${size}${suffix}.png`)], { stdio: 'ignore' });
+  }
+}
+run('iconutil', ['--convert', 'icns', iconset, '--output', join(contents, 'Resources', 'heirfolder.icns')]);
 
 // The server and the page.
 await bundleServer(join(server, 'heirfolder.cjs'));

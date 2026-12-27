@@ -105,6 +105,12 @@ test.afterEach(async ({}, info) => {
   show('Log', () => run('cat', join(homedir(), 'Library/Logs/HeirFolder.log')));
   // What the app is doing, in case it's stuck.
   for (const pid of running(PROGRAM)) show('Main thread', () => run('sample', String(pid), '1').split('\n').slice(0, 70).join('\n'));
+  // TEMPORARY: is macOS's icon service stuck, and what makes macOS ask about the local network?
+  for (const name of ['iconservicesagent', 'iconservicesd']) {
+    show(name, () => run('sh', '-c', `for p in $(pgrep -x ${name}); do sudo sample $p 1 2>/dev/null | grep -A45 'Call graph' | cut -c1-220; done`));
+  }
+  show('Icon log', () => run('sh', '-c', `log show --last 6m --style compact --predicate 'process BEGINSWITH "iconservices"' 2>/dev/null | tail -25 | cut -c1-300`));
+  show('Network log', () => run('sh', '-c', `log show --last 6m --style compact --predicate 'eventMessage CONTAINS[c] "local network" OR eventMessage CONTAINS[c] "localnetwork"' 2>/dev/null | grep -v CMDL | head -30 | cut -c1-400`));
   // The next test starts afresh.
   for (const pid of running(PROGRAM)) process.kill(pid, 'SIGKILL');
 });
