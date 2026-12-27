@@ -21,6 +21,9 @@ export function infoPlist(version: string): string {
     CFBundleVersion: version.replace(/-.*/, ''), // digits and dots only
     LSApplicationCategoryType: 'public.app-category.finance',
     LSMinimumSystemVersion: MIN_MACOS,
+    // macOS's print panel looks for printers on the network, so macOS asks the person to allow that.
+    // Without a reason, the question sounds as if HeirFolder is snooping.
+    NSLocalNetworkUsageDescription: 'This is only to find printers when you print. HeirFolder works the same if you don’t allow it.',
   };
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

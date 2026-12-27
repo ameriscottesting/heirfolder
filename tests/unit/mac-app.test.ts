@@ -21,6 +21,10 @@ describe('building the Mac app', () => {
     assert.equal(valueOf(infoPlist('0.0.0-dev'), 'CFBundleVersion'), '0.0.0');
   });
 
+  test('says why macOS asks about the local network', () => {
+    assert.match(valueOf(infoPlist('1.9.0'), 'NSLocalNetworkUsageDescription') ?? '', /printers/);
+  });
+
   test('finds the checksum of exactly the file asked for', () => {
     const [a, b] = ['a'.repeat(64), 'b'.repeat(64)];
     const sums = `${a}  node-v22.1.0-darwin-arm64.tar.gz\n${b}  node-v22.1.0-darwin-x64.tar.gz\n`;

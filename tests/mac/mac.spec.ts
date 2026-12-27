@@ -94,10 +94,6 @@ test.afterEach(async ({}, info) => {
   // TEMPORARY: when macOS first asks about the local network, and why.
   const asked = textOf('UserNotificationCenter').includes('local networks');
   console.log(`After "${info.title}": local network question ${asked ? 'SHOWING' : 'not showing'}`);
-  if (asked && !process.env.TOLD) {
-    process.env.TOLD = '1';
-    console.log(run('sh', '-c', `log show --last 6m --style compact --predicate 'process == "mDNSResponder" AND eventMessage CONTAINS "HeirFolder" OR process == "nehelper" OR process == "nesessionmanager" AND eventMessage CONTAINS "eirfolder"' 2>/dev/null | head -40 | cut -c1-330`));
-  }
   if (info.status === info.expectedStatus) return;
   const show = (what: string, read: () => string) => {
     try {
@@ -115,7 +111,7 @@ test.afterEach(async ({}, info) => {
   // TEMPORARY: what macOS says about it.
   const logOf = (predicate: string) => run('sh', '-c', `log show --last 5m --style compact --predicate '${predicate}' 2>/dev/null | tail -40 | cut -c1-330`);
   show('App log', () => logOf('process == "HeirFolder" AND (messageType == error OR messageType == fault OR subsystem CONTAINS "uthentication" OR subsystem CONTAINS "SafariServices")'));
-  show('Sign-in log', () => logOf('eventMessage CONTAINS "heirfolder" AND process != "HeirFolder" AND (process CONTAINS "Safari" OR process CONTAINS "uthentication" OR process == "runningboardd" OR process == "launchservicesd")'));
+  show('Sign-in log', () => logOf('(process CONTAINS "SafariLaunchAgent" OR process == "Safari" OR process == "AuthenticationServicesAgent") AND messageType != info AND messageType != debug'));
   show('Processes', () => run('sh', '-c', 'ps axo pid,etime,comm | grep -iE "safari|authentic|HeirFolder|heirfolder" | grep -v grep'));
   // The next test starts afresh.
   for (const pid of running(PROGRAM)) process.kill(pid, 'SIGKILL');
@@ -156,6 +152,43 @@ test('the installed app is whole, and made for Apple silicon and Intel', () => {
   }
 });
 
+// TEMPORARY: does macOS's icon service stall on HeirFolder's icon, on any downloaded app's, or neither?
+// Safest first, since one stall holds up everything after it.
+test('control: icons', () => {
+  const sh = (command: string, timeout = 90_000) => {
+    try {
+      return execFileSync('sh', ['-c', command], { encoding: 'utf8', timeout, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+    } catch (err) {
+      return String(err).slice(0, 600);
+    }
+  };
+  // The same app, with its icon in an asset catalog as Xcode makes it.
+  const other = '/tmp/HeirFolderB.app';
+  console.log('CONTROL catalog', sh(`set -e; rm -rf ${other} /tmp/cat; ditto ${APP} ${other}; mkdir -p /tmp/cat/A.xcassets/AppIcon.appiconset /tmp/cat/out
+    iconutil -c iconset ${other}/Contents/Resources/heirfolder.icns -o /tmp/cat/i.iconset; cp /tmp/cat/i.iconset/*.png /tmp/cat/A.xcassets/AppIcon.appiconset/
+    python3 - <<'PY'
+import json
+d='/tmp/cat/A.xcassets/'
+info={'version':1,'author':'xcode'}
+json.dump({'info':info},open(d+'Contents.json','w'))
+json.dump({'info':info,'images':[{'idiom':'mac','size':f'{s}x{s}','scale':f'{k}x','filename':f'icon_{s}x{s}'+('@2x' if k==2 else '')+'.png'} for s in (16,32,128,256,512) for k in (1,2)]},open(d+'AppIcon.appiconset/Contents.json','w'))
+PY
+    xcrun actool /tmp/cat/A.xcassets --compile /tmp/cat/out --platform macosx --minimum-deployment-target 12.0 --app-icon AppIcon --output-partial-info-plist /tmp/cat/p.plist
+    ls -l /tmp/cat/out; rm ${other}/Contents/Resources/heirfolder.icns; cp /tmp/cat/out/* ${other}/Contents/Resources/
+    plutil -replace CFBundleIdentifier -string io.github.ameriscottesting.heirfolderb ${other}/Contents/Info.plist
+    plutil -replace CFBundleIconFile -string AppIcon ${other}/Contents/Info.plist
+    plutil -replace CFBundleIconName -string AppIcon ${other}/Contents/Info.plist
+    codesign --force --sign - ${other}`));
+  for (const path of ['/System/Applications/TextEdit.app', '/Applications/Google Chrome.app', '/Applications/Firefox.app', other, APP, '/System/Applications/Chess.app']) {
+    const start = Date.now();
+    const said = sh(`osascript -l JavaScript -e 'ObjC.import("AppKit"); $.NSWorkspace.sharedWorkspace.iconForFile("${path}").TIFFRepresentation.length'`, 60_000);
+    const ms = Date.now() - start;
+    console.log(`CONTROL icon of ${path}: ${ms} ms ${said}`);
+    if (ms > 20_000) console.log('ICON SERVICE', sh('for p in $(pgrep -i iconservices); do sudo sample $p 1 2>/dev/null | sed -n "/Call graph/,/Total number/p" | head -60 | cut -c1-200; done'));
+  }
+  console.log('ICON LOG', sh(`log show --last 5m --style compact --predicate 'process CONTAINS[c] "iconservices" AND messageType IN {error, fault}' 2>/dev/null | tail -25 | cut -c1-300`));
+});
+
 test('opens in its own window, and a first profile can be made in it @smoke', async () => {
   await openAndWait();
   await expect.poll(screenText, { timeout: 60_000 }).toContain('Create your profile');
@@ -185,6 +218,8 @@ test('File > Print opens the Mac’s print panel', async () => {
   await photographScreen('print.png');
   pressKey('escape');
   await expect.poll(() => sheets('HeirFolder'), { timeout: 30_000 }).toBe(0);
+  // TEMPORARY: is it the print panel that looks around the network?
+  console.log('NETWORK', run('sh', '-c', `log show --last 1m --style compact --predicate 'process == "mDNSResponder" AND eventMessage CONTAINS "HeirFolder" AND NOT eventMessage CONTAINS "getaddrinfo"' 2>/dev/null | tail -20 | cut -c1-300`));
 });
 
 test('closing the window stops HeirFolder', async () => {
