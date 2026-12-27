@@ -51,7 +51,19 @@ setenv DYLD_INSERT_LIBRARIES /tmp/shaders.dylib
 restart
 icon 'without precompiled shaders (patch)'
 drawn=$?
-icon 'again'
+# TEMPORARY: what the icon service does while it's asked.
+[ $drawn = 0 ] || {
+  look() {
+    echo "=== LOOK $1"
+    sudo log stream --level debug --style compact --predicate 'process CONTAINS "iconservices" OR process == "osascript" AND subsystem CONTAINS "iconservices"' > /tmp/stream.txt 2>&1 & sleep 2
+    icon "$1" & sleep 9
+    for p in $(pgrep iconservices); do echo "--- $p $(ps -o etime=,user=,comm= -p $p)"; sudo sample $p 1 -mayDie 2>/dev/null | sed -n '/Call graph/,/Total number/p' | cut -c1-190 | head -90; sudo vmmap $p 2>/dev/null | grep -oE '(shaders.dylib|/RenderBox$|Metal.framework/.*/Metal$)' | sort -u; done
+    sleep 20; sudo pkill -f 'log stream'; wait
+    head -c 14000 /tmp/stream.txt | cut -c1-300
+  }
+  look 'patched, asked again'
+  ls -lt "$HOME"/Library/Logs/DiagnosticReports | head -8
+}
 # Only the icon service, which is running now, keeps the patch: nothing opened from here on has it.
 unsetenv DYLD_INSERT_LIBRARIES
 ps axo pid,user,etime,comm | grep iconserv | grep -v grep
