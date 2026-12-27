@@ -1,0 +1,50 @@
+name: Mac app on an Apple chip
+
+# The same build and tests as mac.yml, on a Mac with an Apple chip, which is what most MacBooks have.
+# Every night rather than for every change: GitHub rarely has one free, and a change shouldn't wait
+# for that. retry-macs.yml asks again, for about 3 hours. "Cancelled" means there was no Mac, not that
+# a test failed.
+
+on:
+  schedule:
+    - cron: '43 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apple-chip:
+    name: Build, install and use it (Apple chip)
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      # Only to know whether the build has it.
+      KINFOLIO_GOOGLE_CLIENT: ${{ secrets.KINFOLIO_GOOGLE_CLIENT }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - run: npm install
+
+      - name: Build HeirFolder.dmg
+        run: npm run build:mac
+
+      - name: Test installing, using and updating
+        run: npm run test:mac
+
+      # Kept for passing runs too: it has pictures of the app's window.
+      - name: Upload test report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-test-report-apple-chip
+          path: playwright-report-mac
+          retention-days: 7

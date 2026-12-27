@@ -91,9 +91,10 @@ Download **HeirFolder.dmg** from the [latest release](https://github.com/amerisc
 - HeirFolder opens in **its own window**, shown by WebKit, which comes with macOS. **Closing the window stops HeirFolder**, after it finishes sending any change to Google Drive.
 - Everything is kept in **`~/Library/Application Support/HeirFolder`** (in Finder, **Go → Go to Folder** and paste that). Back up that folder.
 - **To update,** close HeirFolder and drag the newer one to Applications, replacing the old one. **To uninstall,** drag HeirFolder from Applications to the Bin. Neither touches your profiles.
-- **Google Drive sync** has nothing to set up. Google's sign-in opens in your browser, then brings you back to HeirFolder.
+- **The first time you print,** macOS asks whether HeirFolder may find devices on local networks. That's only to look for printers.
+- **Google Drive sync** has nothing to set up. macOS asks whether HeirFolder may use google.com to sign in: choose **Continue**. Google's sign-in opens in your browser, then brings you back to HeirFolder.
 
-Build it yourself on a Mac with `npm run build:mac`, which makes `dist/HeirFolder.dmg`. The window is `mac/HeirFolder/main.swift`; behind it, a copy of Node runs the same server as the Windows app. CI builds it for every pull request (`.github/workflows/mac.yml`), then installs and uses it on an Apple silicon Mac and an Intel one.
+Build it yourself on a Mac with `npm run build:mac`, which makes `dist/HeirFolder.dmg`. The window is `mac/HeirFolder/main.swift`; behind it, a copy of Node runs the same server as the Windows app. CI builds it for every pull request, then installs and uses it on an Intel Mac (`.github/workflows/mac.yml`), and does the same every night on one with an Apple chip when GitHub has one free (`mac-apple-chip.yml`).
 
 ## Android app
 

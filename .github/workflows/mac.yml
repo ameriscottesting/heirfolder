@@ -1,11 +1,10 @@
 name: Mac app
 
-# Builds HeirFolder.dmg (one download for Apple silicon and Intel Macs), then installs and uses it for
-# real on one of each. Called by release.yml for every change and every release.
+# Builds HeirFolder.dmg (one download for Apple chip and Intel Macs), then installs and uses it for
+# real. Called by release.yml for every change and every release.
 #
-# GitHub often has no Mac free, Apple silicon least of all (see ios.yml), and cancels a job that has
-# waited 15 minutes. So the Intel Mac that builds it also tests it, rather than waiting for a second
-# one. The build is the same on either kind: both halves are compiled on whichever Mac it gets.
+# It's an Intel Mac because those are the ones GitHub has free. mac-apple-chip.yml does the same on an
+# Apple chip every night.
 
 on:
   workflow_call:
@@ -55,40 +54,6 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
-          name: mac-test-report-intel
-          path: playwright-report-mac
-          retention-days: 7
-
-  apple-silicon:
-    name: Install and use it (Apple silicon)
-    needs: intel
-    runs-on: macos-26
-    timeout-minutes: 30
-    env:
-      # Only to know whether the build has it.
-      KINFOLIO_GOOGLE_CLIENT: ${{ secrets.KINFOLIO_GOOGLE_CLIENT }}
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
-      - run: npm install
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: HeirFolder-mac
-          path: dist
-
-      - name: Test installing, using and updating
-        run: npm run test:mac
-
-      # Kept for passing runs too: it has pictures of the app's window.
-      - name: Upload test report
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: mac-test-report-apple-silicon
+          name: mac-test-report
           path: playwright-report-mac
           retention-days: 7

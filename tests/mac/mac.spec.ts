@@ -70,9 +70,6 @@ async function photographScreen(name: string): Promise<void> {
   mkdirSync(test.info().outputDir, { recursive: true });
   run('screencapture', '-x', path);
   await test.info().attach(name, { path, contentType: 'image/png' });
-  // TEMPORARY: a small copy in the log, while these tests are being written.
-  run('sips', '-s', 'format', 'jpeg', '-s', 'formatOptions', '45', '-Z', '1000', path, '--out', '/tmp/shot.jpg');
-  console.log(`PICTURE ${name} ${run('base64', '-i', '/tmp/shot.jpg')}`);
 }
 /** Copy the app from the disk image to Applications, as dragging it there does. */
 function install(): void {
