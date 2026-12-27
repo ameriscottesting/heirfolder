@@ -35,24 +35,8 @@ jobs:
 
       - run: npm install
 
-      # TEMPORARY: on GitHub's Macs, macOS's icon service answers for no app, and alerts, save panels
-      # and Dock icons wait for it. Why?
-      - name: Look at macOS's icon service
-        run: |
-          csrutil status || true
-          perl -e 'alarm 25; exec @ARGV' osascript -l JavaScript -e 'ObjC.import("AppKit"); $.NSWorkspace.sharedWorkspace.iconForFile("/System/Applications/TextEdit.app").TIFFRepresentation.length' || true
-          for f in $(ls -t ~/Library/Logs/DiagnosticReports/iconservices* | head -1) $(ls -t ~/Library/Logs/DiagnosticReports/com.apple.dock* | head -1); do
-            python3 - "$f" <<'PY'
-          import json, sys
-          head, body = open(sys.argv[1]).read().split('\n', 1)
-          d = json.loads(body)
-          print('CRASH', d.get('procName'), d.get('exception'), d.get('termination'), json.dumps(d.get('asi')))
-          t = d['threads'][d.get('faultingThread', 0)]
-          print('QUEUE', t.get('queue'))
-          for fr in t['frames'][:45]: print('  ', d['usedImages'][fr['imageIndex']].get('name'), fr.get('symbol'), fr.get('symbolLocation'))
-          PY
-          done
-          echo "SETTINGS"; for f in /System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld/dyld_shared_cache_x86_64h*; do case $f in *.map|*.atlas|*.symbols) ;; *) perl -e 'alarm 60; exec @ARGV' strings -a "$f" 2>/dev/null | grep -E '^(RB|RENDERBOX|MTL|ICONSERVICES|IS)_[A-Z0-9_]+$' || true;; esac; done | sort -u | head -250 | tr '\n' ' ' || true
+      - name: Work around a macOS bug on virtual Intel Macs
+        run: sh scripts/ci-mac-icons.sh
 
       - name: Build HeirFolder.dmg
         run: npm run build:mac
