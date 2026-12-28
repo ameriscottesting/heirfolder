@@ -33,11 +33,30 @@ function chooseIphone() {
   return device;
 }
 
+/**
+ * Turn off the simulator's push notification service (apsd), which HeirFolder doesn't use. On CI's
+ * virtual Macs it never stops retrying and logging, and with the log service (diagnosticd) takes a
+ * whole processor of the four.
+ */
+function stopPushService(udid: string): void {
+  for (const action of ['disable', 'bootout']) {
+    try {
+      simctl('spawn', udid, 'launchctl', action, 'system/com.apple.apsd');
+    } catch (err) {
+      // Only a saving: the tests can run without it.
+      console.error(`Couldn't ${action} the simulator's push service: ${err instanceof Error ? err.message : err}`);
+    }
+  }
+  const left = simctl('spawn', udid, 'launchctl', 'list').includes('com.apple.apsd');
+  console.error(`Simulator's push service: ${left ? 'still on' : 'off'}`);
+}
+
 /** The same one, booted and ready. */
 function bootIphone() {
   const device = chooseIphone();
   if (device.state !== 'Booted') simctl('boot', device.udid);
   simctl('bootstatus', device.udid, '-b');
+  stopPushService(device.udid);
   return device;
 }
 

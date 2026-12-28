@@ -1,5 +1,6 @@
 #!/bin/sh
-# For GitHub's Intel Macs only, before the Mac app's tests (.github/workflows/mac.yml).
+# For GitHub's Intel Macs only, before the Mac app's tests (.github/workflows/mac.yml) and the iPhone
+# app's (ios.yml).
 #
 # Those are virtual Macs, and macOS 26 has a bug on them: drawing an icon loads shaders that were
 # compiled in advance, Metal doesn't know the virtual graphics card, and the program drawing stops

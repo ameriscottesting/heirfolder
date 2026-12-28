@@ -60,6 +60,13 @@ jobs:
           test -d "$app"
           echo "KINFOLIO_IOS_APP=$app" >> "$GITHUB_ENV"
 
+      # Otherwise the Mac's icon service, Dock and Spotlight crash over and over during the tests, and
+      # each crash report takes time from them. Only a saving, so the tests run without it too.
+      - name: Work around a macOS bug on virtual Intel Macs
+        if: runner.arch == 'X64'
+        continue-on-error: true
+        run: sh scripts/ci-mac-icons.sh
+
       # These two come before the simulator starts, because it keeps an Intel Mac busy.
       - name: Install Appium, WebdriverIO and the XCUITest driver
         working-directory: tests/mobile
