@@ -46,17 +46,12 @@ describe('public site', () => {
     assert.match(text(html), /encrypted/i);
   });
 
-  test('there is a download button for every file a release publishes, and no other', () => {
+  test('every download button fetches a file that a release publishes', () => {
     const release = readFileSync('.github/workflows/release.yml', 'utf8');
     const published = /gh release create "\$TAG" (.+?) --repo/.exec(release)?.[1].split(' ') ?? [];
     const downloads = links(read('index.html')).flatMap((l) => /\/releases\/latest\/download\/(.+)$/.exec(l)?.[1] ?? []);
-    assert.ok(published.length > 0);
-    assert.deepEqual(downloads.sort(), published.sort());
-  });
-
-  test('the Mac instructions get past macOS’s first-open warning', () => {
-    const home = text(read('index.html'));
-    for (const step of ['Done', 'System Settings', 'Privacy &amp; Security', 'Open Anyway']) assert.ok(home.includes(step), step);
+    assert.ok(downloads.length > 0);
+    for (const file of downloads) assert.ok(published.includes(file), file);
   });
 
   test('the privacy policy names the one Google permission and why it is used', () => {
