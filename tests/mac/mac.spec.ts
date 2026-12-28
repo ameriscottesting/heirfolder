@@ -5,7 +5,6 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { buildProfile } from '../data/factories';
-import { startFakeGoogle } from '../support/fake-google-server';
 import { answerQuestion, chooseMenu, press, pressKey, script, sheets, textOf, type, windowTitles } from './mac-window';
 
 /**
@@ -18,6 +17,7 @@ test.skip(process.platform !== 'darwin' || !process.env.CI, 'Installs HeirFolder
 test.describe.configure({ timeout: 360_000 });
 
 const PORT = 4396;
+const GOOGLE_PORT = 4395;
 const URL = `http://localhost:${PORT}`;
 const VOLUME = '/Volumes/HeirFolder';
 const APP = '/Applications/HeirFolder.app';
@@ -56,6 +56,25 @@ async function openAndWait(env?: Record<string, string>): Promise<void> {
 function refuseLocalNetwork(): void {
   const question = answerQuestion('local networks', 'Don');
   if (question) expect(question).toContain('only to find printers');
+}
+/**
+ * The stand-in for Google, in a process of its own. Reading the window blocks this one, for longer than
+ * HeirFolder waits for Google's answer when the Mac is slow.
+ */
+async function fakeGoogle(): Promise<{ url: string; stop: () => void }> {
+  const url = `http://127.0.0.1:${GOOGLE_PORT}`;
+  const child = spawn(process.execPath, ['--import', 'tsx', 'tests/support/fake-google-cli.ts'], {
+    env: { ...process.env, FAKE_GOOGLE_PORT: String(GOOGLE_PORT) },
+    stdio: ['ignore', 'ignore', 'inherit'],
+  });
+  const up = () => fetch(url).then(() => true, () => false);
+  try {
+    await expect.poll(up, { timeout: 60_000 }).toBe(true);
+  } catch (err) {
+    child.kill();
+    throw err;
+  }
+  return { url, stop: () => void child.kill() };
 }
 async function stopped(): Promise<void> {
   await expect.poll(() => [...running(PROGRAM), ...running(SERVER)], { timeout: 40_000 }).toEqual([]);
@@ -232,7 +251,7 @@ test('the release’s own Google sign-in is built in', async ({ request }) => {
 });
 
 test('Google’s sign-in opens in the browser and comes back to the window', async () => {
-  const google = await startFakeGoogle(0);
+  const google = await fakeGoogle();
   try {
     await openAndWait({
       KINFOLIO_GOOGLE_BASE_URL: google.url,
@@ -247,7 +266,7 @@ test('Google’s sign-in opens in the browser and comes back to the window', asy
     await photographScreen('google-connected.png');
     await quit();
   } finally {
-    await google.close();
+    google.stop();
   }
 });
 
