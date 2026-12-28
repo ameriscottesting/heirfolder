@@ -29,6 +29,11 @@ export interface AppOptions {
   rateUpdaterFor?: (store: VaultStore) => RateUpdater;
   /** Google Drive sync, and the Google sign-in it uses. Optional. */
   sync?: { engine: SyncEngine; auth: GoogleAuth; shared?: SharedCopies };
+  /**
+   * Where the browser goes after Google's sign-in, if not to HeirFolder's page. The Mac app signs in
+   * outside its own window, and an address of its own (heirfolder://return) brings the person back.
+   */
+  signInReturn?: string;
 }
 
 const COOKIE = 'kinfolio_session';
@@ -91,7 +96,7 @@ function isLocalHost(req: IncomingMessage): boolean {
   return LOCAL_HOSTS.has(host);
 }
 
-export function createApp({ profiles, publicDir, today, rateUpdaterFor, sync }: AppOptions): Server {
+export function createApp({ profiles, publicDir, today, rateUpdaterFor, sync, signInReturn }: AppOptions): Server {
   const api = createApi({ profiles, today, rateUpdaterFor, sync: sync?.engine, shared: sync?.shared });
   const files = typeof publicDir === 'string' ? diskFiles(publicDir) : publicDir;
 
@@ -155,7 +160,7 @@ export function createApp({ profiles, publicDir, today, rateUpdaterFor, sync }: 
       : result.ok && result.picked.length
         ? `#/shared?file=${encodeURIComponent(result.picked[0])}`
         : `#/shared?error=${result.ok ? 'none-picked' : 'failed'}`;
-    res.writeHead(302, { Location: `${result.returnTo}/${next}`, 'Cache-Control': 'no-store' });
+    res.writeHead(302, { Location: `${signInReturn ?? result.returnTo}/${next}`, 'Cache-Control': 'no-store' });
     res.end();
   }
 

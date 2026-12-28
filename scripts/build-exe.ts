@@ -5,7 +5,7 @@
  *
  * Steps:
  *  1. Bundle the server (src/server/launcher.ts and everything it imports) into one CommonJS file
- *     with esbuild. Node's single executables run exactly one script, so it has to be one file.
+ *     with esbuild (scripts/lib/bundle-server.ts). Node's single executables run exactly one script, so it has to be one file.
  *  2. List the web page's files (public/, including the compiled client in public/js) as assets,
  *     so the .exe can serve them without a public folder next to it.
  *  3. Ask Node to turn the script and assets into a "preparation blob".
@@ -23,8 +23,7 @@
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, chmodSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
-import { build } from 'esbuild';
-import { parseGoogleClient, type GoogleClient } from '../src/server/google-auth.js';
+import { bundleServer } from './lib/bundle-server.js';
 import { useWindowsSubsystem } from './lib/windows-subsystem.js';
 
 const root = resolve(import.meta.dirname, '..');
@@ -47,31 +46,12 @@ function run(command: string, args: string[]): void {
   execFileSync(command, args, { stdio: 'inherit', cwd: root, shell: isWindows && command === 'npx' });
 }
 
-let googleClient: GoogleClient | null = null;
-if (process.env.KINFOLIO_GOOGLE_CLIENT) {
-  const parsed = parseGoogleClient(process.env.KINFOLIO_GOOGLE_CLIENT);
-  if (typeof parsed === 'string') throw new Error(`KINFOLIO_GOOGLE_CLIENT: ${parsed}`);
-  googleClient = parsed;
-}
-console.log(googleClient ? 'Google Drive sign-in is built in.' : 'No KINFOLIO_GOOGLE_CLIENT: Google Drive sync will need google-client.json in the data folder.');
-
 rmSync(out, { recursive: true, force: true });
 mkdirSync(work, { recursive: true });
 
 // 1. One script.
 const main = join(work, 'kinfolio.cjs');
-await build({
-  entryPoints: [join(root, 'src/server/launcher.ts')],
-  bundle: true,
-  platform: 'node',
-  target: 'node22',
-  format: 'cjs',
-  outfile: main,
-  // Read in src/server/launcher.ts.
-  define: { BUILT_IN_GOOGLE_CLIENT: JSON.stringify(googleClient) },
-  legalComments: 'none',
-  logLevel: 'warning',
-});
+await bundleServer(main);
 
 // 2. The web page's files, keyed by their path under public/ with forward slashes ("js/client/main.js").
 const publicDir = join(root, 'public');

@@ -10,6 +10,7 @@ import { startServer, StartError, type StartedServer } from './start.js';
 
 /**
  * The entry point of the single-file Windows app (HeirFolder.exe, built by scripts/build-exe.ts).
+ * The Mac app runs it too, as the server behind its own window (mac/HeirFolder/main.swift).
  *
  * Double-click it and it:
  *  1. keeps its data in the person's Windows user folder (%APPDATA%\HeirFolder), away from the program,
@@ -139,6 +140,19 @@ async function stop({ server }: StartedServer): Promise<void> {
   await atMost(5_000, closed);
 }
 
+/**
+ * The Mac app holds this program's standard input open for as long as it's running. When that ends,
+ * because the app was quit or crashed, finish as the Windows window does: send any change still
+ * waiting to Google Drive, answer what's been asked, and stop.
+ */
+async function runUntilInputEnds(started: StartedServer): Promise<void> {
+  await new Promise<void>((ended) => {
+    process.stdin.once('end', ended).once('error', () => ended()).resume();
+  });
+  await atMost(15_000, started.sync.flush());
+  await stop(started);
+}
+
 async function main(): Promise<void> {
   const env = process.env;
   const packaged = isSea();
@@ -163,6 +177,10 @@ async function main(): Promise<void> {
     if (openPage && windows) {
       await runInWindow(env, url, port, started);
       await stop(started);
+      process.exit(0);
+    }
+    if (env.KINFOLIO_STOP_WITH_INPUT === '1') {
+      await runUntilInputEnds(started);
       process.exit(0);
     }
     console.log('\nKeep this window open while you use HeirFolder. Close it to stop HeirFolder.');

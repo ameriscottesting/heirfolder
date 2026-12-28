@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import { DRIVE_SCOPE, DriveError } from '../../src/core/drive';
 import { MemoryStorage } from '../../src/core/storage';
 import { SyncError } from '../../src/core/sync';
 import { CALLBACK_PATH, GoogleAuth, loadGoogleClient, parseGoogleClient, TOKEN_FILE } from '../../src/server/google-auth';
+import { startServer } from '../../src/server/start';
 import { startFakeGoogle, type FakeGoogle } from '../support/fake-google-server';
 
 /** Signing in to Google from the desktop app (loopback redirect + PKCE), against the fake Google. */
@@ -238,4 +242,38 @@ describe('disconnecting', () => {
     await a.disconnect();
     assert.equal(await a.connected(), false);
   });
+});
+
+describe('where the browser goes after signing in', () => {
+  for (const [name, port, back, expected] of [
+    ['back to HeirFolder’s page', 4389, undefined, 'http://localhost:4389/#/settings'],
+    ['to the Mac app, which signs in outside its window', 4390, 'heirfolder://return', 'heirfolder://return/#/settings'],
+  ] as const) {
+    test(name, async () => {
+      const { server } = await startServer({
+        port,
+        dataDir: mkdtempSync(join(tmpdir(), 'heirfolder-return-')),
+        publicDir: 'public',
+        env: { KINFOLIO_GOOGLE_BASE_URL: google.url, KINFOLIO_GOOGLE_CLIENT_ID: CLIENT_ID, KINFOLIO_RATES_URL: 'off', KINFOLIO_SIGN_IN_RETURN: back },
+      });
+      try {
+        let cookie = '';
+        const post = async (path: string, body: object) => {
+          const res = await fetch(`http://localhost:${port}/api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', cookie }, body: JSON.stringify(body) });
+          assert.ok(res.ok, `${path}: ${res.status}`);
+          cookie = res.headers.get('set-cookie')?.split(';')[0] ?? cookie;
+          return res.json();
+        };
+        const passphrase = 'owner-passphrase-one';
+        const { id } = await post('profiles', { name: 'Sam', ownerPassphrase: passphrase, familyPassphrase: 'family-passphrase-two', currency: 'USD', numberStyle: 'dot' });
+        await post('session', { profileId: id, passphrase });
+        const { url } = await post('sync/connect', {});
+        const res = await fetch(await consent(url), { redirect: 'manual' });
+        assert.equal(res.headers.get('location'), expected);
+      } finally {
+        server.closeAllConnections();
+        server.close();
+      }
+    });
+  }
 });
