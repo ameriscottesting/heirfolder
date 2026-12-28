@@ -17,21 +17,27 @@ export class KinfolioApp {
       await browser.execute('mobile: terminateApp', { bundleId: APP_ID });
       await browser.execute('mobile: removeApp', { bundleId: APP_ID });
       await browser.execute('mobile: installApp', { app: IOS_APP });
-      // Right after installing, SpringBoard can still call the app "unknown", and on a slow Mac iOS
-      // can give up on a launch after a minute: try again for a bit.
-      let lastError: unknown;
-      const launched = await browser.waitUntil(async () => {
-        try {
-          await browser.execute('mobile: launchApp', { bundleId: APP_ID });
-          return true;
-        } catch (err) {
-          lastError = err;
-          return false;
-        }
-      }, { timeout: 240_000, interval: 2_000 }).catch(() => false);
-      if (!launched) throw lastError instanceof Error ? lastError : new Error(`HeirFolder didn’t launch after reinstalling: ${String(lastError)}`);
+      await this.launchOnIphone();
     }
     await this.web();
+  }
+
+  /**
+   * Launch the app on the iPhone, trying again for a bit: right after installing, SpringBoard can
+   * still call the app "unknown", and on a slow Mac iOS can give up on a launch after a minute.
+   */
+  private async launchOnIphone(): Promise<void> {
+    let lastError: unknown;
+    const launched = await browser.waitUntil(async () => {
+      try {
+        await browser.execute('mobile: launchApp', { bundleId: APP_ID });
+        return true;
+      } catch (err) {
+        lastError = err;
+        return false;
+      }
+    }, { timeout: 240_000, interval: 2_000 }).catch(() => false);
+    if (!launched) throw lastError instanceof Error ? lastError : new Error(`HeirFolder didn’t launch: ${String(lastError)}`);
   }
 
   /** Switch into the app's WebView, waiting for it to load. */
@@ -96,7 +102,8 @@ export class KinfolioApp {
   async restart(): Promise<void> {
     await this.native();
     await browser.terminateApp(APP_ID);
-    await browser.activateApp(APP_ID);
+    if (browser.isIOS) await this.launchOnIphone();
+    else await browser.activateApp(APP_ID);
     await this.foreground();
     await this.web();
   }
@@ -136,6 +143,13 @@ export class KinfolioApp {
   }
 }
 
+/**
+ * How long a passphrase can take. Making a profile locks its key with both passphrases, and the family
+ * passphrase and a wrong one are each tried against both key slots (owner first): two scrypt runs
+ * each time. On a busy CI phone that can take longer than the default 20 s wait.
+ */
+export const TWO_SLOTS_MS = 60_000;
+
 /** The first-run and unlock forms. */
 export class LaunchScreen {
   constructor(private readonly app: KinfolioApp) {}
@@ -146,6 +160,7 @@ export class LaunchScreen {
     await this.app.field('new-profile-ownerPassphrase').setValue(p.ownerPassphrase);
     await this.app.field('new-profile-familyPassphrase').setValue(p.familyPassphrase);
     await this.app.button('Create profile').click();
+    await expect(this.app.roleBadge()).toHaveText('Owner', { wait: TWO_SLOTS_MS });
   }
 
   async unlock(name: string, passphrase: string): Promise<void> {

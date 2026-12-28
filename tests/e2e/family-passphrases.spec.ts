@@ -51,6 +51,8 @@ test('renaming and removing: the removed passphrase no longer opens the vault', 
   await expect(familySettings.item('Family').getByRole('button', { name: 'Remove…' })).toBeDisabled();
 
   await familySettings.add(maria.name, maria.passphrase);
+  // Settings is drawn again once she's added; a rename form opened before that would vanish.
+  await expect(shell.flash).toHaveText('Added a family passphrase for Maria.');
   await familySettings.rename('Family', 'Sister');
   await expect(shell.flash).toHaveText('Renamed to Sister.');
 

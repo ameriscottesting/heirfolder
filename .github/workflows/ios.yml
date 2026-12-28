@@ -94,11 +94,33 @@ jobs:
       - name: Launch it on an iPhone simulator
         run: npx tsx scripts/ios-simulator.ts smoke "$KINFOLIO_IOS_APP" "$RUNNER_TEMP/ios-launch.png"
 
+      # A simulator that has just started for the first time has a lot to do in the background, and a
+      # slow Mac can be too busy with it to open the app in time. Wait for a third of the processor to be
+      # free, up to 6 minutes, and show what was using it.
+      - name: Let the simulator settle
+        run: |
+          for try in $(seq 1 12); do
+            busy=$(top -l 2 -n 12 -s 5 -o cpu -stats pid,command,cpu,time,mem | awk '/^Processes:/ { n++ } n == 2')
+            echo "$busy" | grep -E "^(Load|CPU|PhysMem)"
+            idle=$(echo "$busy" | sed -nE 's/^CPU usage:.* ([0-9]+)\.?[0-9]*% idle.*/\1/p')
+            [ "${idle:-0}" -ge 33 ] && break
+            echo "$busy" | sed -n '/^PID/,$p'
+            sleep 20
+          done
+
       # The same journeys as on Android (specs/shared) plus the iPhone's own (specs/ios), on the
       # simulator the launch check booted, with the WebDriverAgent built above.
       - name: Run the Appium tests on the iPhone simulator
         working-directory: tests/mobile
         run: npm run test:ios
+
+      - name: Show what the Mac was busy with
+        if: failure()
+        run: |
+          sysctl hw.ncpu hw.memsize vm.swapusage
+          top -l 2 -n 20 -s 5 -o cpu -stats pid,command,cpu,time,mem | awk '/^Processes:/ { n++ } n == 2'
+          echo "Crash reports, by program:"
+          ls ~/Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports 2>/dev/null | grep -E '\.(ips|crash|diag)$' | sed -E 's/[-_]20[0-9]{2}-.*//' | sort | uniq -c | sort -rn | head -20
 
       # What Appium's remote debugger (its link to the web view) said, in the job log.
       - name: Show Appium's web view log

@@ -1,17 +1,11 @@
 import { $, $$, browser, expect } from '@wdio/globals';
-import { KinfolioApp, LaunchScreen } from '../../pages/app.js';
+import { KinfolioApp, LaunchScreen, TWO_SLOTS_MS } from '../../pages/app.js';
 
 /**
  * The real app on an Android emulator and on an iPhone simulator: the same journeys, the same page
  * objects, both phones. One spec file, one fresh install: the tests run in order and build on each
  * other (first launch, then a profile, then what happens to it).
  */
-/**
- * The family passphrase and a wrong one are each tried against both key slots (owner first), so
- * they take two scrypt runs. On a busy CI emulator that has come close to the default 20 s wait.
- */
-const TWO_SLOTS_MS = 60_000;
-
 const app = new KinfolioApp();
 const launch = new LaunchScreen(app);
 const profile = {
