@@ -105,15 +105,15 @@ On the iPhone, **Connect Google Drive** opens Google's sign-in in Apple's own si
 
 ## 8. Publish the sign-in app (ends the 7-day limit)
 
-While the app is in **Testing**, Google ends the sign-in every 7 days. Publishing it keeps you signed in. HeirFolder only asks for `drive.file`, which Google treats as a non-sensitive permission, so there's no security review. Google does want a home page and a privacy policy, both on a domain you've proved you own. HeirFolder's are on GitHub Pages:
+While the app is in **Testing**, Google ends the sign-in every 7 days. Publishing it keeps you signed in. HeirFolder only asks for `drive.file`, which Google treats as a non-sensitive permission, so there's no security review. Google does want a home page and a privacy policy, both on a domain you've proved you own. HeirFolder's are on its own domain, heirfolder.com (registered at Cloudflare, hosted at Hostinger):
 
-- Home page: `https://ameriscottesting.github.io/heirfolder/`
-- Privacy policy: `https://ameriscottesting.github.io/heirfolder/privacy/`
+- Home page: `https://heirfolder.com/`
+- Privacy policy: `https://heirfolder.com/privacy/`
 
-They're published from `site/` with every push to main (the test report moves to `/heirfolder/report/`). The app was called Kinfolio when its sign-in app was published, so Google may still list the old addresses (`/kinfolio/` and `/kinfolio/privacy/`). Those keep working: the `ameriscottesting.github.io` repository holds a copy of the pages under `kinfolio/`. If you change them in Google's branding settings, use the addresses above.
+Both come from `site/`. Hostinger holds an uploaded copy, so after changing `site/`, upload the changed files to the site's `public_html` folder in Hostinger's file manager. Every push to main also publishes `site/` to GitHub Pages, with the test report in `/heirfolder/report/`. The old addresses on `ameriscottesting.github.io` (`/heirfolder/` and `/kinfolio/`) keep working, but Google doesn't accept a `github.io` address as a domain you own.
 
-1. **Prove you own the domain.** Open [Google Search Console](https://search.google.com/search-console), add a **URL prefix** property `https://ameriscottesting.github.io/`, and choose the **HTML file** method. Download the `google….html` file it gives you. Because GitHub serves `ameriscottesting.github.io` from a repository of that exact name, create a public repository called `ameriscottesting.github.io`, upload that one file to it, and turn on Pages for it (Settings → Pages → Deploy from a branch → main). After a minute, choose **Verify** in Search Console. The file holds no secret: it only proves the account owns the site.
-2. **Fill in Branding** in Google Auth Platform: the home page and privacy policy links above, and under **Authorized domains** add `ameriscottesting.github.io`. Leave the logo empty: a logo makes Google review the branding first.
+1. **Prove you own the domain.** Open [Google Search Console](https://search.google.com/search-console), add a **Domain** property `heirfolder.com`, and copy the TXT record it gives you. Add that record to the domain's DNS at Cloudflare (Type **TXT**, Name **@**), then choose **Verify** in Search Console. Use a Google account that is an owner of the Google Cloud project.
+2. **Fill in Branding** in Google Auth Platform: the home page and privacy policy links above, and under **Authorized domains** add `heirfolder.com`. Leave the logo empty: a logo makes Google review the branding first.
 3. **Publish:** open **Audience** and choose **Publish app**, then confirm. The status changes to **In production**.
 4. **Connect again** on the computer and the phones, once. Sign-ins made while the app was in Testing still expire, new ones don't.
 
