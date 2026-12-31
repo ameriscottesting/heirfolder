@@ -49,7 +49,7 @@ export function validateShareEmail(value: unknown): string | null {
 }
 
 /** Where family members get HeirFolder. */
-export const KINFOLIO_HOME = 'https://ameriscottesting.github.io/heirfolder/';
+export const KINFOLIO_HOME = 'https://heirfolder.com/';
 
 /** The note in Google's "shared with you" email. */
 export function shareMessage(ownerName: string): string {

@@ -5,7 +5,7 @@
 
 **An encrypted record of everything you own in any country and any currency, with a plain-language guide for your family if something happens to you.**
 
-HeirFolder is also a showcase for a **Playwright + TypeScript test suite**: about 1,600 automated tests, from unit and API tests to journeys in three browsers, Google Drive sync between devices, the real Windows app and its installer, and the real Android and iPhone apps with Appium. They run in GitHub Actions on every pull request (the iPhone ones whenever GitHub has a Mac free, and every night). The latest HTML report is published to GitHub Pages, next to the app's [home page](https://ameriscottesting.github.io/heirfolder/) and [privacy policy](https://ameriscottesting.github.io/heirfolder/privacy/) (source in `site/`).
+HeirFolder is also a showcase for a **Playwright + TypeScript test suite**: about 1,600 automated tests, from unit and API tests to journeys in three browsers, Google Drive sync between devices, the real Windows app and its installer, and the real Android and iPhone apps with Appium. They run in GitHub Actions on every pull request (the iPhone ones whenever GitHub has a Mac free, and every night). The latest HTML report is published to GitHub Pages. The app's [home page](https://heirfolder.com/) and [privacy policy](https://heirfolder.com/privacy/) are on heirfolder.com (source in `site/`).
 
 > Every name, number and institution in this repository is fictional demo data.
 
