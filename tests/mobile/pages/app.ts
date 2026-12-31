@@ -116,6 +116,23 @@ export class KinfolioApp {
     return $(`button=${text}`);
   }
 
+  /**
+   * Press a form's button once the on-screen keyboard has gone. Pressing it takes the focus from the
+   * field, which closes the keyboard and moves the page: on a slow phone the button was then no
+   * longer under the press when it ended, so it had the focus but was never clicked.
+   */
+  async submit(text: string): Promise<void> {
+    await browser.execute(() => (document.activeElement as HTMLElement | null)?.blur());
+    let last = '';
+    await browser.waitUntil(async () => {
+      const now = await browser.execute(() => `${window.innerHeight} ${window.visualViewport?.height} ${window.visualViewport?.offsetTop} ${window.scrollY}`);
+      const still = now === last;
+      last = now;
+      return still;
+    }, { interval: 400, timeoutMsg: 'The page never stopped moving' });
+    await this.button(text).click();
+  }
+
   field(id: string) {
     return $(`#${id}`);
   }
@@ -159,13 +176,13 @@ export class LaunchScreen {
     await this.app.field('new-profile-name').setValue(p.name);
     await this.app.field('new-profile-ownerPassphrase').setValue(p.ownerPassphrase);
     await this.app.field('new-profile-familyPassphrase').setValue(p.familyPassphrase);
-    await this.app.button('Create profile').click();
+    await this.app.submit('Create profile');
     await expect(this.app.roleBadge()).toHaveText('Owner', { wait: TWO_SLOTS_MS });
   }
 
   async unlock(name: string, passphrase: string): Promise<void> {
     await this.app.tile(name).click();
     await this.app.field('login-passphrase').setValue(passphrase);
-    await this.app.button('Unlock').click();
+    await this.app.submit('Unlock');
   }
 }

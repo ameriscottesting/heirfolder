@@ -119,8 +119,8 @@ jobs:
         run: |
           sysctl hw.ncpu hw.memsize vm.swapusage
           top -l 2 -n 20 -s 5 -o cpu -stats pid,command,cpu,time,mem | awk '/^Processes:/ { n++ } n == 2'
-          echo "Crash reports, by program:"
-          ls ~/Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports 2>/dev/null | grep -E '\.(ips|crash|diag)$' | sed -E 's/[-_]20[0-9]{2}-.*//' | sort | uniq -c | sort -rn | head -20
+          echo "Crash reports from this job, by program:"
+          find ~/Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports -mmin -90 -exec basename {} \; 2>/dev/null | grep -E '\.(ips|crash|diag)$' | sed -E 's/[-_]20[0-9]{2}-.*//' | sort | uniq -c | sort -rn | head -20
 
       # What Appium's remote debugger (its link to the web view) said, in the job log.
       - name: Show Appium's web view log

@@ -38,12 +38,12 @@ describe('HeirFolder on the phone', () => {
     await app.field('asset-form-country').selectByAttribute('value', 'CO');
     await app.field('asset-form-institution').setValue('Oficina de Registro de Instrumentos Públicos');
     await app.field('asset-form-value').setValue('1,650,000,000');
-    await app.button('Add item').click();
+    await app.submit('Add item');
     await app.expectHeading(1, 'Apartamento en el barrio El Poblado, Medellín');
     await app.go('#/documents/new');
     await app.field('document-form-title').setValue('Escritura pública del apartamento en Medellín');
     await app.field('document-form-location').setValue('Caja fuerte en la oficina de casa, carpeta "Colombia"');
-    await app.button('Add document').click();
+    await app.submit('Add document');
     await expect($('th*=Escritura pública del apartamento')).toBeDisplayed();
 
     const tooWide: string[] = [];
@@ -70,7 +70,7 @@ describe('HeirFolder on the phone', () => {
     await expect(app.field('asset-form-currency')).toHaveValue('JPY');
     await expect($('[data-testid="currency-note"]')).toHaveText(expect.stringContaining('JPY has no decimals'));
     await app.field('asset-form-value').setValue('1,500,000');
-    await app.button('Add item').click();
+    await app.submit('Add item');
     await app.expectHeading(1, 'Yokohama savings');
     await expect($('dd*=¥1,500,000')).toBeDisplayed();
 
@@ -80,7 +80,7 @@ describe('HeirFolder on the phone', () => {
     await app.go('#/settings');
     await app.field('rates-form-COP').setValue('4000');
     await app.field('rates-form-JPY').setValue('150');
-    await app.button('Save rates').click();
+    await app.submit('Save rates');
     await app.go('#/overview');
     await app.expectHeading(1, 'Overview');
     await expect($('[data-testid="missing-rates"]')).not.toBeDisplayed();

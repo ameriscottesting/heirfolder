@@ -33,11 +33,33 @@ function chooseIphone() {
   return device;
 }
 
+/**
+ * Turn off the simulator's services that HeirFolder doesn't use and that keep CI's virtual Macs, with
+ * four processors, too busy for the app: push notifications, which never stops retrying and logging,
+ * and the analysis of the sample photos, which takes two processors for ten minutes or more.
+ */
+const UNUSED_SERVICES = ['com.apple.apsd', 'com.apple.mediaanalysisd', 'com.apple.photoanalysisd'];
+
+function stopUnusedServices(udid: string): void {
+  for (const service of UNUSED_SERVICES) {
+    for (const action of ['disable', 'bootout']) {
+      try {
+        execFileSync('xcrun', ['simctl', 'spawn', udid, 'launchctl', action, `system/${service}`], { stdio: 'pipe' });
+      } catch {
+        // Only a saving: the tests can run without it. What's left is shown below.
+      }
+    }
+  }
+  const services = simctl('spawn', udid, 'launchctl', 'list').split('\n').map((line) => line.split('\t').pop());
+  console.error(`Simulator services turned off, except: ${UNUSED_SERVICES.filter((s) => services.includes(s)).join(', ') || 'none'}`);
+}
+
 /** The same one, booted and ready. */
 function bootIphone() {
   const device = chooseIphone();
   if (device.state !== 'Booted') simctl('boot', device.udid);
   simctl('bootstatus', device.udid, '-b');
+  stopUnusedServices(device.udid);
   return device;
 }
 
