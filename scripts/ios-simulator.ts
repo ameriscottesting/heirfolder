@@ -34,21 +34,24 @@ function chooseIphone() {
 }
 
 /**
- * Turn off the simulator's push notification service (apsd), which HeirFolder doesn't use. On CI's
- * virtual Macs it never stops retrying and logging, and with the log service (diagnosticd) takes a
- * whole processor of the four.
+ * Turn off the simulator's services that HeirFolder doesn't use and that keep CI's virtual Macs, with
+ * four processors, too busy for the app: push notifications, which never stops retrying and logging,
+ * and the analysis of the sample photos, which takes two processors for ten minutes or more.
  */
-function stopPushService(udid: string): void {
-  for (const action of ['disable', 'bootout']) {
-    try {
-      simctl('spawn', udid, 'launchctl', action, 'system/com.apple.apsd');
-    } catch (err) {
-      // Only a saving: the tests can run without it.
-      console.error(`Couldn't ${action} the simulator's push service: ${err instanceof Error ? err.message : err}`);
+const UNUSED_SERVICES = ['com.apple.apsd', 'com.apple.mediaanalysisd', 'com.apple.photoanalysisd'];
+
+function stopUnusedServices(udid: string): void {
+  for (const service of UNUSED_SERVICES) {
+    for (const action of ['disable', 'bootout']) {
+      try {
+        execFileSync('xcrun', ['simctl', 'spawn', udid, 'launchctl', action, `system/${service}`], { stdio: 'pipe' });
+      } catch {
+        // Only a saving: the tests can run without it. What's left is shown below.
+      }
     }
   }
-  const left = simctl('spawn', udid, 'launchctl', 'list').includes('com.apple.apsd');
-  console.error(`Simulator's push service: ${left ? 'still on' : 'off'}`);
+  const services = simctl('spawn', udid, 'launchctl', 'list').split('\n').map((line) => line.split('\t').pop());
+  console.error(`Simulator services turned off, except: ${UNUSED_SERVICES.filter((s) => services.includes(s)).join(', ') || 'none'}`);
 }
 
 /** The same one, booted and ready. */
@@ -56,7 +59,7 @@ function bootIphone() {
   const device = chooseIphone();
   if (device.state !== 'Booted') simctl('boot', device.udid);
   simctl('bootstatus', device.udid, '-b');
-  stopPushService(device.udid);
+  stopUnusedServices(device.udid);
   return device;
 }
 

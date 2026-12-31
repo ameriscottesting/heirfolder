@@ -60,13 +60,6 @@ jobs:
           test -d "$app"
           echo "KINFOLIO_IOS_APP=$app" >> "$GITHUB_ENV"
 
-      # Otherwise the Mac's icon service, Dock and Spotlight crash over and over during the tests, and
-      # each crash report takes time from them. Only a saving, so the tests run without it too.
-      - name: Work around a macOS bug on virtual Intel Macs
-        if: runner.arch == 'X64'
-        continue-on-error: true
-        run: sh scripts/ci-mac-icons.sh
-
       # These two come before the simulator starts, because it keeps an Intel Mac busy.
       - name: Install Appium, WebdriverIO and the XCUITest driver
         working-directory: tests/mobile
@@ -126,8 +119,8 @@ jobs:
         run: |
           sysctl hw.ncpu hw.memsize vm.swapusage
           top -l 2 -n 20 -s 5 -o cpu -stats pid,command,cpu,time,mem | awk '/^Processes:/ { n++ } n == 2'
-          echo "Crash reports, by program:"
-          ls ~/Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports 2>/dev/null | grep -E '\.(ips|crash|diag)$' | sed -E 's/[-_]20[0-9]{2}-.*//' | sort | uniq -c | sort -rn | head -20
+          echo "Crash reports from this job, by program:"
+          find ~/Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports -mmin -90 -exec basename {} \; 2>/dev/null | grep -E '\.(ips|crash|diag)$' | sed -E 's/[-_]20[0-9]{2}-.*//' | sort | uniq -c | sort -rn | head -20
 
       # What Appium's remote debugger (its link to the web view) said, in the job log.
       - name: Show Appium's web view log
